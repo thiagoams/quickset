@@ -1,21 +1,33 @@
 import SwiftUI
 
 struct ContentView: View {
+  @State private var store = WorkoutStore()
+  @State private var activeRoutine: WorkoutRoutine?
+
   var body: some View {
-    VStack(spacing: 20) {
-      Image(systemName: "applewatch")
-        .font(.system(size: 56))
-        .foregroundStyle(.orange)
+    ZStack {
+      TabView {
+        HomeView(onStart: { routine in
+          store.startSession(routine: routine)
+          activeRoutine = routine
+        })
+        .tabItem { Label("Home", systemImage: "house.fill") }
 
-      Text("QuickSet")
-        .font(.title).bold()
+        HistoryView()
+          .tabItem { Label("History", systemImage: "clock") }
 
-      Text("Open the app on your Apple Watch to log sets and start your rest timer.")
-        .font(.body)
-        .multilineTextAlignment(.center)
-        .foregroundStyle(.secondary)
-        .padding(.horizontal, 32)
+        SettingsView()
+          .tabItem { Label("Settings", systemImage: "gearshape") }
+      }
+      .tint(.blue)
     }
-    .frame(maxWidth: .infinity, maxHeight: .infinity)
+    .environment(store)
+    .fullScreenCover(item: $activeRoutine) { routine in
+      WorkoutSessionView(routine: routine) {
+        store.finishSession()
+        activeRoutine = nil
+      }
+      .environment(store)
+    }
   }
 }

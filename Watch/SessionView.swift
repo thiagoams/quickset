@@ -1,64 +1,53 @@
 import SwiftUI
 
-struct SessionView: View {
-  @Environment(WorkoutStore.self) private var store
-  @Binding var path: [AppRoute]
+struct WatchHomeView: View {
+  @Environment(WatchStore.self) private var watchStore
+  var onStart: (WorkoutRoutine) -> Void
 
   var body: some View {
-    ScrollView {
-      VStack(spacing: 12) {
-        Text(store.currentExercise.name)
-          .font(.headline)
-          .foregroundStyle(.secondary)
-
-        if let last = store.lastSet {
-          VStack(spacing: 4) {
-            Text("Set \(last.setNumber)")
-              .font(.caption)
-              .foregroundStyle(.secondary)
-            Text("\(last.reps) reps · \(formatKg(last.weightKg))")
-              .font(.title3)
-              .bold()
+    NavigationStack {
+      ScrollView {
+        VStack(spacing: 10) {
+          ForEach(watchStore.routines) { routine in
+            WatchRoutineCard(routine: routine) { onStart(routine) }
           }
-          .padding(.vertical, 2)
-
-          let count = store.setsForCurrentExercise.count
-          Text("\(count) set\(count == 1 ? "" : "s") logged")
-            .font(.caption2)
-            .foregroundStyle(.tertiary)
-        } else {
-          Text("No sets yet")
-            .font(.caption)
-            .foregroundStyle(.secondary)
-            .padding(.vertical, 4)
         }
-
-        Spacer(minLength: 8)
-
-        Button("Log Set") {
-          path.append(.setEntry)
-        }
-        .buttonStyle(.borderedProminent)
-        .tint(.orange)
-
-        if !store.setsForCurrentExercise.isEmpty {
-          Button("New Session") {
-            store.startNewSession()
-          }
-          .buttonStyle(.bordered)
-          .font(.caption)
-          .foregroundStyle(.secondary)
-        }
+        .padding()
+        .frame(maxWidth: .infinity)
       }
-      .padding()
-      .frame(maxWidth: .infinity)
+      .navigationTitle("QuickSet")
     }
-    .navigationTitle("QuickSet")
+  }
+}
+
+struct WatchRoutineCard: View {
+  let routine: WorkoutRoutine
+  var onStart: () -> Void
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 8) {
+      Text(routine.name).font(.headline)
+
+      if let date = routine.lastSessionDate {
+        Text(formatted(date)).font(.caption2).foregroundStyle(.secondary)
+      }
+
+      Button(action: onStart) {
+        Label("Start", systemImage: "play.fill")
+          .frame(maxWidth: .infinity)
+      }
+      .buttonStyle(.borderedProminent)
+      .tint(.blue)
+    }
+    .padding(10)
+    .frame(maxWidth: .infinity)
+    .background(Color(white: 0.15))
+    .clipShape(.rect(cornerRadius: 12))
   }
 
-  private func formatKg(_ kg: Double) -> String {
-    kg.truncatingRemainder(dividingBy: 1) == 0
-      ? "\(Int(kg)) kg"
-      : String(format: "%.1f kg", kg)
+  private func formatted(_ date: Date) -> String {
+    let df = DateFormatter()
+    df.dateFormat = "dd/MM EEE"
+    return df.string(from: date)
   }
 }

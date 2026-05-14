@@ -24,8 +24,7 @@ class RestTimerManager {
 
   func adjust(by seconds: TimeInterval) {
     guard let current = endDate, isActive else { return }
-    let newEnd = current.addingTimeInterval(seconds)
-    endDate = max(newEnd, Date().addingTimeInterval(1))
+    endDate = max(current.addingTimeInterval(seconds), Date().addingTimeInterval(1))
     timeRemaining = max(0, endDate!.timeIntervalSinceNow)
   }
 
@@ -68,8 +67,14 @@ class RestTimerManager {
 
   var formattedTime: String {
     let total = Int(ceil(timeRemaining))
-    let mins = total / 60
-    let secs = total % 60
-    return String(format: "%d:%02d", mins, secs)
+    return String(format: "%d:%02d", total / 60, total % 60)
+  }
+
+  var watchFormattedTime: String {
+    let total = Int(ceil(timeRemaining))
+    if total >= 60 {
+      return String(format: "%d:%02d", total / 60, total % 60)
+    }
+    return String(format: "%02d", total)
   }
 }

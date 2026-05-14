@@ -13,7 +13,7 @@
   },
   "targets": {
     "QuickSet": {
-      "deploymentTarget": "26.0",
+      "deploymentTarget": "18.0",
       "info": {
         "path": "App/Info.plist",
         "properties": {
@@ -23,10 +23,7 @@
           "ITSAppUsesNonExemptEncryption": false,
           "UILaunchScreen": {},
           "UISupportedInterfaceOrientations": [
-            "UIInterfaceOrientationPortrait",
-            "UIInterfaceOrientationPortraitUpsideDown",
-            "UIInterfaceOrientationLandscapeLeft",
-            "UIInterfaceOrientationLandscapeRight"
+            "UIInterfaceOrientationPortrait"
           ]
         }
       },
@@ -61,10 +58,14 @@
           "WKCompanionAppBundleIdentifier": "app.bitrig.new.91009669-db15-4f5d-8a81-4c618cb09501"
         }
       },
+      "capabilities": {
+        "healthkit": {}
+      },
       "platform": "watchOS",
       "settings": {
         "ASSETCATALOG_COMPILER_APPICON_NAME": "AppIcon",
         "ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME": "AccentColor",
+        "CODE_SIGN_ENTITLEMENTS": "Watch/Watch.entitlements",
         "CURRENT_PROJECT_VERSION": "1",
         "MARKETING_VERSION": "1.0",
         "PRODUCT_BUNDLE_IDENTIFIER": "app.bitrig.new.91009669-db15-4f5d-8a81-4c618cb09501.watchkitapp",

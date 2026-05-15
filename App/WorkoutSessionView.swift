@@ -9,6 +9,7 @@ struct WorkoutSessionView: View {
   @State private var elapsed: TimeInterval = 0
   @State private var elapsedTimer: Timer?
   @State private var activeExercise: ExerciseTemplate?
+  @State private var isApplyingRemote = false
 
   var body: some View {
     NavigationStack {
@@ -29,6 +30,7 @@ struct WorkoutSessionView: View {
                   )
                   activeExercise = exercise
                   restTimer.start(duration: TimeInterval(exercise.restSeconds))
+                  pushLocalSession()
                 }
               )
             }
@@ -39,9 +41,10 @@ struct WorkoutSessionView: View {
         .background(Color(.systemGroupedBackground))
 
         if restTimer.isActive || restTimer.isFinished {
-          RestOverlay(timer: restTimer) {
+            RestOverlay(timer: restTimer) {
             restTimer.reset()
             activeExercise = nil
+            pushLocalSession()
           }
           .transition(.move(edge: .bottom).combined(with: .opacity))
           .padding(.horizontal, 16)
@@ -68,9 +71,53 @@ struct WorkoutSessionView: View {
       }
     }
     .onAppear {
+      PhoneSyncService.shared.activate()
       elapsedTimer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { _ in elapsed += 1 }
+      pushLocalSession()
     }
     .onDisappear { elapsedTimer?.invalidate() }
+    .onChange(of: restTimer.isFinished) { _, finished in
+      if finished { pushLocalSession() }
+    }
+    .onReceive(NotificationCenter.default.publisher(for: .quickSetInboundSession)) { note in
+      guard let p = note.object as? SessionSyncPayload else { return }
+      applyRemote(p)
+    }
+  }
+
+  private func makeSessionPayload() -> SessionSyncPayload {
+    var counts: [UUID: Int] = [:]
+    for ex in routine.exercises {
+      counts[ex.id] = store.completedSets(for: ex)
+    }
+    let restRem = restTimer.restRemainingForSync
+    let restEx = (restTimer.isActive ? activeExercise?.id : nil)
+    return SessionSyncPayload(
+      routineId: routine.id,
+      completedByExercise: counts,
+      restRemaining: restRem,
+      restExerciseId: restEx
+    )
+  }
+
+  private func pushLocalSession() {
+    guard !isApplyingRemote else { return }
+    PhoneSyncService.shared.pushSession(makeSessionPayload())
+  }
+
+  private func applyRemote(_ p: SessionSyncPayload) {
+    guard p.routineId == routine.id else { return }
+    isApplyingRemote = true
+    defer { isApplyingRemote = false }
+    store.mergeRemoteSessionCounts(p.completedByExercise, routineId: routine.id, exercises: routine.exercises)
+    if let rem = p.restRemaining, let exId = p.restExerciseId, rem > 0,
+       let ex = routine.exercises.first(where: { $0.id == exId }) {
+      activeExercise = ex
+      restTimer.start(duration: rem)
+    } else {
+      restTimer.reset()
+      activeExercise = nil
+    }
   }
 
   private var formattedElapsed: String {
@@ -224,3 +271,4 @@ struct RestOverlay: View {
     .shadow(color: .blue.opacity(0.3), radius: 20, y: -4)
   }
 }
+

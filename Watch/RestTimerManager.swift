@@ -33,6 +33,16 @@ class RestTimerManager {
     tick()
   }
 
+  func reset() {
+    timer?.invalidate()
+    timer = nil
+    isActive = false
+    isFinished = false
+    timeRemaining = 0
+    endDate = nil
+    didFireHaptic = false
+  }
+
   func checkOnForeground() {
     guard isActive else { return }
     tick()
@@ -65,16 +75,29 @@ class RestTimerManager {
     }
   }
 
+  private var displaySeconds: Int {
+    guard timeRemaining.isFinite, timeRemaining >= 0 else { return 0 }
+    let capped = min(ceil(timeRemaining), Double(24 * 3600))
+    guard capped <= Double(Int.max) else { return 24 * 3600 }
+    return Int(capped)
+  }
+
   var formattedTime: String {
-    let total = Int(ceil(timeRemaining))
+    let total = displaySeconds
     return String(format: "%d:%02d", total / 60, total % 60)
   }
 
   var watchFormattedTime: String {
-    let total = Int(ceil(timeRemaining))
+    let total = displaySeconds
     if total >= 60 {
       return String(format: "%d:%02d", total / 60, total % 60)
     }
     return String(format: "%02d", total)
+  }
+
+  var restRemainingForSync: TimeInterval? {
+    guard isActive, let end = endDate else { return nil }
+    let r = end.timeIntervalSinceNow
+    return r > 0 ? r : nil
   }
 }

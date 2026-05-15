@@ -64,9 +64,18 @@ class RestTimerManager {
   }
 
   var formattedTime: String {
-    let total = Int(ceil(timeRemaining))
+    guard timeRemaining.isFinite, timeRemaining >= 0 else { return "0:00" }
+    let capped = min(ceil(timeRemaining), Double(24 * 3600))
+    let total = capped <= Double(Int.max) ? Int(capped) : 24 * 3600
     let mins = total / 60
     let secs = total % 60
     return String(format: "%d:%02d", mins, secs)
+  }
+
+  /// Remaining rest duration for WatchConnectivity sync (receiver uses local clock).
+  var restRemainingForSync: TimeInterval? {
+    guard isActive, let end = endDate else { return nil }
+    let r = end.timeIntervalSinceNow
+    return r > 0 ? r : nil
   }
 }

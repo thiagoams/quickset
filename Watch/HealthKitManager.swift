@@ -52,6 +52,11 @@ class HealthKitManager: NSObject, ObservableObject {
       self?.builder?.finishWorkout { _, _ in }
     }
   }
+
+  private static func sanitize(_ value: Double, max: Double) -> Double? {
+    guard value.isFinite, value >= 0, value <= max else { return nil }
+    return value
+  }
 }
 
 extension HealthKitManager: HKWorkoutSessionDelegate {
@@ -75,9 +80,13 @@ extension HealthKitManager: HKLiveWorkoutBuilderDelegate {
         switch qty {
         case HKQuantityType(.heartRate):
           let bpm = HKUnit.count().unitDivided(by: .minute())
-          self.heartRate = stats?.mostRecentQuantity()?.doubleValue(for: bpm)
+          if let raw = stats?.mostRecentQuantity()?.doubleValue(for: bpm) {
+            self.heartRate = Self.sanitize(raw, max: 300)
+          }
         case HKQuantityType(.activeEnergyBurned):
-          self.activeCalories = stats?.sumQuantity()?.doubleValue(for: .kilocalorie())
+          if let raw = stats?.sumQuantity()?.doubleValue(for: .kilocalorie()) {
+            self.activeCalories = Self.sanitize(raw, max: 50_000)
+          }
         default: break
         }
       }

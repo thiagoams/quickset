@@ -11,6 +11,7 @@ struct WatchSessionView: View {
   @State private var elapsed: TimeInterval = 0
   @State private var elapsedTimer: Timer?
   @Environment(\.scenePhase) private var scenePhase
+  @State private var isApplyingRemote = false
 
   var body: some View {
     ScrollView {
@@ -24,50 +25,133 @@ struct WatchSessionView: View {
             isActiveRest: restTimer.isActive && activeExerciseId == exercise.id,
             timeDisplay: timeDisplay(for: exercise),
             onRest: { startRest(exercise: exercise) },
-            onSkip: { restTimer.skip() }
+            onSkip: {
+              restTimer.skip()
+              activeExerciseId = nil
+              pushLocalSession()
+            }
           )
         }
 
         Button("End Session") { onFinish() }
           .buttonStyle(.bordered)
           .foregroundStyle(.red)
-          .font(.caption)
-          .padding(.top, 4)
+          .font(.body .bold())
+          .padding(.top, 8)
       }
-      .padding(.horizontal, 6)
+      .padding(.horizontal, 4)
       .frame(maxWidth: .infinity)
     }
     .navigationBarBackButtonHidden(true)
     .onAppear {
+      WatchSyncService.shared.activate()
       elapsedTimer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { _ in elapsed += 1 }
+      pushLocalSession()
     }
     .onDisappear { elapsedTimer?.invalidate() }
     .onChange(of: scenePhase) { _, phase in
       if phase == .active { restTimer.checkOnForeground() }
     }
+    .onChange(of: restTimer.isFinished) { _, finished in
+      if finished { pushLocalSession() }
+    }
+    .onReceive(NotificationCenter.default.publisher(for: .quickSetInboundSession)) { note in
+      guard let p = note.object as? SessionSyncPayload else { return }
+      applyRemote(p)
+    }
   }
 
-  private var sessionHeader: some View {
-    HStack(spacing: 4) {
-      VStack(alignment: .leading, spacing: 1) {
-        Text("This session").font(.system(size: 9)).foregroundStyle(.secondary)
-        Text(formattedElapsed).font(.system(size: 11, weight: .medium))
-      }
-      Spacer(minLength: 4)
-      if let cal = hkManager.activeCalories {
-        Label("\(Int(cal))", systemImage: "flame.fill")
-          .font(.system(size: 9)).foregroundStyle(.orange)
-      }
-      if let bpm = hkManager.heartRate {
-        Label("\(Int(bpm))", systemImage: "heart.fill")
-          .font(.system(size: 9)).foregroundStyle(.red)
-      }
-      Button("", systemImage: "xmark") { onFinish() }
-        .font(.system(size: 10)).foregroundStyle(.secondary)
-        .accessibilityLabel("End session")
+  private func makeSessionPayload() -> SessionSyncPayload {
+    var counts = completedSets
+    for ex in routine.exercises {
+      counts[ex.id] = counts[ex.id] ?? 0
     }
-    .padding(.horizontal, 4).padding(.vertical, 4)
+    let restRem = restTimer.restRemainingForSync
+    let restEx = restTimer.isActive ? activeExerciseId : nil
+    return SessionSyncPayload(
+      routineId: routine.id,
+      completedByExercise: counts,
+      restRemaining: restRem,
+      restExerciseId: restEx
+    )
   }
+
+  private func pushLocalSession() {
+    guard !isApplyingRemote else { return }
+    WatchSyncService.shared.pushSession(makeSessionPayload())
+  }
+
+  private func applyRemote(_ p: SessionSyncPayload) {
+    guard p.routineId == routine.id else { return }
+    isApplyingRemote = true
+    defer { isApplyingRemote = false }
+    for (id, n) in p.completedByExercise {
+      completedSets[id] = max(completedSets[id] ?? 0, n)
+    }
+    if let rem = p.restRemaining, let exId = p.restExerciseId, rem > 0 {
+      activeExerciseId = exId
+      restTimer.start(duration: min(max(rem, 0), 3600))
+    } else {
+        restTimer.reset()
+      activeExerciseId = nil
+    }
+  }
+
+    private var sessionHeader: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .center, spacing: 8) {
+                VStack(alignment: .leading, spacing: 4) {
+                    // 🕐 elapsed
+                    Label(formattedElapsed, systemImage: "timer")
+                        .font(.body)
+                        .fontDesign(.rounded)
+                        .fontWeight(.black)
+                        .monospacedDigit()
+                        .foregroundStyle(.white)
+                        .lineLimit(1)
+                        .fixedSize(horizontal: true, vertical: false)
+                    
+                    // 🔥 CAL — sempre aparece
+                    Label("\(calText) CAL", systemImage: "flame.fill")
+                        .font(.body)
+                        .fontDesign(.rounded)
+                        .fontWeight(.black)
+                        .foregroundStyle(.orange)
+                        .lineLimit(1)
+                        .fixedSize(horizontal: true, vertical: false)
+                    
+                    // ❤️ BPM — sempre aparece
+                    Label("\(bpmText) BPM", systemImage: "heart.fill")
+                        .font(.body)
+                        .fontDesign(.rounded)
+                        .fontWeight(.black)
+                        .foregroundStyle(.red)
+                        .lineLimit(1)
+                        .fixedSize(horizontal: true, vertical: false)
+                }
+                
+                Spacer()
+                
+                // Botão xmark
+                VStack {
+                    Button {
+                        onFinish()
+                    } label: {
+                        Image(systemName: "xmark")
+                            .font(.system(.title3, weight: .bold))
+                            .foregroundStyle(.white)
+                            .frame(width: 40, height: 40)
+                            .background(Color(white: 0.25))
+                            .clipShape(Circle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("End session")
+                }
+            }
+        }
+        .padding(.horizontal, 4)
+        .padding(.vertical, 4)
+    }
 
   private func timeDisplay(for exercise: ExerciseTemplate) -> String? {
     guard activeExerciseId == exercise.id else { return nil }
@@ -77,16 +161,27 @@ struct WatchSessionView: View {
   }
 
   private func startRest(exercise: ExerciseTemplate) {
+    guard !isApplyingRemote else { return }
     completedSets[exercise.id] = (completedSets[exercise.id] ?? 0) + 1
     activeExerciseId = exercise.id
-    restTimer.start(duration: TimeInterval(exercise.restSeconds))
+    let rest = min(max(exercise.restSeconds, 0), 3600)
+    restTimer.start(duration: TimeInterval(rest))
+    pushLocalSession()
   }
 
   private var formattedElapsed: String {
-    let m = Int(elapsed) / 60
-    let s = Int(elapsed) % 60
-    return String(format: "%d:%02d elapsed", m, s)
+    let (m, s) = elapsed.safeElapsedComponents
+    return String(format: "%d:%02d", m, s)
   }
+    
+    private var calText: String {
+        hkManager.activeCalories?.safeDisplayInt(cap: 9_999).map(String.init) ?? "--"
+    }
+
+    private var bpmText: String {
+        hkManager.heartRate?.safeDisplayInt(cap: 300).map(String.init) ?? "--"
+    }
+    
 }
 
 struct WatchExerciseCard: View {
@@ -150,4 +245,36 @@ struct WatchExerciseCard: View {
     .background(timeDisplay != nil ? Color.blue.opacity(0.2) : Color(white: 0.15))
     .clipShape(.rect(cornerRadius: 12))
   }
+}
+
+#Preview {
+    let benchPress = ExerciseTemplate(
+        id: UUID(),
+        name: "Bench Press",
+        targetSets: 4,
+        targetReps: 8,
+        targetWeightKg: 60,
+        restSeconds: 90
+    )
+    
+    let squat = ExerciseTemplate(
+        id: UUID(),
+        name: "Squat",
+        targetSets: 5,
+        targetReps: 5,
+        targetWeightKg: 80,
+        restSeconds: 120
+    )
+    
+    let routine = WorkoutRoutine(
+        id: UUID(),
+        name: "Push Day",
+        exercises: [benchPress, squat],
+        lastSessionDate: nil
+    )
+    
+    return NavigationStack {
+        WatchSessionView(routine: routine, onFinish: {})
+    }
+    .environmentObject(HealthKitManager())
 }

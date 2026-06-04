@@ -12,6 +12,9 @@ struct WatchSessionView: View {
   @State private var elapsedTimer: Timer?
   @Environment(\.scenePhase) private var scenePhase
   @State private var isApplyingRemote = false
+  @State private var restGeneration: UInt64 = 0
+  @State private var localRestStartedAt = Date.distantPast
+  @State private var lastAppliedRestGeneration: UInt64 = 0
 
   var body: some View {
     ScrollView {
@@ -72,7 +75,9 @@ struct WatchSessionView: View {
       routineId: routine.id,
       completedByExercise: counts,
       restRemaining: restRem,
-      restExerciseId: restEx
+      restExerciseId: restEx,
+      sentAt: Date(),
+      restGeneration: restGeneration
     )
   }
 
@@ -83,16 +88,24 @@ struct WatchSessionView: View {
 
   private func applyRemote(_ p: SessionSyncPayload) {
     guard p.routineId == routine.id else { return }
+    let remoteGen = p.restGeneration ?? 0
+    let sentAt = p.sentAt ?? .distantPast
+
     isApplyingRemote = true
     defer { isApplyingRemote = false }
     for (id, n) in p.completedByExercise {
       completedSets[id] = max(completedSets[id] ?? 0, n)
     }
-    if let rem = p.restRemaining, let exId = p.restExerciseId, rem > 0 {
+    if let rem = p.restRemaining, let exId = p.restExerciseId, rem >= 1 {
+      if remoteGen < lastAppliedRestGeneration { return }
+      if restTimer.isActive, sentAt < localRestStartedAt { return }
+      lastAppliedRestGeneration = max(lastAppliedRestGeneration, remoteGen)
       activeExerciseId = exId
-      restTimer.start(duration: min(max(rem, 0), 3600))
-    } else {
-        restTimer.reset()
+      restTimer.start(duration: min(max(rem, 1), 3600))
+    } else if restTimer.isActive, sentAt < localRestStartedAt {
+      return
+    } else if restTimer.isActive || restTimer.isFinished {
+      restTimer.reset()
       activeExerciseId = nil
     }
   }
@@ -163,8 +176,11 @@ struct WatchSessionView: View {
   private func startRest(exercise: ExerciseTemplate) {
     guard !isApplyingRemote else { return }
     completedSets[exercise.id] = (completedSets[exercise.id] ?? 0) + 1
+    restTimer.reset()
+    localRestStartedAt = Date()
+    restGeneration += 1
     activeExerciseId = exercise.id
-    let rest = min(max(exercise.restSeconds, 0), 3600)
+    let rest = min(max(exercise.restSeconds, 1), 3600)
     restTimer.start(duration: TimeInterval(rest))
     pushLocalSession()
   }
@@ -195,28 +211,34 @@ struct WatchExerciseCard: View {
   var allDone: Bool { completedSets >= exercise.targetSets }
 
   var body: some View {
-    VStack(spacing: 6) {
+    VStack(spacing: 12) {
       Text(exercise.name)
-        .font(.headline)
+        .font(.title3)
+        .fontWeight(.bold)
+        .foregroundStyle(.white)
+        .fontDesign(.rounded)
         .lineLimit(2)
         .multilineTextAlignment(.center)
+        .foregroundStyle(allDone ? .white : .brand)
 
       HStack(spacing: 6) {
         ForEach(0..<exercise.targetSets, id: \.self) { i in
           ZStack {
             Circle()
-              .fill(i < completedSets ? Color.blue : Color(white: 0.3))
-              .frame(width: 24, height: 24)
+                  .fill(setCircleColor(index: i))           // ← usa o helper
+              .frame(width: 32, height: 32)
             Text("\(i + 1)")
-              .font(.system(size: 10)).bold()
-              .foregroundStyle(i < completedSets ? .white : .secondary)
+              .font(.title3)
+              .fontWeight(.black)
+              .fontDesign(.rounded)
+              .foregroundStyle(setTextColor(index: i))  // ← usa o helper
           }
         }
       }
 
       if let time = timeDisplay {
         Text(time)
-          .font(.system(size: 44, weight: .bold, design: .rounded))
+          .font(.system(size: 48, weight: .bold, design: .rounded))
           .monospacedDigit()
           .foregroundStyle(.white)
           .contentTransition(.numericText(countsDown: true))
@@ -226,25 +248,55 @@ struct WatchExerciseCard: View {
       if isActiveRest {
         Button("Skip") { onSkip() }
           .buttonStyle(.bordered)
-          .font(.caption)
+          .font(.body)
+          .fontWeight(.medium)
       } else if allDone {
         Image(systemName: "checkmark.circle.fill")
-          .foregroundStyle(.blue)
-          .font(.title3)
+              .foregroundStyle(.white)
+              .font(.title)
       } else {
         Button { onRest() } label: {
           Label("Rest", systemImage: "play.fill")
+                .font(.body)
+                .fontWeight(.medium)
             .frame(maxWidth: .infinity)
         }
         .buttonStyle(.borderedProminent)
-        .tint(.blue)
+        .tint(.brand)
       }
     }
     .padding(10)
     .frame(maxWidth: .infinity)
-    .background(timeDisplay != nil ? Color.blue.opacity(0.2) : Color(white: 0.15))
+    .background(cardBackground)
     .clipShape(.rect(cornerRadius: 12))
   }
+    // MARK: - Helpers de estilo
+
+    private var cardBackground: Color {
+        if isActiveRest || timeDisplay != nil {
+            return Color.brand.opacity(0.5)   // ← rest rolando (mesmo se allDone) ganha prioridade
+        } else if allDone {
+            return .brand                      // ← só vira azul total quando NÃO tem rest ativo
+        } else {
+            return Color(white: 0.22)
+        }
+    }
+
+    private func setCircleColor(index: Int) -> Color {
+        if index < completedSets {
+            return .white      // ← branco semitransparente sempre que completo
+        } else {
+            return Color(white: 0.4)          // ← cinza pros não completos
+        }
+    }
+
+    private func setTextColor(index: Int) -> Color {
+        if index < completedSets {
+            return .black.opacity(0.7)
+        } else {
+            return .secondary
+        }
+    }
 }
 
 #Preview {
@@ -276,5 +328,7 @@ struct WatchExerciseCard: View {
     return NavigationStack {
         WatchSessionView(routine: routine, onFinish: {})
     }
+    
     .environmentObject(HealthKitManager())
+    
 }

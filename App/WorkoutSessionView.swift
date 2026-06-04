@@ -10,6 +10,9 @@ struct WorkoutSessionView: View {
   @State private var elapsedTimer: Timer?
   @State private var activeExercise: ExerciseTemplate?
   @State private var isApplyingRemote = false
+  @State private var restGeneration: UInt64 = 0
+  @State private var localRestStartedAt = Date.distantPast
+  @State private var lastAppliedRestGeneration: UInt64 = 0
 
   var body: some View {
     NavigationStack {
@@ -28,9 +31,7 @@ struct WorkoutSessionView: View {
                     reps: exercise.targetReps,
                     weightKg: exercise.targetWeightKg
                   )
-                  activeExercise = exercise
-                  restTimer.start(duration: TimeInterval(exercise.restSeconds))
-                  pushLocalSession()
+                  beginLocalRest(exercise: exercise)
                 }
               )
             }
@@ -66,7 +67,7 @@ struct WorkoutSessionView: View {
         ToolbarItem(placement: .topBarTrailing) {
           Button("Finish") { onFinish() }
             .bold()
-            .foregroundStyle(.blue)
+            .foregroundStyle(Color.brand)
         }
       }
     }
@@ -96,8 +97,25 @@ struct WorkoutSessionView: View {
       routineId: routine.id,
       completedByExercise: counts,
       restRemaining: restRem,
-      restExerciseId: restEx
+      restExerciseId: restEx,
+      sentAt: Date(),
+      restGeneration: restGeneration
     )
+  }
+
+  private func beginLocalRest(exercise: ExerciseTemplate) {
+    restTimer.reset()
+    localRestStartedAt = Date()
+    restGeneration += 1
+    activeExercise = exercise
+    let rest = min(max(exercise.restSeconds, 1), 3600)
+    restTimer.start(duration: TimeInterval(rest))
+    // #region agent log
+    #if DEBUG
+    restAgentLog("local_rest_start", gen: restGeneration, rem: rest)
+    #endif
+    // #endregion
+    pushLocalSession()
   }
 
   private func pushLocalSession() {
@@ -107,18 +125,60 @@ struct WorkoutSessionView: View {
 
   private func applyRemote(_ p: SessionSyncPayload) {
     guard p.routineId == routine.id else { return }
+    let remoteGen = p.restGeneration ?? 0
+    let sentAt = p.sentAt ?? .distantPast
+
     isApplyingRemote = true
     defer { isApplyingRemote = false }
     store.mergeRemoteSessionCounts(p.completedByExercise, routineId: routine.id, exercises: routine.exercises)
-    if let rem = p.restRemaining, let exId = p.restExerciseId, rem > 0,
+
+    if let rem = p.restRemaining, let exId = p.restExerciseId, rem >= 1,
        let ex = routine.exercises.first(where: { $0.id == exId }) {
+      if remoteGen < lastAppliedRestGeneration { return }
+      if restTimer.isActive, sentAt < localRestStartedAt { return }
+      lastAppliedRestGeneration = max(lastAppliedRestGeneration, remoteGen)
       activeExercise = ex
-      restTimer.start(duration: rem)
-    } else {
+      restTimer.start(duration: min(max(rem, 1), 3600))
+    } else if restTimer.isActive, sentAt < localRestStartedAt {
+      return
+    } else if restTimer.isActive || restTimer.isFinished {
+      // #region agent log
+      #if DEBUG
+      restAgentLog("remote_rest_clear", gen: remoteGen, rem: 0)
+      #endif
+      // #endregion
       restTimer.reset()
       activeExercise = nil
     }
   }
+
+  // #region agent log
+  #if DEBUG
+  private func restAgentLog(_ message: String, gen: UInt64, rem: Int) {
+    var obj: [String: Any] = [
+      "sessionId": "6e34f7",
+      "hypothesisId": "H_stale_sync",
+      "location": "WorkoutSessionView",
+      "message": message,
+      "timestamp": Int(Date().timeIntervalSince1970 * 1000),
+      "data": ["gen": "\(gen)", "rem": "\(rem)", "active": "\(restTimer.isActive)"],
+    ]
+    guard JSONSerialization.isValidJSONObject(obj),
+          let json = try? JSONSerialization.data(withJSONObject: obj),
+          var line = String(data: json, encoding: .utf8) else { return }
+    line.append("\n")
+    let url = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+      .appendingPathComponent("quickset_debug_6e34f7.ndjson")
+    if !FileManager.default.fileExists(atPath: url.path) {
+      FileManager.default.createFile(atPath: url.path, contents: nil)
+    }
+    guard let h = try? FileHandle(forWritingTo: url) else { return }
+    defer { try? h.close() }
+    h.seekToEndOfFile()
+    if let d = line.data(using: .utf8) { h.write(d) }
+  }
+  #endif
+  // #endregion
 
   private var formattedElapsed: String {
     let m = Int(elapsed) / 60
@@ -179,7 +239,7 @@ struct ExerciseCard: View {
             if !isRestActive { onStartRest() }
           }
           .buttonStyle(.borderedProminent)
-          .tint(.blue)
+          .tint(.brand)
           .controlSize(.small)
           .disabled(isRestActive)
         }
@@ -207,13 +267,13 @@ struct SetRow: View {
     HStack {
       ZStack {
         Circle()
-          .fill(isActive ? Color.blue : Color(.systemGray5))
+          .fill(isActive ? Color.brand : Color(.systemGray5))
           .frame(width: 28, height: 28)
         if isCompleted {
           Image(systemName: "checkmark").font(.caption2).bold().foregroundStyle(.secondary)
         } else {
           Text("\(setNumber)").font(.caption).bold()
-            .foregroundStyle(isActive ? .white : .primary)
+            .foregroundStyle(isActive ? .white : .brand)
         }
       }
       .frame(width: 44, alignment: .leading)
@@ -224,7 +284,7 @@ struct SetRow: View {
     }
     .padding(.horizontal)
     .padding(.vertical, 9)
-    .background(isActive ? Color.blue.opacity(0.07) : .clear)
+    .background(isActive ? Color.brand.opacity(0.07) : .clear)
   }
 }
 
@@ -259,16 +319,16 @@ struct RestOverlay: View {
           .frame(maxWidth: .infinity)
           .padding(.vertical, 14)
           .background(.white)
-          .foregroundStyle(.blue)
+          .foregroundStyle(Color.brand)
           .clipShape(.rect(cornerRadius: 12))
           .font(.headline)
       }
       .padding(.horizontal, 20)
       .padding(.bottom, 24)
     }
-    .background(Color.blue)
+    .background(Color.brand)
     .clipShape(.rect(cornerRadius: 24))
-    .shadow(color: .blue.opacity(0.3), radius: 20, y: -4)
+    .shadow(color: .brand.opacity(0.3), radius: 20, y: -4)
   }
 }
 

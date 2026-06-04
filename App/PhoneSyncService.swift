@@ -12,6 +12,10 @@ struct SessionSyncPayload: Codable, Equatable {
   var completedByExercise: [UUID: Int]
   var restRemaining: TimeInterval?
   var restExerciseId: UUID?
+  /// When this payload was sent (drops stale WatchConnectivity messages).
+  var sentAt: Date?
+  /// Increments each time a device starts a new rest period.
+  var restGeneration: UInt64?
 }
 
 struct RoutinesWirePayload: Codable {

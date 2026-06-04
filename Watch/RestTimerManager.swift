@@ -13,13 +13,15 @@ class RestTimerManager {
   @ObservationIgnored private var didFireHaptic: Bool = false
 
   func start(duration: TimeInterval) {
+    let seconds = max(1, duration)
     timer?.invalidate()
-    endDate = Date().addingTimeInterval(duration)
-    timeRemaining = duration
+    endDate = Date().addingTimeInterval(seconds)
+    timeRemaining = seconds
     isActive = true
     isFinished = false
     didFireHaptic = false
     scheduleTimer()
+    tick()
   }
 
   func adjust(by seconds: TimeInterval) {

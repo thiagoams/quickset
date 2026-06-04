@@ -20,7 +20,7 @@ struct ContentView: View {
         SettingsView()
           .tabItem { Label("Settings", systemImage: "gearshape") }
       }
-      .tint(.blue)
+      .tint(.brand)
     }
     .environment(store)
     .onAppear { PhoneSyncService.shared.activate() }

@@ -12,6 +12,8 @@ struct SessionSyncPayload: Codable, Equatable {
   var completedByExercise: [UUID: Int]
   var restRemaining: TimeInterval?
   var restExerciseId: UUID?
+  var sentAt: Date?
+  var restGeneration: UInt64?
 }
 
 struct RoutinesWirePayload: Codable {

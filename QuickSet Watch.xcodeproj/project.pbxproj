@@ -26,6 +26,8 @@
 		BD0A44124E77B284E6D39958 /* WorkoutSessionView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6AF9E44F90539BE1D17A1608 /* WorkoutSessionView.swift */; };
 		CCB210938EAA8AEE81AEE73B /* HomeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6D1D90DC0CB5A28FBD14CE66 /* HomeView.swift */; };
 		D9DB4BA23C9D82FCE77D6E1C /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3E200BF5C902F3595C7DA58B /* SettingsView.swift */; };
+		DD75D4D52FB75ECE00D0252F /* Color+Brand.swift in Sources */ = {isa = PBXBuildFile; fileRef = DD75D4D42FB75ECE00D0252F /* Color+Brand.swift */; };
+		DD75D4D62FB75ECE00D0252F /* Color+Brand.swift in Sources */ = {isa = PBXBuildFile; fileRef = DD75D4D42FB75ECE00D0252F /* Color+Brand.swift */; };
 		DDC522DA2FB61E7100802549 /* QuickSet Watch.app in Embed Watch Content */ = {isa = PBXBuildFile; fileRef = C5CD843A4B891AB1DDCDA7A8 /* QuickSet Watch.app */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		E1E1E1E1E1E1E1E1E1E1E1E02 /* PhoneSyncService.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1E1E1E1E1E1E1E1E1E1E1E01 /* PhoneSyncService.swift */; };
 		E2E2E2E2E2E2E2E2E2E2E2E02 /* WatchSyncService.swift in Sources */ = {isa = PBXBuildFile; fileRef = E2E2E2E2E2E2E2E2E2E2E2E01 /* WatchSyncService.swift */; };
@@ -125,6 +127,7 @@
 		A741FD8BAF01B0C4A2B8512D /* App.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = App.swift; sourceTree = "<group>"; };
 		C5CD843A4B891AB1DDCDA7A8 /* QuickSet Watch.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "QuickSet Watch.app"; sourceTree = BUILT_PRODUCTS_DIR; };
 		DB1920AA4688C8F40D981B2E /* WorkoutStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkoutStore.swift; sourceTree = "<group>"; };
+		DD75D4D42FB75ECE00D0252F /* Color+Brand.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Color+Brand.swift"; sourceTree = "<group>"; };
 		DE2682966F623A596743FD7E /* HealthKitManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HealthKitManager.swift; sourceTree = "<group>"; };
 		E1E1E1E1E1E1E1E1E1E1E1E01 /* PhoneSyncService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhoneSyncService.swift; sourceTree = "<group>"; };
 		E2E2E2E2E2E2E2E2E2E2E2E01 /* WatchSyncService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WatchSyncService.swift; sourceTree = "<group>"; };
@@ -147,6 +150,7 @@
 				7269F10DBBACE98F2C33341F /* RestTimerView.swift */,
 				200B9DC33C1D5C80AF715ED5 /* SessionView.swift */,
 				4A508F771AC4B715F8849406 /* SetEntryView.swift */,
+				DD75D4D42FB75ECE00D0252F /* Color+Brand.swift */,
 				3BE0692B604EAE9D39C6ED82 /* Watch.entitlements */,
 				F3B27745AC0FB56FAC2CEB3F /* WorkoutStore.swift */,
 				E2E2E2E2E2E2E2E2E2E2E2E01 /* WatchSyncService.swift */,
@@ -308,6 +312,7 @@
 				2A74AB792D4C0ECECCF1FEBE /* RoutineFormView.swift in Sources */,
 				D9DB4BA23C9D82FCE77D6E1C /* SettingsView.swift in Sources */,
 				BD0A44124E77B284E6D39958 /* WorkoutSessionView.swift in Sources */,
+				DD75D4D62FB75ECE00D0252F /* Color+Brand.swift in Sources */,
 				63E36FD890D4C8237F58B69A /* WorkoutStore.swift in Sources */,
 				E1E1E1E1E1E1E1E1E1E1E1E02 /* PhoneSyncService.swift in Sources */,
 			);
@@ -326,6 +331,7 @@
 				3543881B7FC8877D50839DBE /* RestTimerView.swift in Sources */,
 				ABE0A9A96D638F960FE2C6EB /* SessionView.swift in Sources */,
 				47995430CF4E265F263F17B3 /* SetEntryView.swift in Sources */,
+				DD75D4D52FB75ECE00D0252F /* Color+Brand.swift in Sources */,
 				EEEE20EF7F9EDA2F06205556 /* WorkoutStore.swift in Sources */,
 				E2E2E2E2E2E2E2E2E2E2E2E02 /* WatchSyncService.swift in Sources */,
 			);

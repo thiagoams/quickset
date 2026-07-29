@@ -28,7 +28,8 @@
 		D9DB4BA23C9D82FCE77D6E1C /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3E200BF5C902F3595C7DA58B /* SettingsView.swift */; };
 		DD75D4D52FB75ECE00D0252F /* Color+Brand.swift in Sources */ = {isa = PBXBuildFile; fileRef = DD75D4D42FB75ECE00D0252F /* Color+Brand.swift */; };
 		DD75D4D62FB75ECE00D0252F /* Color+Brand.swift in Sources */ = {isa = PBXBuildFile; fileRef = DD75D4D42FB75ECE00D0252F /* Color+Brand.swift */; };
-		DDC522DA2FB61E7100802549 /* QuickSet Watch.app in Embed Watch Content */ = {isa = PBXBuildFile; fileRef = C5CD843A4B891AB1DDCDA7A8 /* QuickSet Watch.app */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		DDD808F33017BC2E00A625E9 /* HomeViewNew.swift in Sources */ = {isa = PBXBuildFile; fileRef = DDD808F23017BC2B00A625E9 /* HomeViewNew.swift */; };
+		DDD808F73017C2BA00A625E9 /* TileEntrance.swift in Sources */ = {isa = PBXBuildFile; fileRef = DDD808F63017C2B700A625E9 /* TileEntrance.swift */; };
 		E1E1E1E1E1E1E1E1E1E1E1E02 /* PhoneSyncService.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1E1E1E1E1E1E1E1E1E1E1E01 /* PhoneSyncService.swift */; };
 		E2E2E2E2E2E2E2E2E2E2E2E02 /* WatchSyncService.swift in Sources */ = {isa = PBXBuildFile; fileRef = E2E2E2E2E2E2E2E2E2E2E2E01 /* WatchSyncService.swift */; };
 		E3E3E3E3E3E3E3E3E3E3E3E02 /* DisplayHelpers.swift in Sources */ = {isa = PBXBuildFile; fileRef = E3E3E3E3E3E3E3E3E3E3E3E01 /* DisplayHelpers.swift */; };
@@ -45,41 +46,6 @@
 			remoteGlobalIDString = 5475AC7A6726D202B79DEE72;
 			remoteInfo = "QuickSet Watch";
 		};
-		DDC522DB2FB61E7100802549 /* PBXContainerItemProxy */ = {
-			isa = PBXContainerItemProxy;
-			containerPortal = AD6F01079F031A3A83176436 /* Project object */;
-			proxyType = 1;
-			remoteGlobalIDString = 5475AC7A6726D202B79DEE72;
-			remoteInfo = "QuickSet Watch";
-		};
-		DDC522DE2FB61E7A00802549 /* PBXContainerItemProxy */ = {
-			isa = PBXContainerItemProxy;
-			containerPortal = AD6F01079F031A3A83176436 /* Project object */;
-			proxyType = 1;
-			remoteGlobalIDString = 5475AC7A6726D202B79DEE72;
-			remoteInfo = "QuickSet Watch";
-		};
-		DDC522E02FB61E8700802549 /* PBXContainerItemProxy */ = {
-			isa = PBXContainerItemProxy;
-			containerPortal = AD6F01079F031A3A83176436 /* Project object */;
-			proxyType = 1;
-			remoteGlobalIDString = 5475AC7A6726D202B79DEE72;
-			remoteInfo = "QuickSet Watch";
-		};
-		DDC522E22FB61EA400802549 /* PBXContainerItemProxy */ = {
-			isa = PBXContainerItemProxy;
-			containerPortal = AD6F01079F031A3A83176436 /* Project object */;
-			proxyType = 1;
-			remoteGlobalIDString = 5475AC7A6726D202B79DEE72;
-			remoteInfo = "QuickSet Watch";
-		};
-		DDC522E42FB61EA700802549 /* PBXContainerItemProxy */ = {
-			isa = PBXContainerItemProxy;
-			containerPortal = AD6F01079F031A3A83176436 /* Project object */;
-			proxyType = 1;
-			remoteGlobalIDString = 5475AC7A6726D202B79DEE72;
-			remoteInfo = "QuickSet Watch";
-		};
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXCopyFilesBuildPhase section */
@@ -90,17 +56,6 @@
 			dstSubfolderSpec = 16;
 			files = (
 				A1C2E3B405D607890ABCDEF0 /* QuickSet Watch.app in Embed Watch Content */,
-			);
-			name = "Embed Watch Content";
-			runOnlyForDeploymentPostprocessing = 0;
-		};
-		DDC522DD2FB61E7100802549 /* Embed Watch Content */ = {
-			isa = PBXCopyFilesBuildPhase;
-			buildActionMask = 2147483647;
-			dstPath = "$(CONTENTS_FOLDER_PATH)/Watch";
-			dstSubfolderSpec = 16;
-			files = (
-				DDC522DA2FB61E7100802549 /* QuickSet Watch.app in Embed Watch Content */,
 			);
 			name = "Embed Watch Content";
 			runOnlyForDeploymentPostprocessing = 0;
@@ -128,6 +83,8 @@
 		C5CD843A4B891AB1DDCDA7A8 /* QuickSet Watch.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "QuickSet Watch.app"; sourceTree = BUILT_PRODUCTS_DIR; };
 		DB1920AA4688C8F40D981B2E /* WorkoutStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkoutStore.swift; sourceTree = "<group>"; };
 		DD75D4D42FB75ECE00D0252F /* Color+Brand.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Color+Brand.swift"; sourceTree = "<group>"; };
+		DDD808F23017BC2B00A625E9 /* HomeViewNew.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomeViewNew.swift; sourceTree = "<group>"; };
+		DDD808F63017C2B700A625E9 /* TileEntrance.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TileEntrance.swift; sourceTree = "<group>"; };
 		DE2682966F623A596743FD7E /* HealthKitManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HealthKitManager.swift; sourceTree = "<group>"; };
 		E1E1E1E1E1E1E1E1E1E1E1E01 /* PhoneSyncService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhoneSyncService.swift; sourceTree = "<group>"; };
 		E2E2E2E2E2E2E2E2E2E2E2E01 /* WatchSyncService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WatchSyncService.swift; sourceTree = "<group>"; };
@@ -164,9 +121,11 @@
 				2BFFC36F8AD7E0A889362F93 /* App.swift */,
 				50F6A8E54F1A971B3CECA1D2 /* Assets.xcassets */,
 				380763B2963EE8FC671E2698 /* ContentView.swift */,
+				DDD808F23017BC2B00A625E9 /* HomeViewNew.swift */,
 				00B05EE6BFC7B93C93B6F200 /* HistoryView.swift */,
 				6D1D90DC0CB5A28FBD14CE66 /* HomeView.swift */,
 				22808C59B6999FAE455A7ACB /* Models.swift */,
+				DDD808F63017C2B700A625E9 /* TileEntrance.swift */,
 				EB88A69DB2AD23A96CAC6FA0 /* RestTimerManager.swift */,
 				39CA22C7A9D27FD6E6626C6B /* RoutineFormView.swift */,
 				3E200BF5C902F3595C7DA58B /* SettingsView.swift */,
@@ -231,17 +190,11 @@
 				CC5B6BAEEA22A53BE534BE49 /* Sources */,
 				187E88A6FFE3D3250390ED2F /* Resources */,
 				A1C2E3B405D607890ABCDEF1 /* Embed Watch Content */,
-				DDC522DD2FB61E7100802549 /* Embed Watch Content */,
 			);
 			buildRules = (
 			);
 			dependencies = (
 				A1C2E3B405D607890ABCDEF3 /* PBXTargetDependency */,
-				DDC522DC2FB61E7100802549 /* PBXTargetDependency */,
-				DDC522DF2FB61E7A00802549 /* PBXTargetDependency */,
-				DDC522E12FB61E8700802549 /* PBXTargetDependency */,
-				DDC522E32FB61EA400802549 /* PBXTargetDependency */,
-				DDC522E52FB61EA700802549 /* PBXTargetDependency */,
 			);
 			name = QuickSet;
 			packageProductDependencies = (
@@ -257,7 +210,7 @@
 			isa = PBXProject;
 			attributes = {
 				BuildIndependentTargetsInParallel = YES;
-				LastUpgradeCheck = 1430;
+				LastUpgradeCheck = 2630;
 			};
 			buildConfigurationList = 41021FDBD87E572FEE69AB10 /* Build configuration list for PBXProject "QuickSet Watch" */;
 			developmentRegion = en;
@@ -306,6 +259,7 @@
 				322797622ECF7A69A082E7FB /* App.swift in Sources */,
 				A9FE25A675009294ECF9CB40 /* ContentView.swift in Sources */,
 				809FAFF456981A51DE54E777 /* HistoryView.swift in Sources */,
+				DDD808F33017BC2E00A625E9 /* HomeViewNew.swift in Sources */,
 				CCB210938EAA8AEE81AEE73B /* HomeView.swift in Sources */,
 				55D87D7390DD6605F175DFF9 /* Models.swift in Sources */,
 				04871A24F430ED8BD26963D7 /* RestTimerManager.swift in Sources */,
@@ -313,6 +267,7 @@
 				D9DB4BA23C9D82FCE77D6E1C /* SettingsView.swift in Sources */,
 				BD0A44124E77B284E6D39958 /* WorkoutSessionView.swift in Sources */,
 				DD75D4D62FB75ECE00D0252F /* Color+Brand.swift in Sources */,
+				DDD808F73017C2BA00A625E9 /* TileEntrance.swift in Sources */,
 				63E36FD890D4C8237F58B69A /* WorkoutStore.swift in Sources */,
 				E1E1E1E1E1E1E1E1E1E1E1E02 /* PhoneSyncService.swift in Sources */,
 			);
@@ -345,31 +300,6 @@
 			target = 5475AC7A6726D202B79DEE72 /* QuickSet Watch */;
 			targetProxy = A1C2E3B405D607890ABCDEF2 /* PBXContainerItemProxy */;
 		};
-		DDC522DC2FB61E7100802549 /* PBXTargetDependency */ = {
-			isa = PBXTargetDependency;
-			target = 5475AC7A6726D202B79DEE72 /* QuickSet Watch */;
-			targetProxy = DDC522DB2FB61E7100802549 /* PBXContainerItemProxy */;
-		};
-		DDC522DF2FB61E7A00802549 /* PBXTargetDependency */ = {
-			isa = PBXTargetDependency;
-			target = 5475AC7A6726D202B79DEE72 /* QuickSet Watch */;
-			targetProxy = DDC522DE2FB61E7A00802549 /* PBXContainerItemProxy */;
-		};
-		DDC522E12FB61E8700802549 /* PBXTargetDependency */ = {
-			isa = PBXTargetDependency;
-			target = 5475AC7A6726D202B79DEE72 /* QuickSet Watch */;
-			targetProxy = DDC522E02FB61E8700802549 /* PBXContainerItemProxy */;
-		};
-		DDC522E32FB61EA400802549 /* PBXTargetDependency */ = {
-			isa = PBXTargetDependency;
-			target = 5475AC7A6726D202B79DEE72 /* QuickSet Watch */;
-			targetProxy = DDC522E22FB61EA400802549 /* PBXContainerItemProxy */;
-		};
-		DDC522E52FB61EA700802549 /* PBXTargetDependency */ = {
-			isa = PBXTargetDependency;
-			target = 5475AC7A6726D202B79DEE72 /* QuickSet Watch */;
-			targetProxy = DDC522E42FB61EA700802549 /* PBXContainerItemProxy */;
-		};
 /* End PBXTargetDependency section */
 
 /* Begin XCBuildConfiguration section */
@@ -382,11 +312,11 @@
 				CODE_SIGN_IDENTITY = "Apple Development";
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
-				DEVELOPMENT_TEAM = 5P392Z359U;
+				DEVELOPMENT_TEAM = JCA2D24LX3;
 				INFOPLIST_FILE = Watch/Info.plist;
 				"INFOPLIST_FILE[sdk=*]" = Watch/Info.plist;
 				MARKETING_VERSION = 1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = "app.bitrig.new.91009669-db15-4f5d-8a81-4c618cb09501.watchkitapp";
+				PRODUCT_BUNDLE_IDENTIFIER = "app.quickset.new.91009669-db15-4f5d-8a81-4c618cb09501.watchkitapp";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				PROVISIONING_PROFILE_SPECIFIER = "";
 				SDKROOT = watchos;
@@ -432,9 +362,12 @@
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
 				CODE_SIGN_IDENTITY = "-";
 				COPY_PHASE_STRIP = NO;
+				DEAD_CODE_STRIPPING = YES;
 				DEBUG_INFORMATION_FORMAT = dwarf;
+				DEVELOPMENT_TEAM = JCA2D24LX3;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
 				ENABLE_TESTABILITY = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
 				GCC_C_LANGUAGE_STANDARD = gnu11;
 				GCC_DYNAMIC_NO_PIC = NO;
 				GCC_NO_COMMON_BLOCKS = YES;
@@ -453,6 +386,7 @@
 				MTL_FAST_MATH = YES;
 				ONLY_ACTIVE_ARCH = YES;
 				PRODUCT_NAME = "$(TARGET_NAME)";
+				STRING_CATALOG_GENERATE_SYMBOLS = YES;
 				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
 				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
 				SWIFT_VERSION = 5.0;
@@ -464,9 +398,10 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
-				CODE_SIGN_IDENTITY = "iPhone Developer";
+				CODE_SIGN_IDENTITY = "Apple Development";
+				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
-				DEVELOPMENT_TEAM = 5P392Z359U;
+				DEVELOPMENT_TEAM = JCA2D24LX3;
 				INFOPLIST_FILE = App/Info.plist;
 				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -474,8 +409,9 @@
 					"@executable_path/Frameworks",
 				);
 				MARKETING_VERSION = 1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = "app.bitrig.new.91009669-db15-4f5d-8a81-4c618cb09501";
+				PRODUCT_BUNDLE_IDENTIFIER = "app.quickset.new.91009669-db15-4f5d-8a81-4c618cb09501";
 				PRODUCT_NAME = "$(TARGET_NAME)";
+				PROVISIONING_PROFILE_SPECIFIER = "";
 				SDKROOT = iphoneos;
 				SWIFT_VERSION = 5.0;
 				TARGETED_DEVICE_FAMILY = 1;
@@ -517,9 +453,12 @@
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
 				CODE_SIGN_IDENTITY = "-";
 				COPY_PHASE_STRIP = NO;
+				DEAD_CODE_STRIPPING = YES;
 				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				DEVELOPMENT_TEAM = JCA2D24LX3;
 				ENABLE_NS_ASSERTIONS = NO;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
 				GCC_C_LANGUAGE_STANDARD = gnu11;
 				GCC_NO_COMMON_BLOCKS = YES;
 				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
@@ -531,6 +470,7 @@
 				MTL_ENABLE_DEBUG_INFO = NO;
 				MTL_FAST_MATH = YES;
 				PRODUCT_NAME = "$(TARGET_NAME)";
+				STRING_CATALOG_GENERATE_SYMBOLS = YES;
 				SWIFT_COMPILATION_MODE = wholemodule;
 				SWIFT_OPTIMIZATION_LEVEL = "-O";
 				SWIFT_VERSION = 5.0;
@@ -542,9 +482,10 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
-				CODE_SIGN_IDENTITY = "iPhone Developer";
+				CODE_SIGN_IDENTITY = "Apple Development";
+				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
-				DEVELOPMENT_TEAM = 5P392Z359U;
+				DEVELOPMENT_TEAM = JCA2D24LX3;
 				INFOPLIST_FILE = App/Info.plist;
 				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -552,8 +493,9 @@
 					"@executable_path/Frameworks",
 				);
 				MARKETING_VERSION = 1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = "app.bitrig.new.91009669-db15-4f5d-8a81-4c618cb09501";
+				PRODUCT_BUNDLE_IDENTIFIER = "app.quickset.new.91009669-db15-4f5d-8a81-4c618cb09501";
 				PRODUCT_NAME = "$(TARGET_NAME)";
+				PROVISIONING_PROFILE_SPECIFIER = "";
 				SDKROOT = iphoneos;
 				SWIFT_VERSION = 5.0;
 				TARGETED_DEVICE_FAMILY = 1;
@@ -569,11 +511,11 @@
 				CODE_SIGN_IDENTITY = "Apple Development";
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
-				DEVELOPMENT_TEAM = 5P392Z359U;
+				DEVELOPMENT_TEAM = JCA2D24LX3;
 				INFOPLIST_FILE = Watch/Info.plist;
 				"INFOPLIST_FILE[sdk=*]" = Watch/Info.plist;
 				MARKETING_VERSION = 1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = "app.bitrig.new.91009669-db15-4f5d-8a81-4c618cb09501.watchkitapp";
+				PRODUCT_BUNDLE_IDENTIFIER = "app.quickset.new.91009669-db15-4f5d-8a81-4c618cb09501.watchkitapp";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				PROVISIONING_PROFILE_SPECIFIER = "";
 				SDKROOT = watchos;

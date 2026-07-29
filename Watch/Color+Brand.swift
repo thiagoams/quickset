@@ -6,3 +6,16 @@
 //
 
 import Foundation
+import SwiftUI
+
+extension Color {
+    static let brand = Color(red: 40/255, green: 81/255, blue: 247/255)
+    static let routineGreen = Color(red: 0/255, green: 215/255, blue: 136/255)   // #00D788
+}
+
+
+
+extension ShapeStyle where Self == Color {
+    static var brand: Color { Color.brand }
+    static var routineGreen: Color { Color.routineGreen }
+}

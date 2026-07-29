@@ -39,7 +39,7 @@ struct WatchSessionView: View {
         Button("End Session") { onFinish() }
           .buttonStyle(.bordered)
           .foregroundStyle(.red)
-          .font(.body .bold())
+          .font(.body.bold())
           .padding(.top, 8)
       }
       .padding(.horizontal, 4)

@@ -6,31 +6,33 @@ struct ContentView: View {
   @State private var activeRoutine: WorkoutRoutine?
 
   var body: some View {
-    ZStack {
-      if let routine = activeRoutine {
-        WatchSessionView(routine: routine) {
-          WatchSyncService.shared.pushSessionEnd(routineId: routine.id)
-          activeRoutine = nil
-          hkManager.stopWorkout()
+    NavigationStack {
+      ZStack {
+        if let routine = activeRoutine {
+          WatchSessionView(routine: routine) {
+            WatchSyncService.shared.pushSessionEnd(routineId: routine.id)
+            activeRoutine = nil
+            hkManager.stopWorkout()
+          }
+          .transition(.asymmetric(
+            insertion: .push(from: .trailing),
+            removal: .push(from: .leading)
+          ))
+        } else {
+          WatchHomeView(watchStore: watchStore) { routine in
+            watchStore.markSessionStarted(routine)
+            activeRoutine = routine
+            hkManager.startWorkout()
+            WatchSyncService.shared.pushSessionStart(routine)
+          }
+          .transition(.asymmetric(
+            insertion: .push(from: .leading),
+            removal: .push(from: .trailing)
+          ))
         }
-        .transition(.asymmetric(
-          insertion: .push(from: .trailing),
-          removal: .push(from: .leading)
-        ))
-      } else {
-        WatchHomeView { routine in
-          watchStore.markSessionStarted(routine)
-          activeRoutine = routine
-          hkManager.startWorkout()
-          WatchSyncService.shared.pushSessionStart(routine)
-        }
-        .transition(.asymmetric(
-          insertion: .push(from: .leading),
-          removal: .push(from: .trailing)
-        ))
       }
+      .animation(.spring(duration: 0.35), value: activeRoutine != nil)
     }
-    .animation(.spring(duration: 0.35), value: activeRoutine != nil)
     .environment(watchStore)
     .environmentObject(hkManager)
     .onChange(of: activeRoutine) { _, new in

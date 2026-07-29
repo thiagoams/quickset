@@ -19,7 +19,7 @@
 	<key>CFBundleShortVersionString</key>
 	<string>1.0</string>
 	<key>CFBundleVersion</key>
-	<string>1</string>
+	<string>2</string>
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
 	<key>NSHealthClinicalHealthRecordsShareUsageDescription</key>
@@ -31,6 +31,6 @@
 	<key>WKApplication</key>
 	<true/>
 	<key>WKCompanionAppBundleIdentifier</key>
-	<string>app.bitrig.new.91009669-db15-4f5d-8a81-4c618cb09501</string>
+	<string>app.quickset.new.91009669-db15-4f5d-8a81-4c618cb09501</string>
 </dict>
 </plist>

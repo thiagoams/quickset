@@ -1,7 +1,4 @@
 import Foundation
-#if DEBUG && canImport(WatchConnectivity)
-import WatchConnectivity
-#endif
 
 @Observable
 class WorkoutStore {
@@ -10,6 +7,8 @@ class WorkoutStore {
   var activeSession: WorkoutSession?
 
   @ObservationIgnored private let storeURL: URL
+  @ObservationIgnored private static let clearedSeedKey = "quickset_clearedSeed_v1"
+  static let maxRoutines = 3
 
   private struct StoreData: Codable {
     var routines: [WorkoutRoutine]
@@ -20,7 +19,7 @@ class WorkoutStore {
     let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
     storeURL = docs.appendingPathComponent("quickset_iphone.json")
     load()
-    if routines.isEmpty { seedDefaults() }
+    migrateClearSeedIfNeeded()
     // #region agent log
     #if DEBUG
     Self.agentDebugNDJSON(
@@ -34,39 +33,28 @@ class WorkoutStore {
         "firstRoutineId": routines.first.map { $0.id.uuidString } ?? "none",
       ]
     )
-    #if canImport(WatchConnectivity)
-    let wc = WCSession.default
-    Self.agentDebugNDJSON(
-      hypothesisId: "H4",
-      location: "App/WorkoutStore.swift:init",
-      message: "wc_session_iphone",
-      data: [
-        "isSupported": "\(WCSession.isSupported())",
-        "activationState": "\(wc.activationState.rawValue)",
-        "delegateIsNil": "\(wc.delegate == nil)",
-      ]
-    )
-    #endif
     #endif
     // #endregion
   }
 
-  private func seedDefaults() {
-    routines = [
-      WorkoutRoutine(name: "Chest", exercises: [
-        ExerciseTemplate(name: "Bench Press", targetSets: 3, targetReps: 12, targetWeightKg: 16),
-        ExerciseTemplate(name: "Incline Bench Press with Dumbbell", targetSets: 3, targetReps: 12, targetWeightKg: 16),
-      ]),
-      WorkoutRoutine(name: "Back day", exercises: [
-        ExerciseTemplate(name: "Pull-ups", targetSets: 3, targetReps: 10, targetWeightKg: 0),
-        ExerciseTemplate(name: "Barbell Row", targetSets: 3, targetReps: 12, targetWeightKg: 40),
-      ]),
-      WorkoutRoutine(name: "Upper body", exercises: [
-        ExerciseTemplate(name: "Overhead Press", targetSets: 3, targetReps: 10, targetWeightKg: 30),
-        ExerciseTemplate(name: "Lateral Raises", targetSets: 3, targetReps: 15, targetWeightKg: 8),
-      ]),
-    ]
-    save()
+  private func migrateClearSeedIfNeeded() {
+    guard !UserDefaults.standard.bool(forKey: Self.clearedSeedKey) else { return }
+    routines = []
+    UserDefaults.standard.set(true, forKey: Self.clearedSeedKey)
+    persistLocally()
+  }
+
+  var canAddRoutine: Bool { routines.count < Self.maxRoutines }
+
+  static func nextRoutine(in routines: [WorkoutRoutine]) -> WorkoutRoutine? {
+    guard !routines.isEmpty else { return nil }
+    guard let lastIdx = routines.indices.max(by: {
+      (routines[$0].lastSessionDate ?? .distantPast) <
+      (routines[$1].lastSessionDate ?? .distantPast)
+    }), routines[lastIdx].lastSessionDate != nil else {
+      return routines.first
+    }
+    return routines[(lastIdx + 1) % routines.count]
   }
 
   func startSession(routine: WorkoutRoutine) {
@@ -74,6 +62,7 @@ class WorkoutStore {
       routines[idx].lastSessionDate = Date()
     }
     activeSession = WorkoutSession(routineId: routine.id, routineName: routine.name)
+    save()
   }
 
   func finishSession() {
@@ -122,6 +111,7 @@ class WorkoutStore {
   }
 
   func addRoutine(_ routine: WorkoutRoutine) {
+    guard canAddRoutine else { return }
     routines.append(routine)
     save()
   }
@@ -147,6 +137,13 @@ class WorkoutStore {
   }
 
   func save() {
+    persistLocally()
+    Task { @MainActor in
+      PhoneSyncService.shared.pushRoutines(routines)
+    }
+  }
+
+  private func persistLocally() {
     let data = StoreData(routines: routines, sessions: sessions)
     try? JSONEncoder().encode(data).write(to: storeURL)
     // #region agent log
@@ -162,15 +159,12 @@ class WorkoutStore {
     )
     #endif
     // #endregion
-    Task { @MainActor in
-      PhoneSyncService.shared.pushRoutines(routines)
-    }
   }
 
   // #region agent log
   #if DEBUG
   private static func agentDebugNDJSON(hypothesisId: String, location: String, message: String, data: [String: String]) {
-    var obj: [String: Any] = [
+      let obj: [String: Any] = [
       "sessionId": "6e34f7",
       "hypothesisId": hypothesisId,
       "location": location,

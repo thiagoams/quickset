@@ -1,42 +1,33 @@
 import SwiftUI
 
 struct ContentView: View {
+  @Environment(\.scenePhase) private var scenePhase
   @State private var store = WorkoutStore()
   @State private var activeRoutine: WorkoutRoutine?
 
   var body: some View {
-    ZStack {
-      TabView {
-        HomeView(onStart: { routine in
-          store.startSession(routine: routine)
-          activeRoutine = routine
-          PhoneSyncService.shared.pushSessionStart(routine)
-        })
+    TabView {
+      HomeViewNew(store: store, onStart: startWorkout(routine:))
         .tabItem { Label("Home", systemImage: "house.fill") }
 
-        HistoryView()
-          .tabItem { Label("History", systemImage: "clock") }
+      HistoryView()
+        .tabItem { Label("History", systemImage: "clock") }
 
-        SettingsView()
-          .tabItem { Label("Settings", systemImage: "gearshape") }
-      }
-      .tint(.brand)
+      SettingsView()
+        .tabItem { Label("Settings", systemImage: "gearshape") }
     }
+    .tint(.brand)
     .environment(store)
-    .onAppear { PhoneSyncService.shared.activate() }
-    .onReceive(NotificationCenter.default.publisher(for: .quickSetRemoteSessionStart)) { note in
-      guard let routine = note.object as? WorkoutRoutine else { return }
-      if activeRoutine?.id == routine.id { return }
-      if activeRoutine != nil { store.finishSession() }
-      store.ensureRoutineFromRemote(routine)
-      store.startSession(routine: routine)
-      activeRoutine = routine
+    .task {
+      // Defer sync so the UI paints first on physical devices (WC can block on launch).
+      try? await Task.sleep(for: .milliseconds(400))
+      PhoneSyncService.shared.bind { store.routines }
+      PhoneSyncService.shared.activate()
     }
-    .onReceive(NotificationCenter.default.publisher(for: .quickSetRemoteSessionEnd)) { note in
-      guard let rid = note.object as? UUID else { return }
-      guard activeRoutine?.id == rid else { return }
-      store.finishSession()
-      activeRoutine = nil
+    .onChange(of: scenePhase) { _, phase in
+      if phase == .active {
+        PhoneSyncService.shared.pushRoutines(store.routines)
+      }
     }
     .fullScreenCover(item: $activeRoutine) { routine in
       WorkoutSessionView(routine: routine) {
@@ -46,6 +37,12 @@ struct ContentView: View {
       }
       .environment(store)
     }
+  }
+
+  private func startWorkout(routine: WorkoutRoutine) {
+    store.startSession(routine: routine)
+    activeRoutine = routine
+    PhoneSyncService.shared.pushSessionStart(routine)
   }
 }
 

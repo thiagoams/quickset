@@ -25,6 +25,16 @@ struct RoutinesWirePayload: Codable {
 final class PhoneSyncService: NSObject, WCSessionDelegate {
   static let shared = PhoneSyncService()
 
+  private var routinesProvider: (() -> [WorkoutRoutine])?
+  private var pendingRoutines: [WorkoutRoutine]?
+
+  func bind(routinesProvider: @escaping () -> [WorkoutRoutine]) {
+    self.routinesProvider = routinesProvider
+    Task { @MainActor in
+      self.pushRoutines(routinesProvider())
+    }
+  }
+
   func activate() {
     guard WCSession.isSupported() else { return }
     let s = WCSession.default
@@ -34,11 +44,25 @@ final class PhoneSyncService: NSObject, WCSessionDelegate {
   }
 
   func pushRoutines(_ routines: [WorkoutRoutine]) {
+    pendingRoutines = routines
+    Task { @MainActor in
+      flushPendingRoutinesIfReady()
+    }
+  }
+
+  private func flushPendingRoutinesIfReady() {
     guard WCSession.default.activationState == .activated else { return }
+    let routines = pendingRoutines ?? routinesProvider?() ?? []
     guard let data = try? JSONEncoder().encode(RoutinesWirePayload(routines: routines)) else { return }
     let ctx: [String: Any] = ["qsRoutines": data]
     try? WCSession.default.updateApplicationContext(ctx)
     WCSession.default.transferUserInfo(ctx)
+  }
+
+  private func routinesWireReply() -> [String: Any] {
+    let routines = routinesProvider?() ?? pendingRoutines ?? []
+    guard let data = try? JSONEncoder().encode(RoutinesWirePayload(routines: routines)) else { return [:] }
+    return ["qsRoutines": data]
   }
 
   func pushSession(_ payload: SessionSyncPayload) {
@@ -99,7 +123,24 @@ final class PhoneSyncService: NSObject, WCSessionDelegate {
   }
 
   func session(_ session: WCSession, didReceiveMessage message: [String: Any]) {
+    if message["qsRequestRoutines"] as? Bool == true {
+      ingestOnMain(routinesWireReply())
+      return
+    }
     ingestOnMain(message)
+  }
+
+  func session(
+    _ session: WCSession,
+    didReceiveMessage message: [String: Any],
+    replyHandler: @escaping ([String: Any]) -> Void
+  ) {
+    if message["qsRequestRoutines"] as? Bool == true {
+      replyHandler(routinesWireReply())
+      return
+    }
+    ingestOnMain(message)
+    replyHandler([:])
   }
 
   func session(_ session: WCSession, didReceiveUserInfo userInfo: [String: Any] = [:]) {
@@ -114,7 +155,19 @@ final class PhoneSyncService: NSObject, WCSessionDelegate {
     _ session: WCSession,
     activationDidCompleteWith activationState: WCSessionActivationState,
     error: Error?
-  ) {}
+  ) {
+    guard activationState == .activated else { return }
+    DispatchQueue.main.async { [weak self] in
+      self?.flushPendingRoutinesIfReady()
+    }
+  }
+
+  func sessionReachabilityDidChange(_ session: WCSession) {
+    guard session.isReachable else { return }
+    DispatchQueue.main.async { [weak self] in
+      self?.flushPendingRoutinesIfReady()
+    }
+  }
 
   #if os(iOS)
   func sessionDidBecomeInactive(_ session: WCSession) {}

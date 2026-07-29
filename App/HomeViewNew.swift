@@ -1,0 +1,301 @@
+import SwiftUI
+
+struct HomeViewNew: View {
+    // MARK: - Deps
+    @Bindable var store: WorkoutStore
+    var onStart: (WorkoutRoutine) -> Void
+    
+    // MARK: - State
+    @State private var showAddRoutine = false
+    @State private var editingRoutine: WorkoutRoutine?
+    @State private var showRestTimer = false
+    @State private var showHistory = false
+    
+    // MARK: - Body
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(spacing: 12) {
+                    header
+                    
+                    startWorkoutTile
+                        .tileEntrance(delay: 0.05)
+                    
+                    routinesGrid
+                    
+                    HStack(spacing: 12) {
+                        restTile
+                            .tileEntrance(delay: 0.35)
+                        sessionsTile
+                            .tileEntrance(delay: 0.40)
+                    }
+                }
+                .padding(.horizontal, 16)
+                .padding(.bottom, 24)
+            }
+            .background(Color.black)
+            .foregroundStyle(.white)
+            .sheet(isPresented: $showAddRoutine) {
+                RoutineFormView()
+            }
+            .sheet(item: $editingRoutine) { routine in
+                RoutineFormView(editing: routine)
+            }
+            .sheet(isPresented: $showRestTimer) {
+                Text("Rest Timer (em breve)")
+            }
+            .sheet(isPresented: $showHistory) {
+                HistoryView()
+            }
+        }
+        .background(Color.black)
+        .preferredColorScheme(.dark)
+    }
+    
+    // MARK: - Lógica
+    
+    /// Próxima rotina na ordem da lista (round-robin após o último treino iniciado).
+    private var nextRoutine: WorkoutRoutine? {
+        WorkoutStore.nextRoutine(in: store.routines)
+    }
+    
+    private var hasAnyRoutine: Bool { !store.routines.isEmpty }
+    private var canAddRoutine: Bool { store.canAddRoutine }
+    
+    private var sessionsThisWeek: Int {
+        let start = Calendar.current.dateInterval(of: .weekOfYear, for: Date())?.start ?? Date()
+        return store.sessions.filter { ($0.endDate ?? $0.startDate) >= start }.count
+    }
+    
+    private var sessionsLabel: String {
+        sessionsThisWeek == 1 ? "1 SESSION" : "\(sessionsThisWeek) SESSIONS"
+    }
+    
+    // MARK: - Header
+    private var header: some View {
+        HStack {
+            Text("QUICKSET")
+                .font(.system(size: 44, weight: .black))
+            Spacer()
+            Button {
+                UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                showAddRoutine = true
+            } label: {
+                Image(systemName: "plus")
+                    .font(.title2.bold())
+                    .foregroundStyle(.white)
+                    .frame(width: 44, height: 44)
+                    .background(canAddRoutine ? Color.brand : Color.brand.opacity(0.3))
+                    .clipShape(Circle())
+            }
+            .buttonStyle(TilePressStyle())
+            .disabled(!canAddRoutine)
+        }
+        .padding(.top, 8)
+    }
+    
+    // MARK: - Start Workout
+    private var startWorkoutTile: some View {
+        TileButton(
+            background: hasAnyRoutine ? .brand : .brand.opacity(0.3),
+            foreground: .white,
+            height: 280,
+            action: {
+                if let next = nextRoutine { onStart(next) }
+            }
+        ) {
+            VStack(alignment: .leading) {
+                Image(systemName: "dumbbell.fill")
+                    .font(.title)
+                Spacer()
+                Text("START WORKOUT")
+                    .font(.system(size: 32, weight: .black))
+                Text(hasAnyRoutine
+                     ? "UP NEXT: \(nextRoutine?.name.uppercased() ?? "—")"
+                     : "ADD A ROUTINE FIRST")
+                    .font(.subheadline.bold())
+                    .opacity(0.8)
+            }
+        }
+        .disabled(!hasAnyRoutine)
+    }
+    
+    // MARK: - Routines grid (sempre 3 slots)
+    private var routinesGrid: some View {
+        HStack(spacing: 12) {
+            ForEach(0..<3, id: \.self) { index in
+                slotAt(index: index)
+                    .tileEntrance(delay: 0.15 + Double(index) * 0.05)
+            }
+        }
+    }
+    
+    @ViewBuilder
+    private func slotAt(index: Int) -> some View {
+        if index < store.routines.count {
+            filledSlot(routine: store.routines[index])
+        } else {
+            emptySlot(number: index + 1)
+        }
+    }
+    
+    private func filledSlot(routine: WorkoutRoutine) -> some View {
+        TileButton(
+            background: Self.slotGreen,
+            foreground: .black,
+            action: {
+                onStart(routine)
+            }
+        ) {
+            VStack(alignment: .leading) {
+                Image(systemName: "list.bullet")
+                    .font(.title3)
+                Spacer()
+                Text(routine.name.uppercased())
+                    .font(.system(size: 22, weight: .black))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+                HStack(spacing: 4) {
+                    Image(systemName: "clock.fill")
+                        .font(.caption2)
+                    Text(dateLabel(routine.lastSessionDate))
+                        .font(.caption.bold())
+                }
+            }
+        }
+        .contextMenu {
+            Button("Edit", systemImage: "square.and.pencil") {
+                editingRoutine = routine
+            }
+        }
+    }
+    
+    private static let slotGreen = Color(red: 0/255, green: 215/255, blue: 136/255)
+
+    private func emptySlot(number: Int) -> some View {
+        Button {
+            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+            showAddRoutine = true
+        } label: {
+            VStack(alignment: .leading, spacing: 0) {
+                Image(systemName: "plus")
+                    .font(.title2.bold())
+                Spacer()
+                Text("ADD")
+                    .font(.system(size: 22, weight: .black))
+                Text("ROUTINE")
+                    .font(.caption.bold())
+                    .opacity(0.7)
+            }
+            .foregroundStyle(Self.slotGreen.opacity(0.6))
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .frame(height: 140)
+            .padding(16)
+            .background(Color.white.opacity(0.04))
+            .overlay {
+                RoundedRectangle(cornerRadius: 4)
+                    .strokeBorder(Self.slotGreen.opacity(0.35), style: StrokeStyle(lineWidth: 2, dash: [6, 4]))
+            }
+            .overlay(alignment: .topTrailing) {
+                Text("\(number)")
+                    .font(.caption2.bold())
+                    .foregroundStyle(Self.slotGreen.opacity(0.45))
+                    .padding(8)
+            }
+        }
+        .buttonStyle(TilePressStyle())
+    }
+    
+    private func dateLabel(_ date: Date?) -> String {
+        guard let date = date else { return "NEW" }
+        let df = DateFormatter()
+        df.dateFormat = "EEE dd-MM"
+        return df.string(from: date).uppercased()
+    }
+    
+    // MARK: - REST tile
+    private var restTile: some View {
+        TileButton(
+            background: .yellow,
+            foreground: .black,
+            action: {
+                showRestTimer = true
+            }
+        ) {
+            VStack(alignment: .leading) {
+                Image(systemName: "stopwatch")
+                    .font(.title2)
+                Spacer()
+                Text("REST")
+                    .font(.system(size: 26, weight: .black))
+            }
+        }
+    }
+    
+    // MARK: - SESSIONS tile → abre histórico
+    private var sessionsTile: some View {
+        TileButton(
+            background: .red,
+            foreground: .white,
+            action: {
+                showHistory = true
+            }
+        ) {
+            VStack(alignment: .leading) {
+                Image(systemName: "flame.fill")
+                    .font(.title2)
+                Spacer()
+                Text("THIS WEEK")
+                    .font(.caption.bold())
+                    .opacity(0.9)
+                Text(sessionsLabel)
+                    .font(.system(size: 22, weight: .black))
+            }
+        }
+    }
+}
+// MARK: - TileButton (reutilizável)
+
+struct TileButton<Content: View>: View {
+    let background: Color
+    let foreground: Color
+    var height: CGFloat = 140
+    let action: () -> Void
+    @ViewBuilder let content: () -> Content
+    
+    var body: some View {
+        Button {
+            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+            action()
+        } label: {
+            content()
+                .foregroundStyle(foreground)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .frame(height: height)
+                .padding(16)
+                .background(background)
+                .overlay(alignment: .bottom) {
+                    Color.black.opacity(0.25)
+                        .frame(height: 6)
+                }
+                .clipShape(RoundedRectangle(cornerRadius: 4))
+        }
+        .buttonStyle(TilePressStyle())
+    }
+}
+
+// MARK: - TilePressStyle (animação de tap)
+
+struct TilePressStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(configuration.isPressed ? 0.97 : 1)
+            .animation(.spring(duration: 0.2), value: configuration.isPressed)
+    }
+}
+
+// MARK: - Preview
+
+#Preview {
+    HomeViewNew(store: WorkoutStore(), onStart: { _ in })
+}

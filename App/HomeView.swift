@@ -70,7 +70,7 @@ struct RoutineCard: View {
           .padding(.vertical, 2)
       }
       .buttonStyle(.borderedProminent)
-      .tint(.blue)
+      .tint(.brand)
     }
     .padding()
     .background(.background)

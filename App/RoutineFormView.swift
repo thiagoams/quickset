@@ -27,7 +27,7 @@ struct RoutineFormView: View {
           Button("Add exercise", systemImage: "plus") {
             exercises.append(ExerciseTemplate(name: ""))
           }
-          .foregroundStyle(.blue)
+          .foregroundStyle(Color.brand)
         }
       }
       .navigationTitle(editing == nil ? "New Routine" : "Edit Routine")
@@ -64,6 +64,7 @@ struct RoutineFormView: View {
       r.exercises = validExercises
       store.updateRoutine(r)
     } else {
+      guard store.canAddRoutine else { return }
       store.addRoutine(WorkoutRoutine(name: trimmed, exercises: validExercises))
     }
     dismiss()

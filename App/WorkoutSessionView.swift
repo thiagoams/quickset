@@ -155,7 +155,7 @@ struct WorkoutSessionView: View {
   // #region agent log
   #if DEBUG
   private func restAgentLog(_ message: String, gen: UInt64, rem: Int) {
-    var obj: [String: Any] = [
+      let obj: [String: Any] = [
       "sessionId": "6e34f7",
       "hypothesisId": "H_stale_sync",
       "location": "WorkoutSessionView",
@@ -177,7 +177,7 @@ struct WorkoutSessionView: View {
     h.seekToEndOfFile()
     if let d = line.data(using: .utf8) { h.write(d) }
   }
-  #endif
+  #endif 
   // #endregion
 
   private var formattedElapsed: String {

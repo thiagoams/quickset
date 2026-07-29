@@ -1,8 +1,6 @@
 import Foundation
-#if DEBUG && canImport(WatchConnectivity)
-import WatchConnectivity
-#endif
 
+@MainActor
 @Observable
 class WatchStore {
   var routines: [WorkoutRoutine] = []
@@ -13,7 +11,6 @@ class WatchStore {
     let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
     storeURL = docs.appendingPathComponent("quickset_watch.json")
     load()
-    if routines.isEmpty { seedDefaults() }
     // #region agent log
     #if DEBUG
     Self.agentDebugNDJSON(
@@ -27,39 +24,8 @@ class WatchStore {
         "firstRoutineId": routines.first.map { $0.id.uuidString } ?? "none",
       ]
     )
-    #if canImport(WatchConnectivity)
-    let wc = WCSession.default
-    Self.agentDebugNDJSON(
-      hypothesisId: "H4",
-      location: "Watch/WorkoutStore.swift:init",
-      message: "wc_session_watch",
-      data: [
-        "isSupported": "\(WCSession.isSupported())",
-        "activationState": "\(wc.activationState.rawValue)",
-        "delegateIsNil": "\(wc.delegate == nil)",
-      ]
-    )
-    #endif
     #endif
     // #endregion
-  }
-
-  private func seedDefaults() {
-    routines = [
-      WorkoutRoutine(name: "Chest", exercises: [
-        ExerciseTemplate(name: "Bench Press", targetSets: 3, targetReps: 12, targetWeightKg: 16),
-        ExerciseTemplate(name: "Incline Bench Press with Dumbbell", targetSets: 3, targetReps: 12, targetWeightKg: 16),
-      ]),
-      WorkoutRoutine(name: "Back day", exercises: [
-        ExerciseTemplate(name: "Pull-ups", targetSets: 3, targetReps: 10, targetWeightKg: 0),
-        ExerciseTemplate(name: "Barbell Row", targetSets: 3, targetReps: 12, targetWeightKg: 40),
-      ]),
-      WorkoutRoutine(name: "Upper body", exercises: [
-        ExerciseTemplate(name: "Overhead Press", targetSets: 3, targetReps: 10, targetWeightKg: 30),
-        ExerciseTemplate(name: "Lateral Raises", targetSets: 3, targetReps: 15, targetWeightKg: 8),
-      ]),
-    ]
-    save()
   }
 
   func markSessionStarted(_ routine: WorkoutRoutine) {

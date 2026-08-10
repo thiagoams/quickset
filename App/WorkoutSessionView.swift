@@ -13,63 +13,66 @@ struct WorkoutSessionView: View {
   @State private var restGeneration: UInt64 = 0
   @State private var localRestStartedAt = Date.distantPast
   @State private var lastAppliedRestGeneration: UInt64 = 0
+  @State private var showRoutineForm = false
+
+  /// Live copy from the store so inline edits (reps/kg/sets/rest) show up immediately.
+  private var currentRoutine: WorkoutRoutine {
+    store.routines.first(where: { $0.id == routine.id }) ?? routine
+  }
 
   var body: some View {
-    NavigationStack {
-      ZStack(alignment: .bottom) {
-        ScrollView {
-          VStack(spacing: 16) {
-            ForEach(routine.exercises) { exercise in
-              ExerciseCard(
-                exercise: exercise,
-                isRestActive: restTimer.isActive && activeExercise?.id == exercise.id,
-                onStartRest: {
-                  let completed = store.completedSets(for: exercise)
-                  store.logSet(
-                    exercise: exercise,
-                    setNumber: completed + 1,
-                    reps: exercise.targetReps,
-                    weightKg: exercise.targetWeightKg
-                  )
-                  beginLocalRest(exercise: exercise)
-                }
-              )
-            }
-          }
-          .padding()
-          .padding(.bottom, 80)
-        }
-        .background(Color(.systemGroupedBackground))
+    ZStack(alignment: .bottom) {
+      Color.black.ignoresSafeArea()
 
-        if restTimer.isActive || restTimer.isFinished {
-            RestOverlay(timer: restTimer) {
-            restTimer.reset()
-            activeExercise = nil
-            pushLocalSession()
+      ScrollView {
+        VStack(alignment: .leading, spacing: 0) {
+          topBar
+            .padding(.top, 8)
+
+          titleBlock
+            .padding(.top, 24)
+            .padding(.bottom, 12)
+
+          ForEach(currentRoutine.exercises) { exercise in
+            sectionDivider
+
+            ExerciseCard(
+              exercise: exercise,
+              completedSets: store.completedSets(for: exercise),
+              isRestActive: restTimer.isActive && activeExercise?.id == exercise.id,
+              onStartRest: {
+                let completed = store.completedSets(for: exercise)
+                store.logSet(
+                  exercise: exercise,
+                  setNumber: completed + 1,
+                  reps: exercise.targetReps,
+                  weightKg: exercise.targetWeightKg
+                )
+                beginLocalRest(exercise: exercise)
+              },
+              onSave: { updated in saveExercise(updated) }
+            )
           }
-          .transition(.move(edge: .bottom).combined(with: .opacity))
-          .padding(.horizontal, 16)
-          .padding(.bottom, 8)
         }
+        .padding(.horizontal, 20)
+        .padding(.bottom, 140)
       }
-      .animation(.spring(duration: 0.3), value: restTimer.isActive || restTimer.isFinished)
-      .navigationBarTitleDisplayMode(.inline)
-      .toolbar {
-        ToolbarItem(placement: .topBarLeading) {
-          Button("", systemImage: "chevron.left") { onFinish() }
+
+      if restTimer.isActive || restTimer.isFinished {
+        RestOverlay(timer: restTimer) {
+          restTimer.reset()
+          activeExercise = nil
+          pushLocalSession()
         }
-        ToolbarItem(placement: .principal) {
-          VStack(spacing: 1) {
-            Text(routine.name).font(.headline)
-            Text(formattedElapsed).font(.caption2).foregroundStyle(.secondary)
-          }
-        }
-        ToolbarItem(placement: .topBarTrailing) {
-          Button("Finish") { onFinish() }
-            .bold()
-            .foregroundStyle(Color.brand)
-        }
+        .transition(.move(edge: .bottom).combined(with: .opacity))
+        .padding(.horizontal, 16)
+        .padding(.bottom, 8)
       }
+    }
+    .animation(.spring(duration: 0.3), value: restTimer.isActive || restTimer.isFinished)
+    .sheet(isPresented: $showRoutineForm) {
+      RoutineFormView(editing: currentRoutine)
+        .environment(store)
     }
     .onAppear {
       PhoneSyncService.shared.activate()
@@ -86,9 +89,50 @@ struct WorkoutSessionView: View {
     }
   }
 
+  // MARK: - Header
+
+  private var topBar: some View {
+    HStack {
+      CircleIconButton(systemName: "chevron.left") { onFinish() }
+      Spacer()
+      CircleIconButton(systemName: "pencil") { showRoutineForm = true }
+    }
+  }
+
+  private var titleBlock: some View {
+    VStack(alignment: .leading, spacing: 4) {
+      Text(currentRoutine.name.uppercased())
+        .font(.system(size: 42, weight: .black))
+        .fontWidth(.compressed)
+        .foregroundStyle(.white)
+        .lineLimit(2)
+        .minimumScaleFactor(0.6)
+
+      Text(formattedElapsed)
+        .font(.caption.bold())
+        .monospacedDigit()
+        .foregroundStyle(.secondary)
+    }
+  }
+
+  private var sectionDivider: some View {
+    Rectangle()
+      .fill(Color.white.opacity(0.15))
+      .frame(height: 1)
+  }
+
+  // MARK: - Session logic (unchanged)
+
+  private func saveExercise(_ updated: ExerciseTemplate) {
+    var r = currentRoutine
+    guard let idx = r.exercises.firstIndex(where: { $0.id == updated.id }) else { return }
+    r.exercises[idx] = updated
+    store.updateRoutine(r)
+  }
+
   private func makeSessionPayload() -> SessionSyncPayload {
     var counts: [UUID: Int] = [:]
-    for ex in routine.exercises {
+    for ex in currentRoutine.exercises {
       counts[ex.id] = store.completedSets(for: ex)
     }
     let restRem = restTimer.restRemainingForSync
@@ -125,10 +169,10 @@ struct WorkoutSessionView: View {
 
     isApplyingRemote = true
     defer { isApplyingRemote = false }
-    store.mergeRemoteSessionCounts(p.completedByExercise, routineId: routine.id, exercises: routine.exercises)
+    store.mergeRemoteSessionCounts(p.completedByExercise, routineId: routine.id, exercises: currentRoutine.exercises)
 
     if let rem = p.restRemaining, let exId = p.restExerciseId, rem >= 1,
-       let ex = routine.exercises.first(where: { $0.id == exId }) {
+       let ex = currentRoutine.exercises.first(where: { $0.id == exId }) {
       if remoteGen < lastAppliedRestGeneration { return }
       if restTimer.isActive, sentAt < localRestStartedAt { return }
       lastAppliedRestGeneration = max(lastAppliedRestGeneration, remoteGen)
@@ -149,104 +193,233 @@ struct WorkoutSessionView: View {
   }
 }
 
-struct ExerciseCard: View {
-  let exercise: ExerciseTemplate
-  var isRestActive: Bool
-  var onStartRest: () -> Void
+// MARK: - Components
 
-  @Environment(WorkoutStore.self) private var store
-
-  var completedSets: Int { store.completedSets(for: exercise) }
-  var allDone: Bool { completedSets >= exercise.targetSets }
+struct CircleIconButton: View {
+  let systemName: String
+  var action: () -> Void
 
   var body: some View {
-    VStack(alignment: .leading, spacing: 0) {
-      HStack {
-        Text(exercise.name).font(.title3).bold()
-        Spacer()
-        Image(systemName: "square.and.pencil").foregroundStyle(.secondary)
-      }
-      .padding(.horizontal).padding(.top, 16).padding(.bottom, 12)
-
-      Divider()
-
-      HStack {
-        Text("Sets").font(.caption).foregroundStyle(.secondary).frame(width: 44, alignment: .leading)
-        Text("Reps").font(.caption).foregroundStyle(.secondary).frame(maxWidth: .infinity)
-        Text("Weight (Kg)").font(.caption).foregroundStyle(.secondary).frame(maxWidth: .infinity)
-      }
-      .padding(.horizontal).padding(.vertical, 8)
-
-      ForEach(0..<exercise.targetSets, id: \.self) { i in
-        SetRow(
-          setNumber: i + 1,
-          reps: exercise.targetReps,
-          weight: exercise.targetWeightKg,
-          isActive: i == completedSets && !allDone,
-          isCompleted: i < completedSets
-        )
-      }
-
-      Divider()
-
-      HStack {
-        Text("Rest").foregroundStyle(.secondary)
-        Spacer()
-        Text(formattedRest).monospacedDigit()
-        Spacer()
-        if allDone {
-          Image(systemName: "checkmark.circle.fill").foregroundStyle(.green).font(.title3)
-        } else {
-          Button(isRestActive ? "Pause" : "Start", systemImage: isRestActive ? "pause.fill" : "play.fill") {
-            if !isRestActive { onStartRest() }
-          }
-          .buttonStyle(.borderedProminent)
-          .tint(.brand)
-          .controlSize(.small)
-          .disabled(isRestActive)
-        }
-      }
-      .padding()
+    Button(action: action) {
+      Image(systemName: systemName)
+        .font(.headline.bold())
+        .foregroundStyle(.white)
+        .frame(width: 44, height: 44)
+        .background(Color(white: 0.18))
+        .clipShape(Circle())
     }
-    .background(.background)
-    .clipShape(.rect(cornerRadius: 16))
-    .shadow(color: .black.opacity(0.06), radius: 6, y: 2)
-  }
-
-  private var formattedRest: String {
-    String(format: "%02d:%02d", exercise.restSeconds / 60, exercise.restSeconds % 60)
+    .buttonStyle(.plain)
   }
 }
 
-struct SetRow: View {
-  let setNumber: Int
-  let reps: Int
-  let weight: Double
-  let isActive: Bool
-  let isCompleted: Bool
+struct ExerciseCard: View {
+  let exercise: ExerciseTemplate
+  let completedSets: Int
+  var isRestActive: Bool
+  var onStartRest: () -> Void
+  var onSave: (ExerciseTemplate) -> Void
+
+  @State private var isEditing = false
+  @State private var draftReps = 0
+  @State private var draftWeight = 0.0
+  @State private var draftSets = 0
+  @State private var draftRest = 0
+
+  private var allDone: Bool { completedSets >= exercise.targetSets }
 
   var body: some View {
-    HStack {
-      ZStack {
-        Circle()
-          .fill(isActive ? Color.brand : Color(.systemGray5))
-          .frame(width: 28, height: 28)
-        if isCompleted {
-          Image(systemName: "checkmark").font(.caption2).bold().foregroundStyle(.secondary)
-        } else {
-          Text("\(setNumber)").font(.caption).bold()
-            .foregroundStyle(isActive ? .white : .brand)
+    VStack(alignment: .leading, spacing: 20) {
+      HStack(alignment: .top) {
+        Text(exercise.name)
+          .font(.title3.bold())
+          .foregroundStyle(.white)
+        Spacer()
+        editSaveButton
+      }
+
+      if isEditing {
+        editContent
+      } else {
+        displayContent
+        restButton
+      }
+    }
+    .padding(.vertical, 24)
+  }
+
+  // MARK: Display state
+
+  private var displayContent: some View {
+    HStack(alignment: .top, spacing: 40) {
+      metric(label: "REPS", value: "\(exercise.targetReps)")
+      metric(label: "KGS", value: Self.kgText(exercise.targetWeightKg))
+      Spacer()
+      VStack(alignment: .leading, spacing: 10) {
+        ForEach(0..<exercise.targetSets, id: \.self) { i in
+          HStack(spacing: 8) {
+            setCheckbox(done: i < completedSets)
+            Text("Set \(i + 1)")
+              .font(.caption)
+              .foregroundStyle(.white)
+          }
         }
       }
-      .frame(width: 44, alignment: .leading)
-
-      Text("\(reps)").frame(maxWidth: .infinity)
-
-      Text(weight == 0 ? "BW" : "\(Int(weight))").frame(maxWidth: .infinity)
     }
-    .padding(.horizontal)
-    .padding(.vertical, 9)
-    .background(isActive ? Color.brand.opacity(0.07) : .clear)
+  }
+
+  private func metric(label: String, value: String) -> some View {
+    VStack(alignment: .leading, spacing: 2) {
+      Text(label)
+        .font(.caption.bold())
+        .tracking(1)
+        .foregroundStyle(.secondary)
+      Text(value)
+        .font(.system(size: 44, weight: .medium))
+        .foregroundStyle(.white)
+        .monospacedDigit()
+    }
+  }
+
+  private func setCheckbox(done: Bool) -> some View {
+    RoundedRectangle(cornerRadius: 3)
+      .fill(done ? Color.brand : .clear)
+      .frame(width: 16, height: 16)
+      .overlay {
+        RoundedRectangle(cornerRadius: 3)
+          .strokeBorder(done ? Color.brand : .white.opacity(0.6), lineWidth: 1.5)
+      }
+  }
+
+  private var restButton: some View {
+    Button(action: onStartRest) {
+      Label("Rest \(exercise.restSeconds)s", systemImage: "play.fill")
+        .font(.headline)
+        .foregroundStyle(.white)
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 14)
+        .background(Color.brand.opacity(isRestActive || allDone ? 0.35 : 1))
+        .clipShape(RoundedRectangle(cornerRadius: 10))
+    }
+    .buttonStyle(.plain)
+    .disabled(isRestActive || allDone)
+  }
+
+  // MARK: Edit state
+
+  private var editSaveButton: some View {
+    Button(isEditing ? "Save" : "Edit") {
+      if isEditing {
+        var updated = exercise
+        updated.targetReps = draftReps
+        updated.targetWeightKg = draftWeight
+        updated.targetSets = draftSets
+        updated.restSeconds = draftRest
+        onSave(updated)
+        isEditing = false
+      } else {
+        draftReps = exercise.targetReps
+        draftWeight = exercise.targetWeightKg
+        draftSets = exercise.targetSets
+        draftRest = exercise.restSeconds
+        isEditing = true
+      }
+    }
+    .font(.subheadline.bold())
+    .foregroundStyle(.black)
+    .padding(.horizontal, 16)
+    .padding(.vertical, 7)
+    .background(Color.brandYellow)
+    .clipShape(RoundedRectangle(cornerRadius: 7))
+    .buttonStyle(.plain)
+  }
+
+  private var editContent: some View {
+    VStack(spacing: 20) {
+      HStack(alignment: .top, spacing: 24) {
+        stepperMetric(label: "REPS", value: "\(draftReps)") {
+          draftReps = max(1, draftReps - 1)
+        } onPlus: {
+          draftReps = min(100, draftReps + 1)
+        }
+
+        stepperMetric(label: "KGS", value: Self.kgText(draftWeight)) {
+          draftWeight = max(0, draftWeight - 2.5)
+        } onPlus: {
+          draftWeight = min(500, draftWeight + 2.5)
+        }
+      }
+      .frame(maxWidth: .infinity, alignment: .leading)
+
+      stepperRow(text: "\(draftSets) Sets") {
+        draftSets = max(1, draftSets - 1)
+      } onPlus: {
+        draftSets = min(10, draftSets + 1)
+      }
+
+      stepperRow(text: "Rest \(draftRest)s") {
+        draftRest = max(15, draftRest - 15)
+      } onPlus: {
+        draftRest = min(600, draftRest + 15)
+      }
+    }
+  }
+
+  private func stepperMetric(
+    label: String,
+    value: String,
+    onMinus: @escaping () -> Void,
+    onPlus: @escaping () -> Void
+  ) -> some View {
+    VStack(alignment: .leading, spacing: 8) {
+      Text(label)
+        .font(.caption.bold())
+        .tracking(1)
+        .foregroundStyle(.secondary)
+      HStack(spacing: 10) {
+        squareButton("minus", action: onMinus)
+        Text(value)
+          .font(.system(size: 32, weight: .medium))
+          .foregroundStyle(.white)
+          .monospacedDigit()
+          .frame(minWidth: 44)
+        squareButton("plus", action: onPlus)
+      }
+    }
+  }
+
+  private func stepperRow(
+    text: String,
+    onMinus: @escaping () -> Void,
+    onPlus: @escaping () -> Void
+  ) -> some View {
+    HStack {
+      squareButton("minus", action: onMinus)
+      Spacer()
+      Text(text)
+        .font(.title3)
+        .foregroundStyle(.white)
+        .monospacedDigit()
+      Spacer()
+      squareButton("plus", action: onPlus)
+    }
+  }
+
+  private func squareButton(_ systemName: String, action: @escaping () -> Void) -> some View {
+    Button(action: action) {
+      Image(systemName: systemName)
+        .font(.body.bold())
+        .foregroundStyle(.black)
+        .frame(width: 40, height: 40)
+        .background(.white)
+        .clipShape(RoundedRectangle(cornerRadius: 8))
+    }
+    .buttonStyle(.plain)
+  }
+
+  private static func kgText(_ value: Double) -> String {
+    value.truncatingRemainder(dividingBy: 1) == 0
+      ? String(Int(value))
+      : String(format: "%.1f", value)
   }
 }
 
@@ -293,4 +466,3 @@ struct RestOverlay: View {
     .shadow(color: .brand.opacity(0.3), radius: 20, y: -4)
   }
 }
-

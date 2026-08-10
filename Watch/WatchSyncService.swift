@@ -1,24 +1,11 @@
 import Foundation
 import WatchConnectivity
 
+// SessionSyncPayload, RoutinesWirePayload, and the shared quickSet* notification names
+// live in Models.swift (shared with the iPhone target). quickSetSyncStatusChanged is
+// Watch-only, so it stays here.
 extension Notification.Name {
-  static let quickSetInboundSession = Notification.Name("quickSet.inbound.session")
-  static let quickSetRemoteSessionStart = Notification.Name("quickSet.remote.sessionStart")
-  static let quickSetRemoteSessionEnd = Notification.Name("quickSet.remote.sessionEnd")
   static let quickSetSyncStatusChanged = Notification.Name("quickSet.syncStatusChanged")
-}
-
-struct SessionSyncPayload: Codable, Equatable {
-  var routineId: UUID
-  var completedByExercise: [UUID: Int]
-  var restRemaining: TimeInterval?
-  var restExerciseId: UUID?
-  var sentAt: Date?
-  var restGeneration: UInt64?
-}
-
-struct RoutinesWirePayload: Codable {
-  var routines: [WorkoutRoutine]
 }
 
 final class WatchSyncService: NSObject, WCSessionDelegate {

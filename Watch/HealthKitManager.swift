@@ -65,7 +65,9 @@ extension HealthKitManager: HKWorkoutSessionDelegate {
                       from fromState: HKWorkoutSessionState,
                       date: Date) {}
   func workoutSession(_ workoutSession: HKWorkoutSession,
-                      didFailWithError error: Error) {}
+                      didFailWithError error: Error) {
+    print("HealthKit workout session failed: \(error)")
+  }
 }
 
 extension HealthKitManager: HKLiveWorkoutBuilderDelegate {

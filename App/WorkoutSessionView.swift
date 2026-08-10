@@ -110,11 +110,6 @@ struct WorkoutSessionView: View {
     activeExercise = exercise
     let rest = min(max(exercise.restSeconds, 1), 3600)
     restTimer.start(duration: TimeInterval(rest))
-    // #region agent log
-    #if DEBUG
-    restAgentLog("local_rest_start", gen: restGeneration, rem: rest)
-    #endif
-    // #endregion
     pushLocalSession()
   }
 
@@ -142,43 +137,10 @@ struct WorkoutSessionView: View {
     } else if restTimer.isActive, sentAt < localRestStartedAt {
       return
     } else if restTimer.isActive || restTimer.isFinished {
-      // #region agent log
-      #if DEBUG
-      restAgentLog("remote_rest_clear", gen: remoteGen, rem: 0)
-      #endif
-      // #endregion
       restTimer.reset()
       activeExercise = nil
     }
   }
-
-  // #region agent log
-  #if DEBUG
-  private func restAgentLog(_ message: String, gen: UInt64, rem: Int) {
-      let obj: [String: Any] = [
-      "sessionId": "6e34f7",
-      "hypothesisId": "H_stale_sync",
-      "location": "WorkoutSessionView",
-      "message": message,
-      "timestamp": Int(Date().timeIntervalSince1970 * 1000),
-      "data": ["gen": "\(gen)", "rem": "\(rem)", "active": "\(restTimer.isActive)"],
-    ]
-    guard JSONSerialization.isValidJSONObject(obj),
-          let json = try? JSONSerialization.data(withJSONObject: obj),
-          var line = String(data: json, encoding: .utf8) else { return }
-    line.append("\n")
-    let url = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
-      .appendingPathComponent("quickset_debug_6e34f7.ndjson")
-    if !FileManager.default.fileExists(atPath: url.path) {
-      FileManager.default.createFile(atPath: url.path, contents: nil)
-    }
-    guard let h = try? FileHandle(forWritingTo: url) else { return }
-    defer { try? h.close() }
-    h.seekToEndOfFile()
-    if let d = line.data(using: .utf8) { h.write(d) }
-  }
-  #endif 
-  // #endregion
 
   private var formattedElapsed: String {
     let m = Int(elapsed) / 60

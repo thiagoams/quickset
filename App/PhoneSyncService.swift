@@ -1,26 +1,8 @@
 import Foundation
 import WatchConnectivity
 
-extension Notification.Name {
-  static let quickSetInboundSession = Notification.Name("quickSet.inbound.session")
-  static let quickSetRemoteSessionStart = Notification.Name("quickSet.remote.sessionStart")
-  static let quickSetRemoteSessionEnd = Notification.Name("quickSet.remote.sessionEnd")
-}
-
-struct SessionSyncPayload: Codable, Equatable {
-  var routineId: UUID
-  var completedByExercise: [UUID: Int]
-  var restRemaining: TimeInterval?
-  var restExerciseId: UUID?
-  /// When this payload was sent (drops stale WatchConnectivity messages).
-  var sentAt: Date?
-  /// Increments each time a device starts a new rest period.
-  var restGeneration: UInt64?
-}
-
-struct RoutinesWirePayload: Codable {
-  var routines: [WorkoutRoutine]
-}
+// SessionSyncPayload, RoutinesWirePayload, and the quickSet* notification names
+// live in Models.swift, shared with the Watch target.
 
 final class PhoneSyncService: NSObject, WCSessionDelegate {
   static let shared = PhoneSyncService()

@@ -22,14 +22,16 @@
 	<string>2</string>
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
-	<key>NSHealthClinicalHealthRecordsShareUsageDescription</key>
-	<string>vamos ver se rola</string>
 	<key>NSHealthShareUsageDescription</key>
-	<string>"QuickSet lê seus treinos e dados de saúde anteriores."</string>
+	<string>QuickSet lê seus treinos e dados de saúde anteriores.</string>
 	<key>NSHealthUpdateUsageDescription</key>
-	<string>"QuickSet salva seus treinos, frequência cardíaca e calorias no app Saúde."</string>
+	<string>QuickSet salva seus treinos, frequência cardíaca e calorias no app Saúde.</string>
 	<key>WKApplication</key>
 	<true/>
+	<key>WKBackgroundModes</key>
+	<array>
+		<string>workout-processing</string>
+	</array>
 	<key>WKCompanionAppBundleIdentifier</key>
 	<string>app.quickset.new.91009669-db15-4f5d-8a81-4c618cb09501</string>
 </dict>

@@ -15,19 +15,32 @@ struct WatchSessionView: View {
   @State private var restGeneration: UInt64 = 0
   @State private var localRestStartedAt = Date.distantPast
   @State private var lastAppliedRestGeneration: UInt64 = 0
+  @State private var restSheetExercise: ExerciseTemplate?
 
   var body: some View {
     ScrollView {
-      VStack(spacing: 8) {
-        sessionHeader
+      VStack(alignment: .leading, spacing: 0) {
+        titleBlock
+
+        sessionStats
+          .padding(.top, 12)
+          .padding(.bottom, 16)
 
         ForEach(routine.exercises) { exercise in
+          sectionDivider
+
           WatchExerciseCard(
             exercise: exercise,
             completedSets: completedSets[exercise.id] ?? 0,
             isActiveRest: restTimer.isActive && activeExerciseId == exercise.id,
             timeDisplay: timeDisplay(for: exercise),
-            onRest: { startRest(exercise: exercise) },
+            onOpen: {
+              restSheetExercise = exercise
+            },
+            onRest: {
+              startRest(exercise: exercise)
+              restSheetExercise = exercise
+            },
             onSkip: {
               restTimer.skip()
               activeExerciseId = nil
@@ -35,17 +48,35 @@ struct WatchSessionView: View {
             }
           )
         }
-
-        Button("End Session") { onFinish() }
-          .buttonStyle(.bordered)
-          .foregroundStyle(.red)
-          .font(.body.bold())
-          .padding(.top, 8)
       }
       .padding(.horizontal, 4)
-      .frame(maxWidth: .infinity)
+      .padding(.bottom, 8)
+      .frame(maxWidth: .infinity, alignment: .leading)
     }
+    .background(Color.black)
     .navigationBarBackButtonHidden(true)
+    .navigationDestination(item: $restSheetExercise) { exercise in
+      WatchRestView(
+        exercise: exercise,
+        completed: completedSets[exercise.id] ?? 0,
+        isActiveExercise: activeExerciseId == exercise.id,
+        restTimer: restTimer,
+        onRest: { startRest(exercise: exercise) },
+        onSkip: {
+          // Keeps activeExerciseId so the rest screen lands on the "GO LIFT" state.
+          restTimer.skip()
+          pushLocalSession()
+        },
+        onGoLift: {
+          restTimer.reset()
+          activeExerciseId = nil
+          pushLocalSession()
+          if (completedSets[exercise.id] ?? 0) >= exercise.targetSets {
+            restSheetExercise = nil
+          }
+        }
+      )
+    }
     .onAppear {
       WatchSyncService.shared.activate()
       elapsedTimer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { _ in elapsed += 1 }
@@ -63,6 +94,85 @@ struct WatchSessionView: View {
       applyRemote(p)
     }
   }
+
+  // MARK: - Header
+
+  private var titleBlock: some View {
+    Text(routine.name.uppercased())
+      .font(.system(size: 30, weight: .black))
+      .fontWidth(.compressed)
+      .foregroundStyle(.white)
+      .lineLimit(2)
+      .minimumScaleFactor(0.6)
+  }
+
+  private var sessionStats: some View {
+    HStack(alignment: .center, spacing: 8) {
+      VStack(alignment: .leading, spacing: 2) {
+        Text("This session")
+          .font(.headline.bold())
+          .foregroundStyle(.white)
+
+        Text("\(formattedElapsed) elapsed")
+          .font(.caption)
+          .monospacedDigit()
+          .foregroundStyle(.white.opacity(0.85))
+
+        HStack(spacing: 2) {
+          Image(systemName: "flame.fill")
+            .font(.caption.bold())
+            .foregroundStyle(.orange)
+          Text(calText)
+            .font(.body.bold())
+            .fontDesign(.rounded)
+            .monospacedDigit()
+            .foregroundStyle(.white)
+          Text("CAL")
+            .font(.caption2.bold())
+            .foregroundStyle(.white)
+        }
+        .lineLimit(1)
+
+        HStack(spacing: 2) {
+          Image(systemName: "heart.fill")
+            .font(.caption.bold())
+            .foregroundStyle(.red)
+          Text(bpmText)
+            .font(.body.bold())
+            .fontDesign(.rounded)
+            .monospacedDigit()
+            .foregroundStyle(.white)
+          Text("BPM")
+            .font(.caption2.bold())
+            .foregroundStyle(.white)
+        }
+        .lineLimit(1)
+      }
+
+      Spacer()
+
+      Button {
+        onFinish()
+      } label: {
+        Image(systemName: "xmark")
+          .font(.system(.body, weight: .bold))
+          .foregroundStyle(.white)
+          .frame(width: 36, height: 36)
+          .background(Color(white: 0.22))
+          .clipShape(Circle())
+      }
+      .buttonStyle(.plain)
+      .accessibilityLabel("End session")
+    }
+  }
+
+  private var sectionDivider: some View {
+    Rectangle()
+      .fill(Color.white.opacity(0.15))
+      .frame(height: 1)
+  }
+
+  // MARK: - Session logic (unchanged)
 
   private func makeSessionPayload() -> SessionSyncPayload {
     var counts = completedSets
@@ -110,62 +220,6 @@ struct WatchSessionView: View {
     }
   }
 
-    private var sessionHeader: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(alignment: .center, spacing: 8) {
-                VStack(alignment: .leading, spacing: 4) {
-                    // 🕐 elapsed
-                    Label(formattedElapsed, systemImage: "timer")
-                        .font(.body)
-                        .fontDesign(.rounded)
-                        .fontWeight(.black)
-                        .monospacedDigit()
-                        .foregroundStyle(.white)
-                        .lineLimit(1)
-                        .fixedSize(horizontal: true, vertical: false)
-                    
-                    // 🔥 CAL — sempre aparece
-                    Label("\(calText) CAL", systemImage: "flame.fill")
-                        .font(.body)
-                        .fontDesign(.rounded)
-                        .fontWeight(.black)
-                        .foregroundStyle(.orange)
-                        .lineLimit(1)
-                        .fixedSize(horizontal: true, vertical: false)
-                    
-                    // ❤️ BPM — sempre aparece
-                    Label("\(bpmText) BPM", systemImage: "heart.fill")
-                        .font(.body)
-                        .fontDesign(.rounded)
-                        .fontWeight(.black)
-                        .foregroundStyle(.red)
-                        .lineLimit(1)
-                        .fixedSize(horizontal: true, vertical: false)
-                }
-                
-                Spacer()
-                
-                // Botão xmark
-                VStack {
-                    Button {
-                        onFinish()
-                    } label: {
-                        Image(systemName: "xmark")
-                            .font(.system(.title3, weight: .bold))
-                            .foregroundStyle(.white)
-                            .frame(width: 40, height: 40)
-                            .background(Color(white: 0.25))
-                            .clipShape(Circle())
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("End session")
-                }
-            }
-        }
-        .padding(.horizontal, 4)
-        .padding(.vertical, 4)
-    }
-
   private func timeDisplay(for exercise: ExerciseTemplate) -> String? {
     guard activeExerciseId == exercise.id else { return nil }
     if restTimer.isActive { return restTimer.watchFormattedTime }
@@ -189,15 +243,14 @@ struct WatchSessionView: View {
     let (m, s) = elapsed.safeElapsedComponents
     return String(format: "%d:%02d", m, s)
   }
-    
-    private var calText: String {
-        hkManager.activeCalories?.safeDisplayInt(cap: 9_999).map(String.init) ?? "--"
-    }
 
-    private var bpmText: String {
-        hkManager.heartRate?.safeDisplayInt(cap: 300).map(String.init) ?? "--"
-    }
-    
+  private var calText: String {
+    hkManager.activeCalories?.safeDisplayInt(cap: 9_999).map(String.init) ?? "--"
+  }
+
+  private var bpmText: String {
+    hkManager.heartRate?.safeDisplayInt(cap: 300).map(String.init) ?? "--"
+  }
 }
 
 struct WatchExerciseCard: View {
@@ -205,42 +258,42 @@ struct WatchExerciseCard: View {
   let completedSets: Int
   let isActiveRest: Bool
   let timeDisplay: String?
+  var onOpen: () -> Void
   var onRest: () -> Void
   var onSkip: () -> Void
 
   var allDone: Bool { completedSets >= exercise.targetSets }
 
   var body: some View {
-    VStack(spacing: 12) {
-      Text(exercise.name)
-        .font(.title3)
-        .fontWeight(.bold)
-        .foregroundStyle(.white)
-        .fontDesign(.rounded)
-        .lineLimit(2)
-        .multilineTextAlignment(.center)
-        .foregroundStyle(allDone ? .white : .brand)
+    VStack(alignment: .leading, spacing: 10) {
+      HStack(alignment: .top, spacing: 8) {
+        VStack(alignment: .leading, spacing: 6) {
+          Text(exercise.name)
+            .font(.headline.bold())
+            .foregroundStyle(.white)
+            .lineLimit(2)
 
-      HStack(spacing: 6) {
-        ForEach(0..<exercise.targetSets, id: \.self) { i in
-          ZStack {
-            Circle()
-                  .fill(setCircleColor(index: i))           // ← usa o helper
-              .frame(width: 32, height: 32)
-            Text("\(i + 1)")
-              .font(.title3)
-              .fontWeight(.black)
-              .fontDesign(.rounded)
-              .foregroundStyle(setTextColor(index: i))  // ← usa o helper
+          HStack(alignment: .top, spacing: 20) {
+            metric(label: "REPS", value: "\(exercise.targetReps)")
+            metric(label: "KGS", value: kgText)
+          }
+        }
+
+        Spacer(minLength: 4)
+
+        VStack(spacing: 5) {
+          ForEach(0..<exercise.targetSets, id: \.self) { i in
+            setSquare(number: i + 1, done: i < completedSets)
           }
         }
       }
 
       if let time = timeDisplay {
         Text(time)
-          .font(.system(size: 48, weight: .bold, design: .rounded))
+          .font(.system(size: 44, weight: .bold, design: .rounded))
           .monospacedDigit()
           .foregroundStyle(.white)
+          .frame(maxWidth: .infinity)
           .contentTransition(.numericText(countsDown: true))
           .animation(.linear(duration: 0.1), value: time)
       }
@@ -248,55 +301,53 @@ struct WatchExerciseCard: View {
       if isActiveRest {
         Button("Skip") { onSkip() }
           .buttonStyle(.bordered)
-          .font(.body)
-          .fontWeight(.medium)
-      } else if allDone {
-        Image(systemName: "checkmark.circle.fill")
-              .foregroundStyle(.white)
-              .font(.title)
+          .font(.body.bold())
       } else {
-        Button { onRest() } label: {
-          Label("Rest", systemImage: "play.fill")
-                .font(.body)
-                .fontWeight(.medium)
+        Button(action: onRest) {
+          Label("Rest \(exercise.restSeconds)s", systemImage: "play.fill")
+            .font(.body.bold())
+            .foregroundStyle(.white)
             .frame(maxWidth: .infinity)
+            .padding(.vertical, 10)
+            .background(Color.brand.opacity(allDone ? 0.35 : 1))
+            .clipShape(RoundedRectangle(cornerRadius: 10))
         }
-        .buttonStyle(.borderedProminent)
-        .tint(.brand)
+        .buttonStyle(.plain)
+        .disabled(allDone)
       }
     }
-    .padding(10)
-    .frame(maxWidth: .infinity)
-    .background(cardBackground)
-    .clipShape(.rect(cornerRadius: 12))
+    .padding(.vertical, 12)
+    .contentShape(Rectangle())
+    .onTapGesture(perform: onOpen)
   }
-    // MARK: - Helpers de estilo
 
-    private var cardBackground: Color {
-        if isActiveRest || timeDisplay != nil {
-            return Color.brand.opacity(0.5)   // ← rest rolando (mesmo se allDone) ganha prioridade
-        } else if allDone {
-            return .brand                      // ← só vira azul total quando NÃO tem rest ativo
-        } else {
-            return Color(white: 0.22)
-        }
+  private func metric(label: String, value: String) -> some View {
+    VStack(alignment: .leading, spacing: 0) {
+      Text(label)
+        .font(.caption2.bold())
+        .tracking(1)
+        .foregroundStyle(.secondary)
+      Text(value)
+        .font(.system(size: 26, weight: .medium))
+        .foregroundStyle(.white)
+        .monospacedDigit()
     }
+  }
 
-    private func setCircleColor(index: Int) -> Color {
-        if index < completedSets {
-            return .white      // ← branco semitransparente sempre que completo
-        } else {
-            return Color(white: 0.4)          // ← cinza pros não completos
-        }
-    }
+  private func setSquare(number: Int, done: Bool) -> some View {
+    Text("\(number)")
+      .font(.caption2.bold())
+      .foregroundStyle(done ? .white : .black)
+      .frame(width: 18, height: 18)
+      .background(done ? Color.brand : .white)
+      .clipShape(RoundedRectangle(cornerRadius: 4))
+  }
 
-    private func setTextColor(index: Int) -> Color {
-        if index < completedSets {
-            return .black.opacity(0.7)
-        } else {
-            return .secondary
-        }
-    }
+  private var kgText: String {
+    exercise.targetWeightKg.truncatingRemainder(dividingBy: 1) == 0
+      ? String(Int(exercise.targetWeightKg))
+      : String(format: "%.1f", exercise.targetWeightKg)
+  }
 }
 
 #Preview {

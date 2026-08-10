@@ -1,0 +1,168 @@
+import SwiftUI
+
+/// Rest timer screen, pushed when the user opens an exercise from the session.
+/// The action button cycles through the set: Rest (start) -> Skip Rest (counting) -> GO LIFT (done).
+struct WatchRestView: View {
+  let exercise: ExerciseTemplate
+  let completed: Int
+  /// Whether the shared rest timer currently belongs to this exercise.
+  let isActiveExercise: Bool
+  var restTimer: RestTimerManager
+  var onRest: () -> Void
+  var onSkip: () -> Void
+  var onGoLift: () -> Void
+
+  @EnvironmentObject private var hkManager: HealthKitManager
+
+  private enum Phase: Equatable {
+    case idle      // waiting to start the next rest
+    case resting   // countdown running
+    case finished  // hit zero -> brief "GO LIFT" flash, then back to idle
+  }
+
+  private var phase: Phase {
+    guard isActiveExercise else { return .idle }
+    if restTimer.isActive { return .resting }
+    if restTimer.isFinished { return .finished }
+    return .idle
+  }
+
+  private var bigNumber: String {
+    switch phase {
+    case .idle: return "\(exercise.restSeconds)"
+    case .resting: return "\(max(0, Int(ceil(restTimer.timeRemaining))))"
+    case .finished: return "00"
+    }
+  }
+
+  var body: some View {
+    ScrollView {
+      VStack(spacing: 4) {
+        setRow
+
+        Text(bigNumber)
+          .font(.system(size: 64, weight: .black))
+          .fontWidth(.compressed)
+          .monospacedDigit()
+          .foregroundStyle(.white)
+          .lineLimit(1)
+          .minimumScaleFactor(0.4)
+          .contentTransition(.numericText(countsDown: true))
+          .animation(.linear(duration: 0.1), value: bigNumber)
+          .frame(maxWidth: .infinity)
+          .frame(height: 52)
+
+        actionButton
+
+        bpmRow
+          .padding(.top, 2)
+          .padding(.bottom, 4)
+      }
+      .frame(maxWidth: .infinity, alignment: .top)
+      .animation(.easeInOut(duration: 0.2), value: phase)
+    }
+    .navigationTitle(exercise.name)
+    .navigationBarBackButtonHidden(false)
+    // Brand blue is always a dark surface — ask the system for light chrome
+    // (title + back) so contrast stays correct without hardcoding a color.
+    .toolbarColorScheme(.dark, for: .navigationBar)
+    .containerBackground(Color.brand, for: .navigation)
+    .task(id: phase) {
+      // "GO LIFT" is a transient flash: show it briefly, then advance to the
+      // next set's idle state automatically (task cancels itself if phase changes).
+      guard phase == .finished else { return }
+      try? await Task.sleep(for: .seconds(1.5))
+      onGoLift()
+    }
+  }
+
+  private var setRow: some View {
+    HStack(spacing: 8) {
+      ForEach(0..<exercise.targetSets, id: \.self) { i in
+        setSquare(index: i)
+      }
+    }
+  }
+
+  private func setSquare(index: Int) -> some View {
+    let done = index < completed
+    let isNext = phase == .finished && index == completed
+
+    return Text("\(index + 1)")
+      .font(.body.bold())
+      .fontDesign(.rounded)
+      .foregroundStyle(done ? Color.brand : .white)
+      .frame(width: 30, height: 30)
+      .background(done ? Color.white : Color.white.opacity(isNext ? 0 : 0.25))
+      .clipShape(RoundedRectangle(cornerRadius: 8))
+      .overlay {
+        if isNext {
+          RoundedRectangle(cornerRadius: 8)
+            .strokeBorder(Color.white, lineWidth: 2)
+        }
+      }
+  }
+
+  @ViewBuilder
+  private var actionButton: some View {
+    switch phase {
+    case .idle:
+      Button(action: onRest) {
+        HStack(spacing: 6) {
+          Image(systemName: "play.fill")
+          Text("Rest")
+        }
+        .font(.body.bold())
+        .foregroundStyle(Color.brand)
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 10)
+        .background(.white)
+        .clipShape(RoundedRectangle(cornerRadius: 10))
+      }
+      .buttonStyle(.plain)
+
+    case .resting:
+      Button(action: onSkip) {
+        Text("Skip Rest")
+          .font(.body.bold())
+          .foregroundStyle(.white)
+          .frame(maxWidth: .infinity)
+          .padding(.vertical, 10)
+          .overlay {
+            RoundedRectangle(cornerRadius: 10)
+              .strokeBorder(Color.white, lineWidth: 1.5)
+          }
+      }
+      .buttonStyle(.plain)
+
+    case .finished:
+      Text("GO LIFT")
+        .font(.title3.weight(.black))
+        .fontWidth(.compressed)
+        .foregroundStyle(Color.brand)
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 8)
+        .background(.white)
+        .clipShape(RoundedRectangle(cornerRadius: 10))
+    }
+  }
+
+  private var bpmRow: some View {
+    HStack(spacing: 2) {
+      Image(systemName: "heart.fill")
+        .font(.caption2.bold())
+        .foregroundStyle(.white.opacity(0.85))
+      Text("\(bpmText) BPM")
+        .font(.caption.bold())
+        .fontDesign(.rounded)
+        .monospacedDigit()
+        .foregroundStyle(.white)
+        .lineLimit(1)
+    }
+    .frame(maxWidth: .infinity)
+  }
+
+  private var bpmText: String {
+    hkManager.heartRate?.safeDisplayInt(cap: 300).map(String.init) ?? "--"
+  }
+}

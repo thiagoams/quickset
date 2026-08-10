@@ -32,7 +32,7 @@ class RestTimerManager {
     tick()
   }
 
-  /// Watch-only: nudges the end time forward/backward from the Digital Crown.
+  /// Nudges the end time forward/backward (iPhone ±30 buttons, Watch crown, etc.).
   func adjust(by seconds: TimeInterval) {
     guard let current = endDate, isActive else { return }
     endDate = max(current.addingTimeInterval(seconds), Date().addingTimeInterval(1))

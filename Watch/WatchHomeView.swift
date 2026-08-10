@@ -2,7 +2,10 @@ import SwiftUI
 
 struct WatchHomeView: View {
   @Bindable var watchStore: WatchStore
+  /// Blue "START" tile — starts the next routine immediately.
   var onStart: (WorkoutRoutine) -> Void
+  /// Green routine card — opens the workout screen without starting yet.
+  var onOpen: (WorkoutRoutine) -> Void
   @State private var syncStatus = WatchSyncService.shared.lastSyncStatus
 
   private var nextRoutine: WorkoutRoutine? {
@@ -93,7 +96,7 @@ struct WatchHomeView: View {
   }
 
   private func filledSlot(_ routine: WorkoutRoutine) -> some View {
-    Button { onStart(routine) } label: {
+    Button { onOpen(routine) } label: {
       VStack(alignment: .leading, spacing: 4) {
         Image(systemName: "list.bullet")
           .font(.caption2.bold())

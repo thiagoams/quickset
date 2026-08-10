@@ -3,13 +3,18 @@ import SwiftUI
 struct HomeViewNew: View {
     // MARK: - Deps
     @Bindable var store: WorkoutStore
+    /// Blue "START WORKOUT" tile — starts the next routine immediately.
     var onStart: (WorkoutRoutine) -> Void
+    /// Green routine card — opens the workout screen without starting yet.
+    var onOpen: (WorkoutRoutine) -> Void
+    /// Red sessions tile — switches to the History tab.
+    var onShowHistory: () -> Void
     
     // MARK: - State
     @State private var showAddRoutine = false
     @State private var editingRoutine: WorkoutRoutine?
     @State private var showRestTimer = false
-    @State private var showHistory = false
+    @State private var restTimer = RestTimerManager()
     
     // MARK: - Body
     var body: some View {
@@ -41,11 +46,27 @@ struct HomeViewNew: View {
             .sheet(item: $editingRoutine) { routine in
                 RoutineFormView(editing: routine)
             }
-            .sheet(isPresented: $showRestTimer) {
-                Text("Rest Timer (em breve)")
-            }
-            .sheet(isPresented: $showHistory) {
-                HistoryView()
+            .sheet(isPresented: $showRestTimer, onDismiss: {
+                if restTimer.isActive || restTimer.isFinished {
+                    restTimer.reset()
+                }
+            }) {
+                RestSheet(
+                    timer: restTimer,
+                    showsAdjustButtons: true,
+                    onAdjust: { restTimer.adjust(by: $0) },
+                    onSkip: {
+                        restTimer.reset()
+                        showRestTimer = false
+                    },
+                    onClose: {
+                        showRestTimer = false
+                    }
+                )
+                .presentationDetents([.height(380)])
+                .presentationCornerRadius(0)
+                .presentationDragIndicator(.hidden)
+                .presentationBackground(Color.brand)
             }
         }
         .background(Color.black)
@@ -144,7 +165,7 @@ struct HomeViewNew: View {
             background: Self.slotGreen,
             foreground: .black,
             action: {
-                onStart(routine)
+                onOpen(routine)
             }
         ) {
             VStack(alignment: .leading) {
@@ -219,6 +240,7 @@ struct HomeViewNew: View {
             background: .yellow,
             foreground: .black,
             action: {
+                restTimer.start(duration: 60)
                 showRestTimer = true
             }
         ) {
@@ -238,7 +260,7 @@ struct HomeViewNew: View {
             background: .red,
             foreground: .white,
             action: {
-                showHistory = true
+                onShowHistory()
             }
         ) {
             VStack(alignment: .leading) {
@@ -297,5 +319,10 @@ struct TilePressStyle: ButtonStyle {
 // MARK: - Preview
 
 #Preview {
-    HomeViewNew(store: WorkoutStore(), onStart: { _ in })
+    HomeViewNew(
+        store: WorkoutStore(),
+        onStart: { _ in },
+        onOpen: { _ in },
+        onShowHistory: {}
+    )
 }

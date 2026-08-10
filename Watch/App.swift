@@ -2,9 +2,11 @@ import SwiftUI
 
 @main
 struct AppDefinition: App {
-    var body: some Scene {
-        WindowGroup {
-            ContentView()
-        }
+  @WKApplicationDelegateAdaptor(WatchAppDelegate.self) private var appDelegate
+
+  var body: some Scene {
+    WindowGroup {
+      ContentView()
     }
+  }
 }

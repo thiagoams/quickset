@@ -3,54 +3,111 @@ import SwiftUI
 struct HistoryView: View {
   @Environment(WorkoutStore.self) private var store
 
+  private var sessionsNewestFirst: [WorkoutSession] {
+    store.sessions.sorted { $0.startDate > $1.startDate }
+  }
+
   var body: some View {
-    NavigationStack {
-      Group {
-        if store.sessions.isEmpty {
-          ContentUnavailableView(
-            "No sessions yet",
-            systemImage: "clock",
-            description: Text("Your completed workouts will appear here.")
-          )
+    ScrollView {
+      VStack(alignment: .leading, spacing: 0) {
+        Text("HISTORY")
+          .font(.system(size: 44, weight: .black))
+          .foregroundStyle(.white)
+          .padding(.top, 8)
+          .padding(.bottom, 20)
+
+        if sessionsNewestFirst.isEmpty {
+          emptyState
+            .padding(.top, 48)
         } else {
-          List {
-            ForEach(store.sessions.reversed()) { session in
-              SessionRow(session: session)
+          ForEach(Array(sessionsNewestFirst.enumerated()), id: \.element.id) { index, session in
+            if index > 0 {
+              Rectangle()
+                .fill(Color.white.opacity(0.12))
+                .frame(height: 1)
             }
+            HistorySessionRow(session: session)
           }
         }
       }
-      .navigationTitle("History")
+      .padding(.horizontal, 16)
+      .padding(.bottom, 24)
+      .frame(maxWidth: .infinity, alignment: .leading)
     }
+    .background(Color.black.ignoresSafeArea())
+    .preferredColorScheme(.dark)
+  }
+
+  private var emptyState: some View {
+    VStack(spacing: 10) {
+      Image(systemName: "clock")
+        .font(.system(size: 36, weight: .bold))
+        .foregroundStyle(.white.opacity(0.35))
+      Text("NO SESSIONS YET")
+        .font(.headline.bold())
+        .foregroundStyle(.white)
+      Text("Completed workouts show up here.")
+        .font(.subheadline)
+        .foregroundStyle(.secondary)
+        .multilineTextAlignment(.center)
+    }
+    .frame(maxWidth: .infinity)
   }
 }
 
-struct SessionRow: View {
+struct HistorySessionRow: View {
   let session: WorkoutSession
 
   var body: some View {
-    VStack(alignment: .leading, spacing: 4) {
-      HStack {
-        Text(session.routineName).font(.headline)
-        Spacer()
-        Text(session.startDate, style: .date).font(.caption).foregroundStyle(.secondary)
+    HStack(alignment: .center, spacing: 16) {
+      VStack(alignment: .leading, spacing: 4) {
+        Text(dateLabel)
+          .font(.caption.bold())
+          .foregroundStyle(.secondary)
+
+        Text(session.routineName.uppercased())
+          .font(.system(size: 26, weight: .black))
+          .fontWidth(.compressed)
+          .foregroundStyle(.white)
+          .lineLimit(2)
+          .minimumScaleFactor(0.7)
       }
-      HStack(spacing: 12) {
-        Label("\(session.entries.count) sets", systemImage: "dumbbell.fill")
-        if let end = session.endDate {
-          let dur = end.timeIntervalSince(session.startDate)
-          Label(formatDuration(dur), systemImage: "timer")
-        }
+
+      Spacer(minLength: 8)
+
+      VStack(alignment: .trailing, spacing: 4) {
+        Text(durationLabel)
+          .font(.system(size: 18, weight: .bold))
+          .foregroundStyle(.white)
+
+        Text(caloriesLabel)
+          .font(.system(size: 18, weight: .bold))
+          .foregroundStyle(Color.routineGreen)
       }
-      .font(.caption)
-      .foregroundStyle(.secondary)
     }
-    .padding(.vertical, 4)
+    .padding(.vertical, 18)
   }
 
-  private func formatDuration(_ t: TimeInterval) -> String {
-    let m = Int(t) / 60
-    let s = Int(t) % 60
-    return m > 0 ? "\(m)m \(s)s" : "\(s)s"
+  private var dateLabel: String {
+    let df = DateFormatter()
+    df.locale = Locale(identifier: "en_US_POSIX")
+    df.dateFormat = "EEE dd-MM"
+    return df.string(from: session.startDate).uppercased()
   }
+
+  private var durationLabel: String {
+    guard let end = session.endDate else { return "-- MIN" }
+    let minutes = max(0, Int(end.timeIntervalSince(session.startDate) / 60))
+    return "\(minutes) MIN"
+  }
+
+  private var caloriesLabel: String {
+    guard let cal = session.activeCalories, cal.isFinite, cal >= 0 else { return "-- KCAL" }
+    return "\(Int(min(cal, 9_999))) KCAL"
+  }
+}
+
+#Preview {
+  HistoryView()
+    .environment(WorkoutStore())
 }

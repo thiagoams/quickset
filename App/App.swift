@@ -5,6 +5,7 @@ struct AppDefinition: App {
     var body: some Scene {
         WindowGroup {
             ContentView()
+                .persistentSystemOverlays(.visible)
         }
     }
 }

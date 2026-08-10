@@ -2,9 +2,12 @@ import SwiftUI
 
 struct WatchSessionView: View {
   let routine: WorkoutRoutine
+  let initiallyStarted: Bool
+  var onBegin: () -> Void
   var onFinish: () -> Void
 
   @EnvironmentObject private var hkManager: HealthKitManager
+  @State private var isStarted: Bool
   @State private var completedSets: [UUID: Int] = [:]
   @State private var restTimer = RestTimerManager()
   @State private var activeExerciseId: UUID?
@@ -16,14 +19,34 @@ struct WatchSessionView: View {
   @State private var localRestStartedAt = Date.distantPast
   @State private var lastAppliedRestGeneration: UInt64 = 0
   @State private var restSheetExercise: ExerciseTemplate?
+  @State private var showFreeRest = false
+
+  init(
+    routine: WorkoutRoutine,
+    initiallyStarted: Bool,
+    onBegin: @escaping () -> Void,
+    onFinish: @escaping () -> Void
+  ) {
+    self.routine = routine
+    self.initiallyStarted = initiallyStarted
+    self.onBegin = onBegin
+    self.onFinish = onFinish
+    _isStarted = State(initialValue: initiallyStarted)
+  }
 
   var body: some View {
     ScrollView {
       VStack(alignment: .leading, spacing: 0) {
         titleBlock
 
+        if !isStarted {
+          startWorkoutButton
+            .padding(.top, 10)
+            .padding(.bottom, 12)
+        }
+
         sessionStats
-          .padding(.top, 12)
+          .padding(.top, isStarted ? 12 : 0)
           .padding(.bottom, 16)
 
         ForEach(routine.exercises) { exercise in
@@ -33,11 +56,14 @@ struct WatchSessionView: View {
             exercise: exercise,
             completedSets: completedSets[exercise.id] ?? 0,
             isActiveRest: restTimer.isActive && activeExerciseId == exercise.id,
+            isSessionActive: isStarted,
             timeDisplay: timeDisplay(for: exercise),
             onOpen: {
+              guard isStarted else { return }
               restSheetExercise = exercise
             },
             onRest: {
+              guard isStarted else { return }
               startRest(exercise: exercise)
               restSheetExercise = exercise
             },
@@ -77,12 +103,31 @@ struct WatchSessionView: View {
         }
       )
     }
+    .navigationDestination(isPresented: $showFreeRest) {
+      WatchFreeRestView(
+        restTimer: restTimer,
+        onSkip: {
+          restTimer.skip()
+          pushLocalSession()
+        },
+        onDone: {
+          restTimer.reset()
+          showFreeRest = false
+          pushLocalSession()
+        }
+      )
+    }
     .onAppear {
       WatchSyncService.shared.activate()
-      elapsedTimer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { _ in elapsed += 1 }
-      pushLocalSession()
+      if isStarted { beginTrackingClock() }
     }
     .onDisappear { elapsedTimer?.invalidate() }
+    .onChange(of: initiallyStarted) { _, started in
+      // Remote start (or parent flip) while this screen was still in preview.
+      guard started, !isStarted else { return }
+      isStarted = true
+      beginTrackingClock()
+    }
     .onChange(of: scenePhase) { _, phase in
       if phase == .active { restTimer.checkOnForeground() }
     }
@@ -90,6 +135,7 @@ struct WatchSessionView: View {
       if finished { pushLocalSession() }
     }
     .onReceive(NotificationCenter.default.publisher(for: .quickSetInboundSession)) { note in
+      guard isStarted else { return }
       guard let p = note.object as? SessionSyncPayload else { return }
       applyRemote(p)
     }
@@ -104,6 +150,19 @@ struct WatchSessionView: View {
       .foregroundStyle(.white)
       .lineLimit(2)
       .minimumScaleFactor(0.6)
+  }
+
+  private var startWorkoutButton: some View {
+    Button(action: beginSession) {
+      Text("START WORKOUT")
+        .font(.system(size: 15, weight: .black))
+        .foregroundStyle(.black)
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 12)
+        .background(Color.routineGreen)
+        .clipShape(RoundedRectangle(cornerRadius: 10))
+    }
+    .buttonStyle(.plain)
   }
 
   private var sessionStats: some View {
@@ -122,7 +181,7 @@ struct WatchSessionView: View {
           Image(systemName: "flame.fill")
             .font(.caption.bold())
             .foregroundStyle(.orange)
-          Text(calText)
+          Text(isStarted ? calText : "--")
             .font(.body.bold())
             .fontDesign(.rounded)
             .monospacedDigit()
@@ -137,7 +196,7 @@ struct WatchSessionView: View {
           Image(systemName: "heart.fill")
             .font(.caption.bold())
             .foregroundStyle(.red)
-          Text(bpmText)
+          Text(isStarted ? bpmText : "--")
             .font(.body.bold())
             .fontDesign(.rounded)
             .monospacedDigit()
@@ -166,6 +225,19 @@ struct WatchSessionView: View {
     }
   }
 
+  private func beginSession() {
+    guard !isStarted else { return }
+    isStarted = true
+    onBegin()
+    beginTrackingClock()
+  }
+
+  private func beginTrackingClock() {
+    elapsedTimer?.invalidate()
+    elapsedTimer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { _ in elapsed += 1 }
+    pushLocalSession()
+  }
+
   private var sectionDivider: some View {
     Rectangle()
       .fill(Color.white.opacity(0.15))
@@ -192,8 +264,20 @@ struct WatchSessionView: View {
   }
 
   private func pushLocalSession() {
-    guard !isApplyingRemote else { return }
+    guard isStarted, !isApplyingRemote else { return }
     WatchSyncService.shared.pushSession(makeSessionPayload())
+  }
+
+  private func startRest(exercise: ExerciseTemplate) {
+    guard isStarted, !isApplyingRemote else { return }
+    completedSets[exercise.id] = (completedSets[exercise.id] ?? 0) + 1
+    restTimer.reset()
+    localRestStartedAt = Date()
+    restGeneration += 1
+    activeExerciseId = exercise.id
+    let rest = min(max(exercise.restSeconds, 1), 3600)
+    restTimer.start(duration: TimeInterval(rest))
+    pushLocalSession()
   }
 
   private func applyRemote(_ p: SessionSyncPayload) {
@@ -206,17 +290,31 @@ struct WatchSessionView: View {
     for (id, n) in p.completedByExercise {
       completedSets[id] = max(completedSets[id] ?? 0, n)
     }
-    if let rem = p.restRemaining, let exId = p.restExerciseId, rem >= 1 {
+    if let rem = p.restRemaining, rem >= 1 {
       if remoteGen < lastAppliedRestGeneration { return }
       if restTimer.isActive, sentAt < localRestStartedAt { return }
       lastAppliedRestGeneration = max(lastAppliedRestGeneration, remoteGen)
-      activeExerciseId = exId
       restTimer.start(duration: min(max(rem, 1), 3600))
+
+      if let exId = p.restExerciseId {
+        // Exercise-bound rest from the other device.
+        activeExerciseId = exId
+        showFreeRest = false
+        if let ex = routine.exercises.first(where: { $0.id == exId }) {
+          restSheetExercise = ex
+        }
+      } else {
+        // Free-floating timer (iPhone REST sheet) — open loose rest modal.
+        activeExerciseId = nil
+        restSheetExercise = nil
+        showFreeRest = true
+      }
     } else if restTimer.isActive, sentAt < localRestStartedAt {
       return
     } else if restTimer.isActive || restTimer.isFinished {
       restTimer.reset()
       activeExerciseId = nil
+      showFreeRest = false
     }
   }
 
@@ -225,18 +323,6 @@ struct WatchSessionView: View {
     if restTimer.isActive { return restTimer.watchFormattedTime }
     if restTimer.isFinished { return "00" }
     return nil
-  }
-
-  private func startRest(exercise: ExerciseTemplate) {
-    guard !isApplyingRemote else { return }
-    completedSets[exercise.id] = (completedSets[exercise.id] ?? 0) + 1
-    restTimer.reset()
-    localRestStartedAt = Date()
-    restGeneration += 1
-    activeExerciseId = exercise.id
-    let rest = min(max(exercise.restSeconds, 1), 3600)
-    restTimer.start(duration: TimeInterval(rest))
-    pushLocalSession()
   }
 
   private var formattedElapsed: String {
@@ -257,12 +343,14 @@ struct WatchExerciseCard: View {
   let exercise: ExerciseTemplate
   let completedSets: Int
   let isActiveRest: Bool
+  let isSessionActive: Bool
   let timeDisplay: String?
   var onOpen: () -> Void
   var onRest: () -> Void
   var onSkip: () -> Void
 
   var allDone: Bool { completedSets >= exercise.targetSets }
+  private var canRest: Bool { isSessionActive && !isActiveRest && !allDone }
 
   var body: some View {
     VStack(alignment: .leading, spacing: 10) {
@@ -309,11 +397,11 @@ struct WatchExerciseCard: View {
             .foregroundStyle(.white)
             .frame(maxWidth: .infinity)
             .padding(.vertical, 10)
-            .background(Color.brand.opacity(allDone ? 0.35 : 1))
+            .background(Color.brand.opacity(canRest ? 1 : 0.35))
             .clipShape(RoundedRectangle(cornerRadius: 10))
         }
         .buttonStyle(.plain)
-        .disabled(allDone)
+        .disabled(!canRest)
       }
     }
     .padding(.vertical, 12)
@@ -377,9 +465,12 @@ struct WatchExerciseCard: View {
     )
     
     return NavigationStack {
-        WatchSessionView(routine: routine, onFinish: {})
+        WatchSessionView(
+            routine: routine,
+            initiallyStarted: false,
+            onBegin: {},
+            onFinish: {}
+        )
     }
-    
     .environmentObject(HealthKitManager())
-    
 }

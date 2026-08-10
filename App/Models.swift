@@ -28,6 +28,8 @@ struct WorkoutSession: Codable, Identifiable {
   var startDate: Date = Date()
   var endDate: Date?
   var entries: [SetEntry] = []
+  /// Active energy burned during the session (from HealthKit), if available.
+  var activeCalories: Double? = nil
 }
 
 struct SetEntry: Codable, Identifiable {
@@ -45,7 +47,9 @@ struct SetEntry: Codable, Identifiable {
 struct SessionSyncPayload: Codable, Equatable {
   var routineId: UUID
   var completedByExercise: [UUID: Int]
+  /// Remaining rest seconds. Present with `restExerciseId == nil` for a free-floating timer.
   var restRemaining: TimeInterval?
+  /// Exercise that owns the rest, or `nil` for a free timer (not tied to any set).
   var restExerciseId: UUID?
   /// When this payload was sent (drops stale WatchConnectivity messages).
   var sentAt: Date?
@@ -61,4 +65,8 @@ extension Notification.Name {
   static let quickSetInboundSession = Notification.Name("quickSet.inbound.session")
   static let quickSetRemoteSessionStart = Notification.Name("quickSet.remote.sessionStart")
   static let quickSetRemoteSessionEnd = Notification.Name("quickSet.remote.sessionEnd")
+  /// Watch: iPhone called `startWatchApp(toHandle:)` — system brings Watch app frontmost.
+  static let quickSetHandleWorkoutConfiguration = Notification.Name("quickSet.handle.workoutConfiguration")
+  /// Watch: app relaunched after crash during an active HK workout.
+  static let quickSetRecoverActiveWorkout = Notification.Name("quickSet.recover.activeWorkout")
 }

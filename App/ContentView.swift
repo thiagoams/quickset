@@ -1,23 +1,39 @@
 import SwiftUI
 
+private enum AppTab: Hashable {
+  case home, history, settings
+}
+
 struct ContentView: View {
   @Environment(\.scenePhase) private var scenePhase
   @State private var store = WorkoutStore()
   @StateObject private var hkManager = HealthKitManager()
-  @State private var activeRoutine: WorkoutRoutine?
+  @State private var presentedWorkout: PresentedWorkout?
+  @State private var selectedTab: AppTab = .home
 
   var body: some View {
-    TabView {
-      HomeViewNew(store: store, onStart: startWorkout(routine:))
+    TabView(selection: $selectedTab) {
+      HomeViewNew(
+        store: store,
+        onStart: startWorkout(routine:),
+        onOpen: openWorkout(routine:),
+        onShowHistory: { selectedTab = .history }
+      )
         .tabItem { Label("Home", systemImage: "house.fill") }
+        .tag(AppTab.home)
 
       HistoryView()
         .tabItem { Label("History", systemImage: "clock") }
+        .tag(AppTab.history)
 
       SettingsView()
         .tabItem { Label("Settings", systemImage: "gearshape") }
+        .tag(AppTab.settings)
     }
     .tint(.brand)
+    // Keep the home indicator always on — iOS auto-hides it (`.automatic`) and on
+    // pure black + Liquid Glass tab bar it can look like it never appears.
+    .persistentSystemOverlays(.visible)
     .environment(store)
     .environmentObject(hkManager)
     .task {
@@ -36,23 +52,53 @@ struct ContentView: View {
         PhoneSyncService.shared.pushRoutines(store.routines)
       }
     }
-    .fullScreenCover(item: $activeRoutine) { routine in
-      WorkoutSessionView(routine: routine) {
-        PhoneSyncService.shared.pushSessionEnd(routineId: routine.id)
-        store.finishSession()
-        hkManager.stopWorkout()
-        activeRoutine = nil
-      }
+    .fullScreenCover(item: $presentedWorkout) { presented in
+      WorkoutSessionView(
+        routine: presented.routine,
+        initiallyStarted: presented.startsActive,
+        onBegin: { beginWorkout(routine: presented.routine) },
+        onFinish: { didStart in
+          if didStart {
+            endWorkout(routineId: presented.routine.id)
+          }
+          presentedWorkout = nil
+        }
+      )
+      .persistentSystemOverlays(.visible)
       .environment(store)
       .environmentObject(hkManager)
     }
   }
 
+  /// Green routine card — open the screen in preview (not tracking yet).
+  private func openWorkout(routine: WorkoutRoutine) {
+    presentedWorkout = PresentedWorkout(routine: routine, startsActive: false)
+  }
+
+  /// Blue home tile — open already started.
   private func startWorkout(routine: WorkoutRoutine) {
+    beginWorkout(routine: routine)
+    presentedWorkout = PresentedWorkout(routine: routine, startsActive: true)
+  }
+
+  private func beginWorkout(routine: WorkoutRoutine) {
     store.startSession(routine: routine)
-    activeRoutine = routine
     hkManager.startWorkout()
+    // Bring Watch app to the front as the active workout (HKWorkoutSession handoff).
+    hkManager.launchWatchAppForWorkout()
     PhoneSyncService.shared.pushSessionStart(routine)
+  }
+
+  private func endWorkout(routineId: UUID) {
+    let calories = hkManager.activeCalories
+    PhoneSyncService.shared.pushSessionEnd(routineId: routineId)
+    store.finishSession(activeCalories: calories)
+    hkManager.stopWorkout()
   }
 }
 
+private struct PresentedWorkout: Identifiable {
+  let routine: WorkoutRoutine
+  let startsActive: Bool
+  var id: UUID { routine.id }
+}

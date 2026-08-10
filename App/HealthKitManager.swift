@@ -28,9 +28,7 @@ class HealthKitManager: NSObject, ObservableObject {
 
   func startWorkout() {
     guard isAvailable else { return }
-    let config = HKWorkoutConfiguration()
-    config.activityType = .traditionalStrengthTraining
-    config.locationType = .indoor
+    let config = Self.defaultConfiguration()
     do {
       session = try HKWorkoutSession(healthStore: store, configuration: config)
       builder = session?.associatedWorkoutBuilder()
@@ -43,6 +41,27 @@ class HealthKitManager: NSObject, ObservableObject {
     } catch {
       print("HealthKit workout start failed: \(error)")
     }
+  }
+
+  /// Launches the Watch companion into the foreground for this workout.
+  /// Native HealthKit handoff — this is what puts the Watch app "on top".
+  func launchWatchAppForWorkout() {
+    guard isAvailable else { return }
+    let config = Self.defaultConfiguration()
+    Task {
+      do {
+        try await store.startWatchApp(toHandle: config)
+      } catch {
+        print("startWatchApp failed: \(error)")
+      }
+    }
+  }
+
+  private static func defaultConfiguration() -> HKWorkoutConfiguration {
+    let config = HKWorkoutConfiguration()
+    config.activityType = .traditionalStrengthTraining
+    config.locationType = .indoor
+    return config
   }
 
   func stopWorkout() {

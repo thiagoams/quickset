@@ -50,9 +50,10 @@ class WorkoutStore {
     save()
   }
 
-  func finishSession() {
+  func finishSession(activeCalories: Double? = nil) {
     guard var session = activeSession else { return }
     session.endDate = Date()
+    session.activeCalories = activeCalories
     sessions.append(session)
     activeSession = nil
     save()

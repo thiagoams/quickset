@@ -166,3 +166,100 @@ struct WatchRestView: View {
     hkManager.heartRate?.safeDisplayInt(cap: 300).map(String.init) ?? "--"
   }
 }
+
+/// Free-floating rest modal (no exercise / set binding). Opened when the iPhone
+/// starts a loose rest timer, or when the shared timer has no exercise id.
+struct WatchFreeRestView: View {
+  var restTimer: RestTimerManager
+  var onSkip: () -> Void
+  var onDone: () -> Void
+
+  @EnvironmentObject private var hkManager: HealthKitManager
+  @Environment(\.dismiss) private var dismiss
+
+  private var isResting: Bool { restTimer.isActive }
+  private var isFinished: Bool { restTimer.isFinished }
+
+  private var bigNumber: String {
+    if isResting { return "\(max(0, Int(ceil(restTimer.timeRemaining))))" }
+    if isFinished { return "00" }
+    return "--"
+  }
+
+  var body: some View {
+    ScrollView {
+      VStack(spacing: 8) {
+        Text(isFinished ? "DONE" : "RESTING")
+          .font(.caption.bold())
+          .tracking(1)
+          .foregroundStyle(.white.opacity(0.9))
+
+        Text(bigNumber)
+          .font(.system(size: 64, weight: .black))
+          .fontWidth(.compressed)
+          .monospacedDigit()
+          .foregroundStyle(.white)
+          .lineLimit(1)
+          .minimumScaleFactor(0.4)
+          .contentTransition(.numericText(countsDown: true))
+          .animation(.linear(duration: 0.1), value: bigNumber)
+          .frame(maxWidth: .infinity)
+          .frame(height: 52)
+
+        if isResting {
+          Button(action: onSkip) {
+            Text("Skip Rest")
+              .font(.body.bold())
+              .foregroundStyle(.white)
+              .frame(maxWidth: .infinity)
+              .padding(.vertical, 10)
+              .overlay {
+                RoundedRectangle(cornerRadius: 10)
+                  .strokeBorder(Color.white, lineWidth: 1.5)
+              }
+          }
+          .buttonStyle(.plain)
+        } else if isFinished {
+          Text("GO LIFT")
+            .font(.title3.weight(.black))
+            .fontWidth(.compressed)
+            .foregroundStyle(Color.brand)
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 8)
+            .background(.white)
+            .clipShape(RoundedRectangle(cornerRadius: 10))
+        }
+
+        HStack(spacing: 2) {
+          Image(systemName: "heart.fill")
+            .font(.caption2.bold())
+            .foregroundStyle(.white.opacity(0.85))
+          Text(bpmText)
+            .font(.caption.bold())
+            .fontDesign(.rounded)
+            .monospacedDigit()
+            .foregroundStyle(.white)
+          Text("BPM")
+            .font(.caption.bold())
+            .foregroundStyle(.white)
+        }
+        .padding(.top, 2)
+        .padding(.bottom, 4)
+      }
+      .frame(maxWidth: .infinity, alignment: .top)
+    }
+    .navigationTitle("Rest")
+    .toolbarColorScheme(.dark, for: .navigationBar)
+    .containerBackground(Color.brand, for: .navigation)
+    .task(id: isFinished) {
+      guard isFinished else { return }
+      try? await Task.sleep(for: .seconds(1.5))
+      onDone()
+      dismiss()
+    }
+  }
+
+  private var bpmText: String {
+    hkManager.heartRate?.safeDisplayInt(cap: 300).map(String.init) ?? "--"
+  }
+}

@@ -1,30 +1,39 @@
+import HealthKit
 import SwiftUI
 
 struct ContentView: View {
   @State private var watchStore = WatchStore()
   @StateObject private var hkManager = HealthKitManager()
   @State private var activeRoutine: WorkoutRoutine?
+  @State private var didStartSession = false
 
   var body: some View {
     NavigationStack {
       ZStack {
         if let routine = activeRoutine {
-          WatchSessionView(routine: routine) {
-            WatchSyncService.shared.pushSessionEnd(routineId: routine.id)
-            activeRoutine = nil
-            hkManager.stopWorkout()
-          }
+          WatchSessionView(
+            routine: routine,
+            initiallyStarted: didStartSession,
+            onBegin: { beginWorkout(routine: routine) },
+            onFinish: {
+              if didStartSession {
+                WatchSyncService.shared.pushSessionEnd(routineId: routine.id)
+                hkManager.stopWorkout()
+              }
+              activeRoutine = nil
+              didStartSession = false
+            }
+          )
           .transition(.asymmetric(
             insertion: .push(from: .trailing),
             removal: .push(from: .leading)
           ))
         } else {
-          WatchHomeView(watchStore: watchStore) { routine in
-            watchStore.markSessionStarted(routine)
-            activeRoutine = routine
-            hkManager.startWorkout()
-            WatchSyncService.shared.pushSessionStart(routine)
-          }
+          WatchHomeView(
+            watchStore: watchStore,
+            onStart: startWorkout(routine:),
+            onOpen: openWorkout(routine:)
+          )
           .transition(.asymmetric(
             insertion: .push(from: .leading),
             removal: .push(from: .trailing)
@@ -36,27 +45,59 @@ struct ContentView: View {
     .environment(watchStore)
     .environmentObject(hkManager)
     .onChange(of: activeRoutine) { _, new in
-      WatchSyncService.shared.isWorkoutSessionPresented = new != nil
+      WatchSyncService.shared.isWorkoutSessionPresented = new != nil && didStartSession
+    }
+    .onChange(of: didStartSession) { _, started in
+      WatchSyncService.shared.isWorkoutSessionPresented = activeRoutine != nil && started
     }
     .onReceive(NotificationCenter.default.publisher(for: .quickSetRemoteSessionStart)) { note in
       guard let routine = note.object as? WorkoutRoutine else { return }
-      if activeRoutine?.id == routine.id { return }
-      if activeRoutine != nil { hkManager.stopWorkout() }
+      if activeRoutine?.id == routine.id, didStartSession { return }
+      if didStartSession { hkManager.stopWorkout() }
       watchStore.ensureRoutineFromRemote(routine)
-      watchStore.markSessionStarted(routine)
+      beginWorkout(routine: routine)
       activeRoutine = routine
-      hkManager.startWorkout()
     }
     .onReceive(NotificationCenter.default.publisher(for: .quickSetRemoteSessionEnd)) { note in
       guard let rid = note.object as? UUID else { return }
       guard activeRoutine?.id == rid else { return }
-      hkManager.stopWorkout()
+      if didStartSession { hkManager.stopWorkout() }
       activeRoutine = nil
+      didStartSession = false
+    }
+    // iPhone called startWatchApp — system already brought us frontmost; ensure HK runs.
+    .onReceive(NotificationCenter.default.publisher(for: .quickSetHandleWorkoutConfiguration)) { note in
+      let config = note.object as? HKWorkoutConfiguration
+      hkManager.startWorkout(configuration: config)
+      didStartSession = true
+    }
+    .onReceive(NotificationCenter.default.publisher(for: .quickSetRecoverActiveWorkout)) { _ in
+      hkManager.recoverActiveWorkoutIfNeeded()
+      didStartSession = hkManager.isSessionRunning
     }
     .task {
       WatchSyncService.shared.bind(store: watchStore)
       WatchSyncService.shared.activate()
       await hkManager.requestAuthorization()
     }
+  }
+
+  /// Green routine card — open preview without HealthKit / sync start.
+  private func openWorkout(routine: WorkoutRoutine) {
+    didStartSession = false
+    activeRoutine = routine
+  }
+
+  /// Blue home tile — start immediately.
+  private func startWorkout(routine: WorkoutRoutine) {
+    beginWorkout(routine: routine)
+    activeRoutine = routine
+  }
+
+  private func beginWorkout(routine: WorkoutRoutine) {
+    watchStore.markSessionStarted(routine)
+    hkManager.startWorkout()
+    WatchSyncService.shared.pushSessionStart(routine)
+    didStartSession = true
   }
 }

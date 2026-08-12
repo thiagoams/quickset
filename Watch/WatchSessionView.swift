@@ -4,6 +4,9 @@ struct WatchSessionView: View {
   let routine: WorkoutRoutine
   let initiallyStarted: Bool
   var onBegin: () -> Void
+  /// Stops the live session but keeps this routine screen open (idle again).
+  var onEnd: () -> Void
+  /// Leaves the routine screen (back to home).
   var onFinish: () -> Void
 
   @EnvironmentObject private var hkManager: HealthKitManager
@@ -25,11 +28,13 @@ struct WatchSessionView: View {
     routine: WorkoutRoutine,
     initiallyStarted: Bool,
     onBegin: @escaping () -> Void,
+    onEnd: @escaping () -> Void,
     onFinish: @escaping () -> Void
   ) {
     self.routine = routine
     self.initiallyStarted = initiallyStarted
     self.onBegin = onBegin
+    self.onEnd = onEnd
     self.onFinish = onFinish
     _isStarted = State(initialValue: initiallyStarted)
   }
@@ -37,17 +42,20 @@ struct WatchSessionView: View {
   var body: some View {
     ScrollView {
       VStack(alignment: .leading, spacing: 0) {
+        backButton
+          .padding(.bottom, 4)
+
         titleBlock
 
-        if !isStarted {
-          startWorkoutButton
-            .padding(.top, 10)
-            .padding(.bottom, 12)
-        }
+        sessionControlButton
+          .padding(.top, 10)
+          .padding(.bottom, isStarted ? 10 : 12)
 
-        sessionStats
-          .padding(.top, isStarted ? 12 : 0)
-          .padding(.bottom, 16)
+        if isStarted {
+          sessionStats
+            .padding(.bottom, 16)
+            .transition(.opacity.combined(with: .move(edge: .top)))
+        }
 
         ForEach(routine.exercises) { exercise in
           sectionDivider
@@ -78,6 +86,7 @@ struct WatchSessionView: View {
       .padding(.horizontal, 4)
       .padding(.bottom, 8)
       .frame(maxWidth: .infinity, alignment: .leading)
+      .animation(.easeInOut(duration: 0.25), value: isStarted)
     }
     .background(Color.black)
     .navigationBarBackButtonHidden(true)
@@ -89,7 +98,6 @@ struct WatchSessionView: View {
         restTimer: restTimer,
         onRest: { startRest(exercise: exercise) },
         onSkip: {
-          // Keeps activeExerciseId so the rest screen lands on the "GO LIFT" state.
           restTimer.skip()
           pushLocalSession()
         },
@@ -123,7 +131,6 @@ struct WatchSessionView: View {
     }
     .onDisappear { elapsedTimer?.invalidate() }
     .onChange(of: initiallyStarted) { _, started in
-      // Remote start (or parent flip) while this screen was still in preview.
       guard started, !isStarted else { return }
       isStarted = true
       beginTrackingClock()
@@ -143,6 +150,19 @@ struct WatchSessionView: View {
 
   // MARK: - Header
 
+  private var backButton: some View {
+    Button(action: onFinish) {
+      Image(systemName: "chevron.left")
+        .font(.body.bold())
+        .foregroundStyle(.white)
+        .frame(width: 32, height: 32)
+        .background(Color(white: 0.22))
+        .clipShape(Circle())
+    }
+    .buttonStyle(.plain)
+    .accessibilityLabel("Back")
+  }
+
   private var titleBlock: some View {
     Text(routine.name.uppercased())
       .font(.system(size: 30, weight: .black))
@@ -152,84 +172,78 @@ struct WatchSessionView: View {
       .minimumScaleFactor(0.6)
   }
 
-  private var startWorkoutButton: some View {
-    Button(action: beginSession) {
-      Text("START WORKOUT")
+  private var sessionControlButton: some View {
+    Button(action: isStarted ? endSession : beginSession) {
+      Text(isStarted ? "END" : "START WORKOUT")
         .font(.system(size: 15, weight: .black))
         .foregroundStyle(.black)
         .frame(maxWidth: .infinity)
         .padding(.vertical, 12)
-        .background(Color.routineGreen)
+        .background(isStarted ? Color.red : Color.routineGreen)
         .clipShape(RoundedRectangle(cornerRadius: 10))
     }
     .buttonStyle(.plain)
   }
 
   private var sessionStats: some View {
-    HStack(alignment: .center, spacing: 8) {
-      VStack(alignment: .leading, spacing: 2) {
-        Text("This session")
-          .font(.headline.bold())
-          .foregroundStyle(.white)
+    VStack(alignment: .leading, spacing: 2) {
+      Text("This session")
+        .font(.headline.bold())
+        .foregroundStyle(.white)
 
-        Text("\(formattedElapsed) elapsed")
-          .font(.caption)
+      Text("\(formattedElapsed) elapsed")
+        .font(.qsNumber(13))
+        .monospacedDigit()
+        .foregroundStyle(.white.opacity(0.85))
+
+      HStack(spacing: 2) {
+        Image(systemName: "flame.fill")
+          .font(.caption.bold())
+          .foregroundStyle(.orange)
+        Text(calText)
+          .font(.qsNumber(17))
           .monospacedDigit()
-          .foregroundStyle(.white.opacity(0.85))
-
-        HStack(spacing: 2) {
-          Image(systemName: "flame.fill")
-            .font(.caption.bold())
-            .foregroundStyle(.orange)
-          Text(isStarted ? calText : "--")
-            .font(.body.bold())
-            .fontDesign(.rounded)
-            .monospacedDigit()
-            .foregroundStyle(.white)
-          Text("CAL")
-            .font(.caption2.bold())
-            .foregroundStyle(.white)
-        }
-        .lineLimit(1)
-
-        HStack(spacing: 2) {
-          Image(systemName: "heart.fill")
-            .font(.caption.bold())
-            .foregroundStyle(.red)
-          Text(isStarted ? bpmText : "--")
-            .font(.body.bold())
-            .fontDesign(.rounded)
-            .monospacedDigit()
-            .foregroundStyle(.white)
-          Text("BPM")
-            .font(.caption2.bold())
-            .foregroundStyle(.white)
-        }
-        .lineLimit(1)
-      }
-
-      Spacer()
-
-      Button {
-        onFinish()
-      } label: {
-        Image(systemName: "xmark")
-          .font(.system(.body, weight: .bold))
           .foregroundStyle(.white)
-          .frame(width: 36, height: 36)
-          .background(Color(white: 0.22))
-          .clipShape(Circle())
+        Text("CAL")
+          .font(.caption2.bold())
+          .foregroundStyle(.white)
       }
-      .buttonStyle(.plain)
-      .accessibilityLabel("End session")
+      .lineLimit(1)
+
+      HStack(spacing: 2) {
+        Image(systemName: "heart.fill")
+          .font(.caption.bold())
+          .foregroundStyle(.red)
+        Text(bpmText)
+          .font(.qsNumber(17))
+          .monospacedDigit()
+          .foregroundStyle(.white)
+        Text("BPM")
+          .font(.caption2.bold())
+          .foregroundStyle(.white)
+      }
+      .lineLimit(1)
     }
   }
 
   private func beginSession() {
     guard !isStarted else { return }
     isStarted = true
+    elapsed = 0
     onBegin()
     beginTrackingClock()
+  }
+
+  private func endSession() {
+    guard isStarted else { return }
+    elapsedTimer?.invalidate()
+    elapsedTimer = nil
+    restTimer.reset()
+    activeExerciseId = nil
+    restSheetExercise = nil
+    showFreeRest = false
+    isStarted = false
+    onEnd()
   }
 
   private func beginTrackingClock() {
@@ -378,7 +392,7 @@ struct WatchExerciseCard: View {
 
       if let time = timeDisplay {
         Text(time)
-          .font(.system(size: 44, weight: .bold, design: .rounded))
+          .font(.qsNumber(44))
           .monospacedDigit()
           .foregroundStyle(.white)
           .frame(maxWidth: .infinity)
@@ -392,13 +406,16 @@ struct WatchExerciseCard: View {
           .font(.body.bold())
       } else {
         Button(action: onRest) {
-          Label("Rest \(exercise.restSeconds)s", systemImage: "play.fill")
-            .font(.body.bold())
-            .foregroundStyle(.white)
-            .frame(maxWidth: .infinity)
-            .padding(.vertical, 10)
-            .background(Color.brand.opacity(canRest ? 1 : 0.35))
-            .clipShape(RoundedRectangle(cornerRadius: 10))
+          HStack(spacing: 6) {
+            Image(systemName: "play.fill")
+            Text("Rest \(exercise.restSeconds)s")
+              .font(.qsNumber(17))
+          }
+          .foregroundStyle(.white)
+          .frame(maxWidth: .infinity)
+          .padding(.vertical, 10)
+          .background(Color.brand.opacity(canRest ? 1 : 0.35))
+          .clipShape(RoundedRectangle(cornerRadius: 10))
         }
         .buttonStyle(.plain)
         .disabled(!canRest)
@@ -416,7 +433,7 @@ struct WatchExerciseCard: View {
         .tracking(1)
         .foregroundStyle(.secondary)
       Text(value)
-        .font(.system(size: 26, weight: .medium))
+        .font(.qsNumber(26))
         .foregroundStyle(.white)
         .monospacedDigit()
     }
@@ -424,7 +441,7 @@ struct WatchExerciseCard: View {
 
   private func setSquare(number: Int, done: Bool) -> some View {
     Text("\(number)")
-      .font(.caption2.bold())
+      .font(.qsNumber(11))
       .foregroundStyle(done ? .white : .black)
       .frame(width: 18, height: 18)
       .background(done ? Color.brand : .white)
@@ -469,6 +486,7 @@ struct WatchExerciseCard: View {
             routine: routine,
             initiallyStarted: false,
             onBegin: {},
+            onEnd: {},
             onFinish: {}
         )
     }

@@ -27,15 +27,15 @@ struct WatchHomeView: View {
       VStack(spacing: 8) {
         startWorkoutButton
 
-        ForEach(0..<3, id: \.self) { index in
-          if index < watchStore.routines.count {
-            filledSlot(watchStore.routines[index])
-          } else {
-            emptySlot(number: index + 1)
-          }
+        ForEach(watchStore.routines) { routine in
+          filledSlot(routine)
         }
 
         if watchStore.routines.isEmpty {
+          ForEach(1...3, id: \.self) { number in
+            emptySlot(number: number)
+          }
+
           Text("Add workouts on iPhone — they appear here.")
             .font(.caption2)
             .foregroundStyle(.secondary)
@@ -89,6 +89,10 @@ struct WatchHomeView: View {
       .frame(maxWidth: .infinity, alignment: .leading)
       .padding(12)
       .background(hasAnyRoutine ? Color.brand : Color.brand.opacity(0.35))
+      .overlay(alignment: .bottom) {
+        Color.black.opacity(0.25)
+          .frame(height: 5)
+      }
       .clipShape(RoundedRectangle(cornerRadius: 10))
     }
     .buttonStyle(.plain)
@@ -112,6 +116,10 @@ struct WatchHomeView: View {
       .frame(maxWidth: .infinity, alignment: .leading)
       .padding(12)
       .background(Color.routineGreen)
+      .overlay(alignment: .bottom) {
+        Color.black.opacity(0.25)
+          .frame(height: 5)
+      }
       .clipShape(RoundedRectangle(cornerRadius: 10))
     }
     .buttonStyle(.plain)

@@ -14,10 +14,15 @@ extension Color {
     static let brandYellow = Color(red: 245/255, green: 197/255, blue: 24/255)   // #F5C518
 }
 
-
-
 extension ShapeStyle where Self == Color {
     static var brand: Color { Color.brand }
     static var routineGreen: Color { Color.routineGreen }
     static var brandYellow: Color { Color.brandYellow }
+}
+
+extension Font {
+    /// SF Pro Rounded — default Bold for numeric UI (reps, kg, sets, timers, BPM…).
+    static func qsNumber(_ size: CGFloat, weight: Font.Weight = .bold) -> Font {
+        .system(size: size, weight: weight, design: .rounded)
+    }
 }

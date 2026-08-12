@@ -35,16 +35,28 @@ struct WatchRestView: View {
     }
   }
 
+  private var zoneColor: Color {
+    hkManager.heartRateZone?.restColor ?? .brand
+  }
+
+  private var zoneForeground: Color {
+    hkManager.heartRateZone?.usesDarkForeground == true ? .black : .white
+  }
+
+  private var zoneChromeScheme: ColorScheme {
+    hkManager.heartRateZone?.usesDarkForeground == true ? .light : .dark
+  }
+
   var body: some View {
     ScrollView {
       VStack(spacing: 4) {
         setRow
 
         Text(bigNumber)
-          .font(.system(size: 64, weight: .black))
+          .font(.qsNumber(64, weight: .black))
           .fontWidth(.compressed)
           .monospacedDigit()
-          .foregroundStyle(.white)
+          .foregroundStyle(zoneForeground)
           .lineLimit(1)
           .minimumScaleFactor(0.4)
           .contentTransition(.numericText(countsDown: true))
@@ -63,10 +75,9 @@ struct WatchRestView: View {
     }
     .navigationTitle(exercise.name)
     .navigationBarBackButtonHidden(false)
-    // Brand blue is always a dark surface — ask the system for light chrome
-    // (title + back) so contrast stays correct without hardcoding a color.
-    .toolbarColorScheme(.dark, for: .navigationBar)
-    .containerBackground(Color.brand, for: .navigation)
+    .toolbarColorScheme(zoneChromeScheme, for: .navigationBar)
+    .containerBackground(zoneColor, for: .navigation)
+    .animation(.easeInOut(duration: 0.35), value: hkManager.heartRateZone)
     .task(id: phase) {
       // "GO LIFT" is a transient flash: show it briefly, then advance to the
       // next set's idle state automatically (task cancels itself if phase changes).
@@ -89,16 +100,15 @@ struct WatchRestView: View {
     let isNext = phase == .finished && index == completed
 
     return Text("\(index + 1)")
-      .font(.body.bold())
-      .fontDesign(.rounded)
-      .foregroundStyle(done ? Color.brand : .white)
+      .font(.qsNumber(17))
+      .foregroundStyle(done ? zoneColor : zoneForeground)
       .frame(width: 30, height: 30)
-      .background(done ? Color.white : Color.white.opacity(isNext ? 0 : 0.25))
+      .background(done ? Color.white : zoneForeground.opacity(isNext ? 0 : 0.25))
       .clipShape(RoundedRectangle(cornerRadius: 8))
       .overlay {
         if isNext {
           RoundedRectangle(cornerRadius: 8)
-            .strokeBorder(Color.white, lineWidth: 2)
+            .strokeBorder(zoneForeground, lineWidth: 2)
         }
       }
   }
@@ -113,7 +123,7 @@ struct WatchRestView: View {
           Text("Rest")
         }
         .font(.body.bold())
-        .foregroundStyle(Color.brand)
+        .foregroundStyle(zoneColor)
         .frame(maxWidth: .infinity)
         .padding(.vertical, 10)
         .background(.white)
@@ -125,12 +135,12 @@ struct WatchRestView: View {
       Button(action: onSkip) {
         Text("Skip Rest")
           .font(.body.bold())
-          .foregroundStyle(.white)
+          .foregroundStyle(zoneForeground)
           .frame(maxWidth: .infinity)
           .padding(.vertical, 10)
           .overlay {
             RoundedRectangle(cornerRadius: 10)
-              .strokeBorder(Color.white, lineWidth: 1.5)
+              .strokeBorder(zoneForeground, lineWidth: 1.5)
           }
       }
       .buttonStyle(.plain)
@@ -139,7 +149,7 @@ struct WatchRestView: View {
       Text("GO LIFT")
         .font(.title3.weight(.black))
         .fontWidth(.compressed)
-        .foregroundStyle(Color.brand)
+        .foregroundStyle(zoneColor)
         .frame(maxWidth: .infinity)
         .padding(.vertical, 8)
         .background(.white)
@@ -151,12 +161,11 @@ struct WatchRestView: View {
     HStack(spacing: 2) {
       Image(systemName: "heart.fill")
         .font(.caption2.bold())
-        .foregroundStyle(.white.opacity(0.85))
+        .foregroundStyle(zoneForeground.opacity(0.85))
       Text("\(bpmText) BPM")
-        .font(.caption.bold())
-        .fontDesign(.rounded)
+        .font(.qsNumber(13))
         .monospacedDigit()
-        .foregroundStyle(.white)
+        .foregroundStyle(zoneForeground)
         .lineLimit(1)
     }
     .frame(maxWidth: .infinity)
@@ -186,19 +195,31 @@ struct WatchFreeRestView: View {
     return "--"
   }
 
+  private var zoneColor: Color {
+    hkManager.heartRateZone?.restColor ?? .brand
+  }
+
+  private var zoneForeground: Color {
+    hkManager.heartRateZone?.usesDarkForeground == true ? .black : .white
+  }
+
+  private var zoneChromeScheme: ColorScheme {
+    hkManager.heartRateZone?.usesDarkForeground == true ? .light : .dark
+  }
+
   var body: some View {
     ScrollView {
       VStack(spacing: 8) {
         Text(isFinished ? "DONE" : "RESTING")
           .font(.caption.bold())
           .tracking(1)
-          .foregroundStyle(.white.opacity(0.9))
+          .foregroundStyle(zoneForeground.opacity(0.9))
 
         Text(bigNumber)
-          .font(.system(size: 64, weight: .black))
+          .font(.qsNumber(64, weight: .black))
           .fontWidth(.compressed)
           .monospacedDigit()
-          .foregroundStyle(.white)
+          .foregroundStyle(zoneForeground)
           .lineLimit(1)
           .minimumScaleFactor(0.4)
           .contentTransition(.numericText(countsDown: true))
@@ -210,12 +231,12 @@ struct WatchFreeRestView: View {
           Button(action: onSkip) {
             Text("Skip Rest")
               .font(.body.bold())
-              .foregroundStyle(.white)
+              .foregroundStyle(zoneForeground)
               .frame(maxWidth: .infinity)
               .padding(.vertical, 10)
               .overlay {
                 RoundedRectangle(cornerRadius: 10)
-                  .strokeBorder(Color.white, lineWidth: 1.5)
+                  .strokeBorder(zoneForeground, lineWidth: 1.5)
               }
           }
           .buttonStyle(.plain)
@@ -223,7 +244,7 @@ struct WatchFreeRestView: View {
           Text("GO LIFT")
             .font(.title3.weight(.black))
             .fontWidth(.compressed)
-            .foregroundStyle(Color.brand)
+            .foregroundStyle(zoneColor)
             .frame(maxWidth: .infinity)
             .padding(.vertical, 8)
             .background(.white)
@@ -233,15 +254,14 @@ struct WatchFreeRestView: View {
         HStack(spacing: 2) {
           Image(systemName: "heart.fill")
             .font(.caption2.bold())
-            .foregroundStyle(.white.opacity(0.85))
+            .foregroundStyle(zoneForeground.opacity(0.85))
           Text(bpmText)
-            .font(.caption.bold())
-            .fontDesign(.rounded)
+            .font(.qsNumber(13))
             .monospacedDigit()
-            .foregroundStyle(.white)
+            .foregroundStyle(zoneForeground)
           Text("BPM")
             .font(.caption.bold())
-            .foregroundStyle(.white)
+            .foregroundStyle(zoneForeground)
         }
         .padding(.top, 2)
         .padding(.bottom, 4)
@@ -249,8 +269,9 @@ struct WatchFreeRestView: View {
       .frame(maxWidth: .infinity, alignment: .top)
     }
     .navigationTitle("Rest")
-    .toolbarColorScheme(.dark, for: .navigationBar)
-    .containerBackground(Color.brand, for: .navigation)
+    .toolbarColorScheme(zoneChromeScheme, for: .navigationBar)
+    .containerBackground(zoneColor, for: .navigation)
+    .animation(.easeInOut(duration: 0.35), value: hkManager.heartRateZone)
     .task(id: isFinished) {
       guard isFinished else { return }
       try? await Task.sleep(for: .seconds(1.5))
@@ -261,5 +282,25 @@ struct WatchFreeRestView: View {
 
   private var bpmText: String {
     hkManager.heartRate?.safeDisplayInt(cap: 300).map(String.init) ?? "--"
+  }
+}
+
+private extension HeartRateZone {
+  /// Apple Workout's five-zone palette, adapted as a full-screen rest surface.
+  var restColor: Color {
+    switch self {
+    case .one: return Color(red: 0.20, green: 0.65, blue: 0.96)
+    case .two: return Color(red: 0.20, green: 0.84, blue: 0.78)
+    case .three: return Color(red: 0.68, green: 0.96, blue: 0.05)
+    case .four: return Color(red: 1.00, green: 0.46, blue: 0.08)
+    case .five: return Color(red: 0.98, green: 0.04, blue: 0.36)
+    }
+  }
+
+  var usesDarkForeground: Bool {
+    switch self {
+    case .one, .five: return false
+    case .two, .three, .four: return true
+    }
   }
 }

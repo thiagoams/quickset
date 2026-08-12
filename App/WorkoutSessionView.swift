@@ -93,7 +93,7 @@ struct WorkoutSessionView: View {
           showRestSheet = false
         }
       )
-      .presentationDetents([.height(320)])
+      .presentationDetents([.height(250)])
       .presentationCornerRadius(0)
       .presentationDragIndicator(.hidden)
       .presentationBackground(Color.brand)
@@ -134,7 +134,7 @@ struct WorkoutSessionView: View {
 
       if isStarted {
         Text(formattedElapsed)
-          .font(.caption.bold())
+          .font(.qsNumber(12))
           .monospacedDigit()
           .foregroundStyle(.secondary)
       }
@@ -293,12 +293,16 @@ struct ExerciseCard: View {
   var onStartRest: () -> Void
   var onSave: (ExerciseTemplate) -> Void
 
+  @AppStorage(AppPreferenceKey.measurementSystem) private var measurementSystemRaw = MeasurementSystem.metric.rawValue
   @State private var isEditing = false
   @State private var draftReps = 0
   @State private var draftWeight = 0.0
   @State private var draftSets = 0
   @State private var draftRest = 0
 
+  private var measurementSystem: MeasurementSystem {
+    MeasurementSystem(rawValue: measurementSystemRaw) ?? .metric
+  }
   private var allDone: Bool { completedSets >= exercise.targetSets }
   private var canRest: Bool { isSessionActive && !isRestActive && !allDone }
 
@@ -327,7 +331,7 @@ struct ExerciseCard: View {
   private var displayContent: some View {
     HStack(alignment: .top, spacing: 40) {
       metric(label: "REPS", value: "\(exercise.targetReps)")
-      metric(label: "KGS", value: Self.kgText(exercise.targetWeightKg))
+      metric(label: measurementSystem.weightLabel, value: WeightFormatting.displayText(kg: exercise.targetWeightKg, system: measurementSystem))
       Spacer()
       VStack(alignment: .leading, spacing: 10) {
         ForEach(0..<exercise.targetSets, id: \.self) { i in
@@ -349,7 +353,7 @@ struct ExerciseCard: View {
         .tracking(1)
         .foregroundStyle(.secondary)
       Text(value)
-        .font(.system(size: 44, weight: .medium))
+        .font(.qsNumber(44))
         .foregroundStyle(.white)
         .monospacedDigit()
     }
@@ -367,13 +371,16 @@ struct ExerciseCard: View {
 
   private var restButton: some View {
     Button(action: onStartRest) {
-      Label("Rest \(exercise.restSeconds)s", systemImage: "play.fill")
-        .font(.headline)
-        .foregroundStyle(.white)
-        .frame(maxWidth: .infinity)
-        .padding(.vertical, 14)
-        .background(Color.brand.opacity(canRest ? 1 : 0.35))
-        .clipShape(RoundedRectangle(cornerRadius: 10))
+      HStack(spacing: 8) {
+        Image(systemName: "play.fill")
+        Text("Rest \(exercise.restSeconds)s")
+          .font(.qsNumber(17))
+      }
+      .foregroundStyle(.white)
+      .frame(maxWidth: .infinity)
+      .padding(.vertical, 14)
+      .background(Color.brand.opacity(canRest ? 1 : 0.35))
+      .clipShape(RoundedRectangle(cornerRadius: 10))
     }
     .buttonStyle(.plain)
     .disabled(!canRest)
@@ -417,10 +424,14 @@ struct ExerciseCard: View {
           draftReps = min(100, draftReps + 1)
         }
 
-        stepperMetric(label: "KGS", value: Self.kgText(draftWeight)) {
-          draftWeight = max(0, draftWeight - 2.5)
+        stepperMetric(label: measurementSystem.weightLabel, value: WeightFormatting.displayText(kg: draftWeight, system: measurementSystem)) {
+          let step = WeightFormatting.step(system: measurementSystem)
+          let display = WeightFormatting.displayValue(kg: draftWeight, system: measurementSystem)
+          draftWeight = WeightFormatting.kgValue(display: max(0, display - step), system: measurementSystem)
         } onPlus: {
-          draftWeight = min(500, draftWeight + 2.5)
+          let step = WeightFormatting.step(system: measurementSystem)
+          let display = WeightFormatting.displayValue(kg: draftWeight, system: measurementSystem)
+          draftWeight = WeightFormatting.kgValue(display: min(999, display + step), system: measurementSystem)
         }
       }
       .frame(maxWidth: .infinity, alignment: .leading)
@@ -453,7 +464,7 @@ struct ExerciseCard: View {
       HStack(spacing: 10) {
         squareButton("minus", action: onMinus)
         Text(value)
-          .font(.system(size: 32, weight: .medium))
+          .font(.qsNumber(32))
           .foregroundStyle(.white)
           .monospacedDigit()
           .frame(minWidth: 44)
@@ -490,12 +501,6 @@ struct ExerciseCard: View {
     }
     .buttonStyle(.plain)
   }
-
-  private static func kgText(_ value: Double) -> String {
-    value.truncatingRemainder(dividingBy: 1) == 0
-      ? String(Int(value))
-      : String(format: "%.1f", value)
-  }
 }
 
 /// Native rest `.sheet` content.
@@ -530,11 +535,11 @@ struct RestSheet: View {
           .accessibilityLabel("Close")
         }
       }
-      .padding(.top, 18)
-      .padding(.bottom, 8)
+      .padding(.top, 12)
+      .padding(.bottom, 4)
 
       Text(timer.formattedTime)
-        .font(.system(size: 88, weight: .bold, design: .rounded))
+        .font(.qsNumber(88))
         .monospacedDigit()
         .foregroundStyle(.white)
         .contentTransition(.numericText(countsDown: true))
@@ -542,7 +547,7 @@ struct RestSheet: View {
         .minimumScaleFactor(0.5)
         .lineLimit(1)
         .frame(maxWidth: .infinity)
-        .padding(.bottom, showsAdjustButtons ? 18 : 22)
+        .padding(.bottom, showsAdjustButtons ? 14 : 16)
 
       if showsAdjustButtons {
         HStack(spacing: 12) {
@@ -562,12 +567,12 @@ struct RestSheet: View {
           .clipShape(RoundedRectangle(cornerRadius: 14))
       }
       .buttonStyle(.plain)
-      .padding(.bottom, 12)
-
-      Spacer(minLength: 0)
     }
     .padding(.horizontal, 20)
-    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+    .padding(.top, 4)
+    .padding(.bottom, 8)
+    .safeAreaPadding(.bottom, 4)
+    .frame(maxWidth: .infinity)
     .background(Color.brand)
   }
 

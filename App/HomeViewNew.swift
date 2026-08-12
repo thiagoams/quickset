@@ -63,7 +63,7 @@ struct HomeViewNew: View {
                         showRestTimer = false
                     }
                 )
-                .presentationDetents([.height(380)])
+                .presentationDetents([.height(310)])
                 .presentationCornerRadius(0)
                 .presentationDragIndicator(.hidden)
                 .presentationBackground(Color.brand)
@@ -81,7 +81,21 @@ struct HomeViewNew: View {
     }
     
     private var hasAnyRoutine: Bool { !store.routines.isEmpty }
-    private var canAddRoutine: Bool { store.canAddRoutine }
+
+    /// Under 3 routines: always 3 cols (filled + empty placeholders).
+    /// 3+: odd → 3/row, even → 2/row.
+    private var routineGridColumnCount: Int {
+      let count = store.routines.count
+      if count < 3 { return 3 }
+      return count.isMultiple(of: 2) ? 2 : 3
+    }
+
+    /// Slot indexes shown in the grid (0-based). Under 3 routines, pad to 3.
+    private var routineSlotIndexes: [Int] {
+      let count = store.routines.count
+      let total = max(count, 3)
+      return Array(0..<total)
+    }
     
     private var sessionsThisWeek: Int {
         let start = Calendar.current.dateInterval(of: .weekOfYear, for: Date())?.start ?? Date()
@@ -106,11 +120,10 @@ struct HomeViewNew: View {
                     .font(.title2.bold())
                     .foregroundStyle(.white)
                     .frame(width: 44, height: 44)
-                    .background(canAddRoutine ? Color.brand : Color.brand.opacity(0.3))
+                    .background(Color.brand)
                     .clipShape(Circle())
             }
             .buttonStyle(TilePressStyle())
-            .disabled(!canAddRoutine)
         }
         .padding(.top, 8)
     }
@@ -141,16 +154,20 @@ struct HomeViewNew: View {
         .disabled(!hasAnyRoutine)
     }
     
-    // MARK: - Routines grid (sempre 3 slots)
+    // MARK: - Routines grid
     private var routinesGrid: some View {
-        HStack(spacing: 12) {
-            ForEach(0..<3, id: \.self) { index in
+        let columns = Array(
+            repeating: GridItem(.flexible(), spacing: 12),
+            count: routineGridColumnCount
+        )
+        return LazyVGrid(columns: columns, spacing: 12) {
+            ForEach(routineSlotIndexes, id: \.self) { index in
                 slotAt(index: index)
                     .tileEntrance(delay: 0.15 + Double(index) * 0.05)
             }
         }
     }
-    
+
     @ViewBuilder
     private func slotAt(index: Int) -> some View {
         if index < store.routines.count {

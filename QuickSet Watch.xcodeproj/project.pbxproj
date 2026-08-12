@@ -27,6 +27,8 @@
 		B96910E3A8FFEB01B28F2381 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 50F6A8E54F1A971B3CECA1D2 /* Assets.xcassets */; };
 		BD0A44124E77B284E6D39958 /* WorkoutSessionView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6AF9E44F90539BE1D17A1608 /* WorkoutSessionView.swift */; };
 		D9DB4BA23C9D82FCE77D6E1C /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3E200BF5C902F3595C7DA58B /* SettingsView.swift */; };
+		B22B22B22B22B22B22B22B02 /* AppPreferences.swift in Sources */ = {isa = PBXBuildFile; fileRef = B22B22B22B22B22B22B22B01 /* AppPreferences.swift */; };
+		B22B22B22B22B22B22B22B03 /* AppPreferences.swift in Sources */ = {isa = PBXBuildFile; fileRef = B22B22B22B22B22B22B22B01 /* AppPreferences.swift */; };
 		DD75D4D52FB75ECE00D0252F /* Color+Brand.swift in Sources */ = {isa = PBXBuildFile; fileRef = DD75D4D42FB75ECE00D0252F /* Color+Brand.swift */; };
 		DD75D4D62FB75ECE00D0252F /* Color+Brand.swift in Sources */ = {isa = PBXBuildFile; fileRef = DD75D4D42FB75ECE00D0252F /* Color+Brand.swift */; };
 		DDD808F33017BC2E00A625E9 /* HomeViewNew.swift in Sources */ = {isa = PBXBuildFile; fileRef = DDD808F23017BC2B00A625E9 /* HomeViewNew.swift */; };
@@ -84,6 +86,7 @@
 		C5CD843A4B891AB1DDCDA7A8 /* QuickSet Watch.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "QuickSet Watch.app"; sourceTree = BUILT_PRODUCTS_DIR; };
 		DB1920AA4688C8F40D981B2E /* WorkoutStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkoutStore.swift; sourceTree = "<group>"; };
 		DD75D4D42FB75ECE00D0252F /* Color+Brand.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Color+Brand.swift"; sourceTree = "<group>"; };
+		B22B22B22B22B22B22B22B01 /* AppPreferences.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppPreferences.swift; sourceTree = "<group>"; };
 		DDD808F23017BC2B00A625E9 /* HomeViewNew.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomeViewNew.swift; sourceTree = "<group>"; };
 		DDD808F63017C2B700A625E9 /* TileEntrance.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TileEntrance.swift; sourceTree = "<group>"; };
 		DE2682966F623A596743FD7E /* HealthKitManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HealthKitManager.swift; sourceTree = "<group>"; };
@@ -129,6 +132,7 @@
 				EB88A69DB2AD23A96CAC6FA0 /* RestTimerManager.swift */,
 				39CA22C7A9D27FD6E6626C6B /* RoutineFormView.swift */,
 				3E200BF5C902F3595C7DA58B /* SettingsView.swift */,
+				B22B22B22B22B22B22B22B01 /* AppPreferences.swift */,
 				6AF9E44F90539BE1D17A1608 /* WorkoutSessionView.swift */,
 				DB1920AA4688C8F40D981B2E /* WorkoutStore.swift */,
 				E1E1E1E1E1E1E1E1E1E1E1E01 /* PhoneSyncService.swift */,
@@ -265,6 +269,7 @@
 				04871A24F430ED8BD26963D7 /* RestTimerManager.swift in Sources */,
 				2A74AB792D4C0ECECCF1FEBE /* RoutineFormView.swift in Sources */,
 				D9DB4BA23C9D82FCE77D6E1C /* SettingsView.swift in Sources */,
+				B22B22B22B22B22B22B22B02 /* AppPreferences.swift in Sources */,
 				BD0A44124E77B284E6D39958 /* WorkoutSessionView.swift in Sources */,
 				DD75D4D62FB75ECE00D0252F /* Color+Brand.swift in Sources */,
 				DDD808F73017C2BA00A625E9 /* TileEntrance.swift in Sources */,
@@ -284,6 +289,7 @@
 				E3E3E3E3E3E3E3E3E3E3E3E02 /* DisplayHelpers.swift in Sources */,
 				2188F24D404340949742713D /* Models.swift in Sources */,
 				9A511467C8454610AC87F1C8 /* RestTimerManager.swift in Sources */,
+				B22B22B22B22B22B22B22B03 /* AppPreferences.swift in Sources */,
 				ABE0A9A96D638F960FE2C6EB /* WatchHomeView.swift in Sources */,
 				D76E332633DD4D509813E7B7 /* WatchRestView.swift in Sources */,
 				A11A11A11A11A11A11A11A02 /* WatchAppDelegate.swift in Sources */,

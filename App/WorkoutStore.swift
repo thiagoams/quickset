@@ -8,7 +8,6 @@ class WorkoutStore {
 
   @ObservationIgnored private let storeURL: URL
   @ObservationIgnored private static let clearedSeedKey = "quickset_clearedSeed_v1"
-  static let maxRoutines = 3
 
   private struct StoreData: Codable {
     var routines: [WorkoutRoutine]
@@ -28,8 +27,6 @@ class WorkoutStore {
     UserDefaults.standard.set(true, forKey: Self.clearedSeedKey)
     persistLocally()
   }
-
-  var canAddRoutine: Bool { routines.count < Self.maxRoutines }
 
   static func nextRoutine(in routines: [WorkoutRoutine]) -> WorkoutRoutine? {
     guard !routines.isEmpty else { return nil }
@@ -97,7 +94,6 @@ class WorkoutStore {
   }
 
   func addRoutine(_ routine: WorkoutRoutine) {
-    guard canAddRoutine else { return }
     routines.append(routine)
     save()
   }
@@ -111,6 +107,11 @@ class WorkoutStore {
 
   func deleteRoutine(at offsets: IndexSet) {
     routines.remove(atOffsets: offsets)
+    save()
+  }
+
+  func deleteRoutine(id: UUID) {
+    routines.removeAll { $0.id == id }
     save()
   }
 

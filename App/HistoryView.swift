@@ -77,11 +77,11 @@ struct HistorySessionRow: View {
 
       VStack(alignment: .trailing, spacing: 4) {
         Text(durationLabel)
-          .font(.system(size: 18, weight: .bold))
+          .font(.qsNumber(18))
           .foregroundStyle(.white)
 
         Text(caloriesLabel)
-          .font(.system(size: 18, weight: .bold))
+          .font(.qsNumber(18))
           .foregroundStyle(Color.routineGreen)
       }
     }

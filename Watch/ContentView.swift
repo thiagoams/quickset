@@ -15,13 +15,9 @@ struct ContentView: View {
             routine: routine,
             initiallyStarted: didStartSession,
             onBegin: { beginWorkout(routine: routine) },
+            onEnd: { endWorkout(keepingScreen: true) },
             onFinish: {
-              if didStartSession {
-                WatchSyncService.shared.pushSessionEnd(routineId: routine.id)
-                hkManager.stopWorkout()
-              }
-              activeRoutine = nil
-              didStartSession = false
+              endWorkout(keepingScreen: false)
             }
           )
           .transition(.asymmetric(
@@ -99,5 +95,16 @@ struct ContentView: View {
     hkManager.startWorkout()
     WatchSyncService.shared.pushSessionStart(routine)
     didStartSession = true
+  }
+
+  private func endWorkout(keepingScreen: Bool) {
+    if didStartSession, let routine = activeRoutine {
+      WatchSyncService.shared.pushSessionEnd(routineId: routine.id)
+      hkManager.stopWorkout()
+    }
+    didStartSession = false
+    if !keepingScreen {
+      activeRoutine = nil
+    }
   }
 }

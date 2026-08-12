@@ -2,6 +2,7 @@ import Foundation
 #if os(watchOS)
 import WatchKit
 #else
+import AudioToolbox
 import UIKit
 #endif
 
@@ -81,15 +82,29 @@ class RestTimerManager {
       timer = nil
       if alertEnabled && !didFireHaptic {
         didFireHaptic = true
-        #if os(watchOS)
-        WKInterfaceDevice.current().play(.notification)
-        #else
-        UINotificationFeedbackGenerator().notificationOccurred(.success)
-        #endif
+        playCompletionFeedback()
       }
     } else {
       timeRemaining = remaining
     }
+  }
+
+  private func playCompletionFeedback() {
+    let hapticsOn = UserDefaults.standard.object(forKey: AppPreferenceKey.hapticsEnabled) as? Bool ?? true
+    let soundOn = UserDefaults.standard.object(forKey: AppPreferenceKey.soundEnabled) as? Bool ?? true
+
+    #if os(watchOS)
+    if hapticsOn || soundOn {
+      WKInterfaceDevice.current().play(.notification)
+    }
+    #else
+    if hapticsOn {
+      UINotificationFeedbackGenerator().notificationOccurred(.success)
+    }
+    if soundOn {
+      AudioServicesPlaySystemSound(1057)
+    }
+    #endif
   }
 
   private var displaySeconds: Int {

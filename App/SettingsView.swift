@@ -2,10 +2,48 @@ import SwiftUI
 
 struct SettingsView: View {
   @Environment(WorkoutStore.self) private var store
+  @AppStorage(AppPreferenceKey.measurementSystem) private var measurementSystemRaw = MeasurementSystem.metric.rawValue
+  @AppStorage(AppPreferenceKey.soundEnabled) private var soundEnabled = true
+  @AppStorage(AppPreferenceKey.hapticsEnabled) private var hapticsEnabled = true
+  @State private var showUnitsSheet = false
+
+  private var measurementSystem: MeasurementSystem {
+    MeasurementSystem(rawValue: measurementSystemRaw) ?? .metric
+  }
 
   var body: some View {
     NavigationStack {
       Form {
+        Section {
+          Button {
+            showUnitsSheet = true
+          } label: {
+            HStack {
+              Label("Units of Measure", systemImage: "ruler")
+              Spacer()
+              Text(measurementSystem.title)
+                .foregroundStyle(.secondary)
+              Image(systemName: "chevron.right")
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(.tertiary)
+            }
+          }
+          .foregroundStyle(.primary)
+        }
+
+        Section {
+          Toggle(isOn: $soundEnabled) {
+            Label("Sound", systemImage: "speaker.wave.2.fill")
+          }
+          Toggle(isOn: $hapticsEnabled) {
+            Label("Haptics", systemImage: "iphone.radiowaves.left.and.right")
+          }
+        } header: {
+          Text("Sound & Haptics")
+        } footer: {
+          Text("Used when a rest timer finishes.")
+        }
+
         Section("Data") {
           Button("Delete all routines", role: .destructive) {
             store.routines.removeAll()
@@ -16,8 +54,189 @@ struct SettingsView: View {
         Section("About") {
           LabeledContent("Version", value: "1.0")
         }
+
+        Section {
+          MakerCard()
+            .listRowInsets(EdgeInsets())
+            .listRowBackground(Color.clear)
+        } footer: {
+          Text("“In place of the old wants, satisfied by the production of the country, we find new wants, requiring for their satisfaction the products of distant lands and climes. In place of the old local and national seclusion and self-sufficiency, we have intercourse in every direction, universal inter-dependence of nations. Think about it. DO U FEEL ME?”")
+        }
       }
       .navigationTitle("Settings")
+      .sheet(isPresented: $showUnitsSheet) {
+        UnitsOfMeasureSheet(selectionRaw: $measurementSystemRaw)
+          .presentationDetents([.medium])
+      }
     }
   }
+}
+
+struct UnitsOfMeasureSheet: View {
+  @Binding var selectionRaw: String
+  @Environment(\.dismiss) private var dismiss
+
+  var body: some View {
+    NavigationStack {
+      List {
+        Section {
+          ForEach(MeasurementSystem.allCases) { system in
+            Button {
+              selectionRaw = system.rawValue
+            } label: {
+              HStack(alignment: .center, spacing: 12) {
+                VStack(alignment: .leading, spacing: 2) {
+                  Text(system.title)
+                    .foregroundStyle(.primary)
+                  Text(system.subtitle)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                }
+                Spacer()
+                Image(systemName: selectionRaw == system.rawValue ? "checkmark.circle.fill" : "circle")
+                  .font(.title3)
+                  .foregroundStyle(selectionRaw == system.rawValue ? Color.brand : .secondary)
+              }
+              .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+          }
+        } footer: {
+          Text("Weights are stored in kilograms and converted for display.")
+        }
+      }
+      .navigationTitle("Units of Measure")
+      .navigationBarTitleDisplayMode(.inline)
+      .toolbar {
+        ToolbarItem(placement: .topBarTrailing) {
+          Button("Done") { dismiss() }
+            .bold()
+        }
+      }
+    }
+  }
+}
+
+private enum MakerInfo {
+  static let name = "Thiago A.M.S."
+  static let email = "thiagoams3@gmail.com"
+  static let instagramURL = URL(string: "https://www.instagram.com/pizzariadofelix")
+  static let illustrationAsset = "MakerIllustration"
+
+  static let lines = [
+    "Same as it ever was",
+    "I've been designing since the macromedia flash days, pal. Those were the days",
+    "DO U READ COMICS? you should"
+  ]
+}
+
+struct MakerCard: View {
+  @State private var lineIndex = 0
+
+  private static let instagramPink = Color(red: 225/255, green: 48/255, blue: 108/255)
+
+  private var hasIllustration: Bool {
+    UIImage(named: MakerInfo.illustrationAsset) != nil
+  }
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 12) {
+      HStack(alignment: .top, spacing: 14) {
+        illustration
+
+        VStack(alignment: .leading, spacing: 6) {
+          Text("MADE BY \(MakerInfo.name.uppercased())")
+            .font(.system(size: 13, weight: .black))
+            .tracking(0.5)
+            .foregroundStyle(Color.routineGreen)
+
+          Text("“\(MakerInfo.lines[lineIndex])”")
+            .font(.footnote)
+            .foregroundStyle(.secondary)
+            .fixedSize(horizontal: false, vertical: true)
+        }
+      }
+      .padding(16)
+      .frame(maxWidth: .infinity, alignment: .leading)
+      .background {
+        RoundedRectangle(cornerRadius: 14)
+          .fill(Color.routineGreen.opacity(0.06))
+          .onTapGesture { cycleLine() }
+          .accessibilityAddTraits(.isButton)
+          .accessibilityLabel("Another quote from the maker")
+      }
+      .clipShape(RoundedRectangle(cornerRadius: 14))
+
+      HStack(spacing: 8) {
+        if let mail = URL(string: "mailto:\(MakerInfo.email)?subject=QuickSet") {
+          pill(title: "Say hi", icon: "envelope.fill", tint: Color.brand, url: mail)
+        }
+        if let instagram = MakerInfo.instagramURL {
+          pill(title: "Instagram", icon: "camera.fill", tint: Self.instagramPink, url: instagram)
+        }
+      }
+    }
+    .padding(.vertical, 4)
+  }
+
+  private func cycleLine() {
+    UIImpactFeedbackGenerator(style: .light).impactOccurred()
+    withAnimation(.spring(duration: 0.3)) {
+      lineIndex = (lineIndex + 1) % MakerInfo.lines.count
+    }
+  }
+
+  private var illustration: some View {
+    Group {
+      if hasIllustration {
+        Image(MakerInfo.illustrationAsset)
+          .resizable()
+          .scaledToFill()
+      } else {
+        VStack(spacing: 4) {
+          Image(systemName: "scribble.variable")
+            .font(.title3)
+          Text("YOUR\nART")
+            .font(.system(size: 9, weight: .black))
+            .multilineTextAlignment(.center)
+        }
+        .foregroundStyle(Color.routineGreen.opacity(0.55))
+      }
+    }
+    .frame(width: 84, height: 84)
+    .background(Color.routineGreen.opacity(0.08))
+    .clipShape(RoundedRectangle(cornerRadius: 12))
+    .overlay {
+      if !hasIllustration {
+        RoundedRectangle(cornerRadius: 12)
+          .strokeBorder(
+            Color.routineGreen.opacity(0.35),
+            style: StrokeStyle(lineWidth: 1.5, dash: [5, 3])
+          )
+      }
+    }
+    .accessibilityLabel("Illustration by the maker")
+  }
+
+  private func pill(title: String, icon: String, tint: Color, url: URL) -> some View {
+    Link(destination: url) {
+      HStack(spacing: 6) {
+        Image(systemName: icon)
+          .font(.subheadline.bold())
+        Text(title)
+          .font(.subheadline.bold())
+      }
+      .foregroundStyle(.white)
+      .frame(maxWidth: .infinity)
+      .frame(minHeight: 44)
+      .background(tint, in: Capsule())
+      .contentShape(Capsule())
+    }
+    .buttonStyle(.plain)
+  }
+}
+
+#Preview {
+  SettingsView()
+    .environment(WorkoutStore())
 }

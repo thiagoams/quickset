@@ -37,6 +37,9 @@ struct ContentView: View {
                 activeRoutine = nil
                 showingSession = false
               }
+            },
+            onComplete: {
+              endWorkout(keepingScreen: false)
             }
           )
           .opacity(showingSession ? 1 : 0)
@@ -91,6 +94,7 @@ struct ContentView: View {
     }
     .task {
       WatchSyncService.shared.bind(store: watchStore)
+      try? await Task.sleep(for: .milliseconds(400))
       WatchSyncService.shared.activate()
     }
   }

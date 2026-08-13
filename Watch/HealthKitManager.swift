@@ -1,14 +1,6 @@
 import Foundation
 import HealthKit
 
-enum HeartRateZone: Int {
-  case one = 1
-  case two
-  case three
-  case four
-  case five
-}
-
 class HealthKitManager: NSObject, ObservableObject {
   @Published var heartRate: Double?
   @Published var activeCalories: Double?

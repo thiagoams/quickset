@@ -19,6 +19,7 @@ class RestTimerManager {
   var alertEnabled: Bool = true
 
   @ObservationIgnored private var endDate: Date?
+  @ObservationIgnored private(set) var startedAt: Date?
   @ObservationIgnored private var totalDuration: TimeInterval = 0
   @ObservationIgnored private var timer: Timer?
   @ObservationIgnored private var didFireHaptic: Bool = false
@@ -27,7 +28,8 @@ class RestTimerManager {
   func start(duration: TimeInterval) {
     let seconds = max(1, duration)
     timer?.invalidate()
-    endDate = Date().addingTimeInterval(seconds)
+    startedAt = Date()
+    endDate = startedAt!.addingTimeInterval(seconds)
     totalDuration = seconds
     timeRemaining = seconds
     isActive = true
@@ -63,6 +65,7 @@ class RestTimerManager {
     isFinished = false
     timeRemaining = 0
     endDate = nil
+    startedAt = nil
     totalDuration = 0
     didFireHaptic = false
     publishComplication()
@@ -99,7 +102,8 @@ class RestTimerManager {
         didFireHaptic = true
         playCompletionFeedback()
       }
-    } else {
+    } else if Int(ceil(remaining)) != Int(ceil(timeRemaining)) {
+      // Publish once per displayed second so Watch views aren't rebuilt at 10 Hz.
       timeRemaining = remaining
     }
   }

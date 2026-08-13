@@ -4,6 +4,7 @@ import HealthKit
 class HealthKitManager: NSObject, ObservableObject {
   @Published var heartRate: Double?
   @Published var activeCalories: Double?
+  @Published private(set) var heartRateZone: HeartRateZone?
 
   private let store = HKHealthStore()
   private var session: HKWorkoutSession?
@@ -107,6 +108,9 @@ extension HealthKitManager: HKLiveWorkoutBuilderDelegate {
           let bpm = HKUnit.count().unitDivided(by: .minute())
           if let raw = stats?.mostRecentQuantity()?.doubleValue(for: bpm) {
             self.heartRate = Self.sanitize(raw, max: 300)
+            if let hr = self.heartRate {
+              self.heartRateZone = .estimated(from: hr)
+            }
           }
         case HKQuantityType(.activeEnergyBurned):
           if let raw = stats?.sumQuantity()?.doubleValue(for: .kilocalorie()) {

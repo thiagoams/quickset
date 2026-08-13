@@ -4,10 +4,14 @@ struct WorkoutSessionView: View {
   let routine: WorkoutRoutine
   let initiallyStarted: Bool
   var onBegin: () -> Void
+  var onEnd: () -> Void
   var onFinish: (_ didStart: Bool) -> Void
+  var onComplete: () -> Void
 
   @Environment(WorkoutStore.self) private var store
+  @EnvironmentObject private var hkManager: HealthKitManager
   @Environment(\.scenePhase) private var scenePhase
+  @AppStorage(AppPreferenceKey.characterName) private var characterName = "BENSINHO"
   @State private var isStarted: Bool
   @State private var restTimer = RestTimerManager()
   @State private var elapsed: TimeInterval = 0
@@ -19,22 +23,28 @@ struct WorkoutSessionView: View {
   @State private var showRoutineForm = false
   @State private var showRestSheet = false
   @State private var showStartWorkoutAlert = false
+  @State private var confirmEndSession = false
   @State private var pendingRestExercise: ExerciseTemplate?
   /// True when this phone started the current rest (sheet dismiss/skip may end it).
   @State private var phoneOwnsRest = false
   /// Exercise that owns the rest, whether started here or mirrored from Watch.
   @State private var activeRestExerciseId: UUID?
+  @State private var isCelebrating = false
 
   init(
     routine: WorkoutRoutine,
     initiallyStarted: Bool,
     onBegin: @escaping () -> Void,
-    onFinish: @escaping (_ didStart: Bool) -> Void
+    onEnd: @escaping () -> Void,
+    onFinish: @escaping (_ didStart: Bool) -> Void,
+    onComplete: @escaping () -> Void
   ) {
     self.routine = routine
     self.initiallyStarted = initiallyStarted
     self.onBegin = onBegin
+    self.onEnd = onEnd
     self.onFinish = onFinish
+    self.onComplete = onComplete
     _isStarted = State(initialValue: initiallyStarted)
   }
 
@@ -44,18 +54,43 @@ struct WorkoutSessionView: View {
   }
 
   var body: some View {
+    ZStack {
+      sessionStack
+      if isCelebrating {
+        WorkoutCelebrationOverlay()
+          .ignoresSafeArea()
+      }
+    }
+  }
+
+  private var sessionStack: some View {
     NavigationStack {
       ScrollView {
         VStack(alignment: .leading, spacing: 0) {
+          if !allSetsComplete {
+            sessionControlButton
+              .padding(.bottom, isStarted ? 12 : 12)
+          }
+
           if isStarted {
             Text(formattedElapsed)
               .font(.qsNumber(12))
               .monospacedDigit()
               .foregroundStyle(.secondary)
               .padding(.bottom, 12)
-          } else {
-            startWorkoutButton
-              .padding(.bottom, 12)
+
+            CharacterProgressCard(
+              name: characterName,
+              progress: CharacterProgress(
+                completedSets: sessionCompletedSets,
+                totalSets: sessionTargetSets
+              ),
+              heartRate: hkManager.heartRate,
+              zone: hkManager.heartRateZone,
+              style: .phone,
+              restStartedAt: restTimer.isActive ? restTimer.startedAt : nil
+            )
+            .padding(.bottom, 20)
           }
 
           ForEach(currentRoutine.exercises) { exercise in
@@ -144,6 +179,12 @@ struct WorkoutSessionView: View {
       Button("Start") { confirmStartAndRest() }
       Button("Cancel", role: .cancel) { pendingRestExercise = nil }
     }
+    .alert("End workout?", isPresented: $confirmEndSession) {
+      Button("End", role: .destructive) { endSession() }
+      Button("Cancel", role: .cancel) {}
+    } message: {
+      Text("This finishes the session that’s in progress.")
+    }
     .onReceive(NotificationCenter.default.publisher(for: .quickSetInboundSession)) { note in
       guard isStarted else { return }
       guard let p = note.object as? SessionSyncPayload else { return }
@@ -155,18 +196,41 @@ struct WorkoutSessionView: View {
     .onReceive(NotificationCenter.default.publisher(for: .quickSetLiveSkipRest)) { _ in
       handleLiveSkipRest()
     }
+    .onChange(of: allSetsComplete) { _, done in
+      if done { clearRestForCompletion() }
+    }
+    .safeAreaInset(edge: .bottom) {
+      if allSetsComplete, !isCelebrating {
+        URockButton(action: celebrateCompletion)
+          .padding(.horizontal, 20)
+          .padding(.top, 8)
+          .padding(.bottom, 10)
+          .background(Color.black)
+      }
+    }
+    .allowsHitTesting(!isCelebrating)
     }
   }
 
-  private var startWorkoutButton: some View {
-    Button(action: beginSession) {
-      Label("START WORKOUT", systemImage: "dumbbell.fill")
-        .font(.system(size: 20, weight: .black))
-        .foregroundStyle(.black)
-        .frame(maxWidth: .infinity)
-        .padding(.vertical, 18)
-        .background(Color.routineGreen)
-        .clipShape(RoundedRectangle(cornerRadius: 14))
+  private var sessionControlButton: some View {
+    Button(action: isStarted ? { confirmEndSession = true } : beginSession) {
+      if isStarted {
+        Text("END")
+          .font(.system(size: 20, weight: .black))
+          .foregroundStyle(.black)
+          .frame(maxWidth: .infinity)
+          .padding(.vertical, 18)
+          .background(Color.red)
+          .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+      } else {
+        Label("START WORKOUT", systemImage: "dumbbell.fill")
+          .font(.system(size: 20, weight: .black))
+          .foregroundStyle(.black)
+          .frame(maxWidth: .infinity)
+          .padding(.vertical, 18)
+          .background(Color.routineGreen)
+          .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+      }
     }
     .buttonStyle(.plain)
   }
@@ -174,9 +238,22 @@ struct WorkoutSessionView: View {
   private func beginSession() {
     guard !isStarted else { return }
     isStarted = true
+    elapsed = 0
     onBegin()
     beginTrackingClock()
     publishLiveActivity()
+  }
+
+  private func endSession() {
+    guard isStarted else { return }
+    elapsedTimer?.invalidate()
+    elapsedTimer = nil
+    restTimer.reset()
+    phoneOwnsRest = false
+    activeRestExerciseId = nil
+    showRestSheet = false
+    isStarted = false
+    onEnd()
   }
 
   private func requestRest(for exercise: ExerciseTemplate) {
@@ -259,6 +336,12 @@ struct WorkoutSessionView: View {
       reps: exercise.targetReps,
       weightKg: exercise.targetWeightKg
     )
+    if allSetsComplete {
+      clearRestForCompletion()
+      pushLocalSession()
+      publishLiveActivity()
+      return
+    }
     restTimer.reset()
     localRestStartedAt = Date()
     restGeneration += 1
@@ -309,6 +392,35 @@ struct WorkoutSessionView: View {
       counts[ex.id] = store.completedSets(for: ex)
     }
     return counts
+  }
+
+  private var sessionCompletedSets: Int {
+    currentRoutine.exercises.reduce(0) { $0 + store.completedSets(for: $1) }
+  }
+
+  private var sessionTargetSets: Int {
+    currentRoutine.exercises.reduce(0) { $0 + $1.targetSets }
+  }
+
+  private var allSetsComplete: Bool {
+    isStarted && sessionTargetSets > 0 && sessionCompletedSets >= sessionTargetSets
+  }
+
+  private func clearRestForCompletion() {
+    restTimer.reset()
+    phoneOwnsRest = false
+    activeRestExerciseId = nil
+    showRestSheet = false
+  }
+
+  private func celebrateCompletion() {
+    guard allSetsComplete, !isCelebrating else { return }
+    isCelebrating = true
+    WorkoutCelebration.playFeedback()
+    Task { @MainActor in
+      try? await Task.sleep(for: .seconds(WorkoutCelebration.overlayDuration))
+      onComplete()
+    }
   }
 
   private func publishLiveActivity() {
@@ -424,6 +536,7 @@ struct ExerciseCard: View {
   }
   private var allDone: Bool { completedSets >= exercise.targetSets }
   private var canTapRest: Bool { ownsRest || (!isOtherRestActive && !allDone) }
+  private var restLooksActive: Bool { allDone || canTapRest }
 
   var body: some View {
     VStack(alignment: .leading, spacing: 20) {
@@ -489,25 +602,35 @@ struct ExerciseCard: View {
   }
 
   private var restButton: some View {
-    Button(action: onStartRest) {
+    Button(action: { if !allDone || ownsRest { onStartRest() } }) {
       HStack(spacing: 8) {
-        Image(systemName: ownsRest ? "timer" : "play.fill")
-        Text(restCountdown ?? "Rest \(exercise.restSeconds)s")
+        Image(systemName: restSymbol)
+        Text(restLabel)
           .font(.qsNumber(17))
           .monospacedDigit()
           .contentTransition(.numericText(countsDown: true))
-          .animation(.linear(duration: 0.1), value: restCountdown)
+          .animation(.linear(duration: 0.1), value: restLabel)
       }
       .foregroundStyle(.white)
       .frame(maxWidth: .infinity)
       .padding(.vertical, 14)
-      .background(Color.brand.opacity(canTapRest ? 1 : 0.35))
+      .background(Color.brand.opacity(restLooksActive ? 1 : 0.35))
       .clipShape(RoundedRectangle(cornerRadius: 10))
       .contentShape(RoundedRectangle(cornerRadius: 10))
     }
     .buttonStyle(.plain)
-    .disabled(!canTapRest)
+    .disabled(!canTapRest && !allDone)
     .accessibilityAddTraits(.isButton)
+  }
+
+  private var restSymbol: String {
+    if allDone && !ownsRest { return "checkmark" }
+    return ownsRest ? "timer" : "play.fill"
+  }
+
+  private var restLabel: String {
+    if allDone && !ownsRest { return "Completed" }
+    return restCountdown ?? "Rest \(exercise.restSeconds)s"
   }
 
   // MARK: Edit state

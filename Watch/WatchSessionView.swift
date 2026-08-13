@@ -8,8 +8,11 @@ struct WatchSessionView: View {
   var onEnd: () -> Void
   /// Leaves the routine screen (back to home).
   var onFinish: () -> Void
+  /// All sets done — save/end and go home after the U ROCK burst.
+  var onComplete: () -> Void
 
   @EnvironmentObject private var hkManager: HealthKitManager
+  @AppStorage(AppPreferenceKey.characterName) private var characterName = "BENSINHO"
   @State private var isStarted: Bool
   @State private var completedSets: [UUID: Int] = [:]
   @State private var restTimer = RestTimerManager()
@@ -25,29 +28,47 @@ struct WatchSessionView: View {
   @State private var showFreeRest = false
   @State private var showStartWorkoutAlert = false
   @State private var pendingRestExercise: ExerciseTemplate?
+  @State private var isCelebrating = false
 
   init(
     routine: WorkoutRoutine,
     initiallyStarted: Bool,
     onBegin: @escaping () -> Void,
     onEnd: @escaping () -> Void,
-    onFinish: @escaping () -> Void
+    onFinish: @escaping () -> Void,
+    onComplete: @escaping () -> Void
   ) {
     self.routine = routine
     self.initiallyStarted = initiallyStarted
     self.onBegin = onBegin
     self.onEnd = onEnd
     self.onFinish = onFinish
+    self.onComplete = onComplete
     _isStarted = State(initialValue: initiallyStarted)
   }
 
   var body: some View {
     ScrollView {
       VStack(alignment: .leading, spacing: 0) {
-        sessionControlButton
-          .padding(.bottom, isStarted ? 10 : 12)
+        if !allSetsComplete {
+          sessionControlButton
+            .padding(.bottom, isStarted ? 10 : 12)
+        }
 
         if isStarted {
+          CharacterProgressCard(
+            name: characterName,
+            progress: CharacterProgress(
+              completedSets: sessionCompletedSets,
+              totalSets: sessionTargetSets
+            ),
+            heartRate: hkManager.heartRate,
+            zone: hkManager.heartRateZone,
+            style: .watch,
+            restStartedAt: restTimer.isActive ? restTimer.startedAt : nil
+          )
+          .padding(.bottom, 12)
+
           sessionStats
             .padding(.bottom, 16)
             .transition(.opacity.combined(with: .move(edge: .top)))
@@ -97,6 +118,8 @@ struct WatchSessionView: View {
         completed: completedSets[exercise.id] ?? 0,
         isActiveExercise: activeExerciseId == exercise.id,
         restTimer: restTimer,
+        sessionCompletedSets: sessionCompletedSets,
+        sessionTargetSets: sessionTargetSets,
         onRest: { startRest(exercise: exercise) },
         onSkip: {
           restTimer.skip()
@@ -115,6 +138,8 @@ struct WatchSessionView: View {
     .navigationDestination(isPresented: $showFreeRest) {
       WatchFreeRestView(
         restTimer: restTimer,
+        sessionCompletedSets: sessionCompletedSets,
+        sessionTargetSets: sessionTargetSets,
         onSkip: {
           restTimer.skip()
           pushLocalSession()
@@ -142,6 +167,24 @@ struct WatchSessionView: View {
     .onChange(of: restTimer.isFinished) { _, finished in
       if finished { pushLocalSession() }
     }
+    .onChange(of: allSetsComplete) { _, done in
+      if done { clearRestForCompletion() }
+    }
+    .overlay {
+      if isCelebrating {
+        WorkoutCelebrationOverlay(compact: true)
+          .ignoresSafeArea()
+      }
+    }
+    .safeAreaInset(edge: .bottom) {
+      if allSetsComplete, !isCelebrating {
+        URockButton(compact: true, action: celebrateCompletion)
+          .padding(.horizontal, 4)
+          .padding(.vertical, 4)
+          .background(Color.black)
+      }
+    }
+    .allowsHitTesting(!isCelebrating)
     .alert("Start workout?", isPresented: $showStartWorkoutAlert) {
       Button("Start") { confirmStartAndRest() }
       Button("Cancel", role: .cancel) { pendingRestExercise = nil }
@@ -255,6 +298,35 @@ struct WatchSessionView: View {
     pushLocalSession()
   }
 
+  private var sessionCompletedSets: Int {
+    routine.exercises.reduce(0) { $0 + (completedSets[$1.id] ?? 0) }
+  }
+
+  private var sessionTargetSets: Int {
+    routine.exercises.reduce(0) { $0 + $1.targetSets }
+  }
+
+  private var allSetsComplete: Bool {
+    isStarted && sessionTargetSets > 0 && sessionCompletedSets >= sessionTargetSets
+  }
+
+  private func clearRestForCompletion() {
+    restTimer.reset()
+    activeExerciseId = nil
+    restSheetExercise = nil
+    showFreeRest = false
+  }
+
+  private func celebrateCompletion() {
+    guard allSetsComplete, !isCelebrating else { return }
+    isCelebrating = true
+    WorkoutCelebration.playFeedback()
+    Task { @MainActor in
+      try? await Task.sleep(for: .seconds(WorkoutCelebration.overlayDuration))
+      onComplete()
+    }
+  }
+
   private var sectionDivider: some View {
     Rectangle()
       .fill(Color.white.opacity(0.15))
@@ -288,6 +360,11 @@ struct WatchSessionView: View {
   private func startRest(exercise: ExerciseTemplate) {
     guard isStarted, !isApplyingRemote else { return }
     completedSets[exercise.id] = (completedSets[exercise.id] ?? 0) + 1
+    if allSetsComplete {
+      clearRestForCompletion()
+      pushLocalSession()
+      return
+    }
     restTimer.reset()
     localRestStartedAt = Date()
     restGeneration += 1
@@ -406,6 +483,17 @@ struct WatchExerciseCard: View {
         Button("Skip") { onSkip() }
           .buttonStyle(.bordered)
           .font(.body.bold())
+      } else if allDone {
+        HStack(spacing: 6) {
+          Image(systemName: "checkmark")
+          Text("Completed")
+            .font(.qsNumber(17))
+        }
+        .foregroundStyle(.white)
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 10)
+        .background(Color.brand)
+        .clipShape(RoundedRectangle(cornerRadius: 10))
       } else {
         Button(action: onRest) {
           HStack(spacing: 6) {
@@ -489,7 +577,8 @@ struct WatchExerciseCard: View {
             initiallyStarted: false,
             onBegin: {},
             onEnd: {},
-            onFinish: {}
+            onFinish: {},
+            onComplete: {}
         )
     }
     .environmentObject(HealthKitManager())

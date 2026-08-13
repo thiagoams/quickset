@@ -8,11 +8,15 @@ struct WatchRestView: View {
   /// Whether the shared rest timer currently belongs to this exercise.
   let isActiveExercise: Bool
   var restTimer: RestTimerManager
+  var sessionCompletedSets: Int
+  var sessionTargetSets: Int
   var onRest: () -> Void
   var onSkip: () -> Void
   var onGoLift: () -> Void
 
   @EnvironmentObject private var hkManager: HealthKitManager
+  @AppStorage(AppPreferenceKey.characterName) private var characterName = "BENSINHO"
+  @State private var selectedPage = 0
 
   private enum Phase: Equatable {
     case idle      // waiting to start the next rest
@@ -48,44 +52,72 @@ struct WatchRestView: View {
   }
 
   var body: some View {
-    ScrollView {
-      VStack(spacing: 4) {
-        setRow
-
-        Text(bigNumber)
-          .font(.qsNumber(64, weight: .black))
-          .fontWidth(.compressed)
-          .monospacedDigit()
-          .foregroundStyle(zoneForeground)
-          .lineLimit(1)
-          .minimumScaleFactor(0.4)
-          .contentTransition(.numericText(countsDown: true))
-          .animation(.linear(duration: 0.1), value: bigNumber)
-          .frame(maxWidth: .infinity)
-          .frame(height: 52)
-
-        actionButton
-
-        bpmRow
-          .padding(.top, 2)
-          .padding(.bottom, 4)
-      }
-      .frame(maxWidth: .infinity, alignment: .top)
-      .animation(.easeInOut(duration: 0.2), value: phase)
+    TabView(selection: $selectedPage) {
+      restPage
+        .tag(0)
+      characterPage
+        .tag(1)
     }
+    .tabViewStyle(.verticalPage)
     .navigationTitle(exercise.name)
     .navigationBarTitleDisplayMode(.inline)
     .navigationBarBackButtonHidden(false)
     .toolbarColorScheme(zoneChromeScheme, for: .navigationBar)
-    .containerBackground(zoneColor, for: .navigation)
-    .animation(.easeInOut(duration: 0.35), value: hkManager.heartRateZone)
     .task(id: phase) {
-      // "GO LIFT" is a transient flash: show it briefly, then advance to the
-      // next set's idle state automatically (task cancels itself if phase changes).
       guard phase == .finished else { return }
       try? await Task.sleep(for: .seconds(1.5))
       onGoLift()
     }
+    .task(id: restTimer.isActive ? restTimer.startedAt : nil) {
+      guard let remaining = CharacterArt.watchRestPageRemaining(
+        since: restTimer.isActive ? restTimer.startedAt : nil
+      ) else { return }
+      selectedPage = 1
+      try? await Task.sleep(for: .seconds(remaining))
+      if selectedPage == 1 { selectedPage = 0 }
+    }
+  }
+
+  private var restPage: some View {
+    VStack(spacing: 4) {
+      setRow
+
+      Text(bigNumber)
+        .font(.qsNumber(64, weight: .black))
+        .fontWidth(.compressed)
+        .monospacedDigit()
+        .foregroundStyle(zoneForeground)
+        .lineLimit(1)
+        .minimumScaleFactor(0.4)
+        .contentTransition(.numericText(countsDown: true))
+        .animation(.linear(duration: 0.1), value: bigNumber)
+        .frame(maxWidth: .infinity)
+        .frame(height: 52)
+
+      actionButton
+
+      bpmRow
+        .padding(.top, 2)
+        .padding(.bottom, 4)
+    }
+    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+    .animation(.easeInOut(duration: 0.2), value: phase)
+    .containerBackground(zoneColor, for: .navigation)
+  }
+
+  private var characterPage: some View {
+    CharacterProgressCard(
+      name: characterName,
+      progress: CharacterProgress(
+        completedSets: sessionCompletedSets,
+        totalSets: sessionTargetSets
+      ),
+      heartRate: hkManager.heartRate,
+      zone: hkManager.heartRateZone,
+      style: .watch,
+      restStartedAt: restTimer.isActive ? restTimer.startedAt : nil
+    )
+    .containerBackground(Color.characterPurple, for: .navigation)
   }
 
   private var setRow: some View {
@@ -181,11 +213,15 @@ struct WatchRestView: View {
 /// starts a loose rest timer, or when the shared timer has no exercise id.
 struct WatchFreeRestView: View {
   var restTimer: RestTimerManager
+  var sessionCompletedSets: Int = 0
+  var sessionTargetSets: Int = 0
   var onSkip: () -> Void
   var onDone: () -> Void
 
   @EnvironmentObject private var hkManager: HealthKitManager
   @Environment(\.dismiss) private var dismiss
+  @AppStorage(AppPreferenceKey.characterName) private var characterName = "BENSINHO"
+  @State private var selectedPage = 0
 
   private var isResting: Bool { restTimer.isActive }
   private var isFinished: Bool { restTimer.isFinished }
@@ -209,100 +245,106 @@ struct WatchFreeRestView: View {
   }
 
   var body: some View {
-    ScrollView {
-      VStack(spacing: 8) {
-        Text(isFinished ? "DONE" : "RESTING")
-          .font(.caption.bold())
-          .tracking(1)
-          .foregroundStyle(zoneForeground.opacity(0.9))
-
-        Text(bigNumber)
-          .font(.qsNumber(64, weight: .black))
-          .fontWidth(.compressed)
-          .monospacedDigit()
-          .foregroundStyle(zoneForeground)
-          .lineLimit(1)
-          .minimumScaleFactor(0.4)
-          .contentTransition(.numericText(countsDown: true))
-          .animation(.linear(duration: 0.1), value: bigNumber)
-          .frame(maxWidth: .infinity)
-          .frame(height: 52)
-
-        if isResting {
-          Button(action: onSkip) {
-            Text("Skip Rest")
-              .font(.body.bold())
-              .foregroundStyle(zoneForeground)
-              .frame(maxWidth: .infinity)
-              .padding(.vertical, 10)
-              .overlay {
-                RoundedRectangle(cornerRadius: 10)
-                  .strokeBorder(zoneForeground, lineWidth: 1.5)
-              }
-          }
-          .buttonStyle(.plain)
-        } else if isFinished {
-          Text("GO LIFT")
-            .font(.title3.weight(.black))
-            .fontWidth(.compressed)
-            .foregroundStyle(zoneColor)
-            .frame(maxWidth: .infinity)
-            .padding(.vertical, 8)
-            .background(.white)
-            .clipShape(RoundedRectangle(cornerRadius: 10))
-        }
-
-        HStack(spacing: 2) {
-          Image(systemName: "heart.fill")
-            .font(.caption2.bold())
-            .foregroundStyle(zoneForeground.opacity(0.85))
-          Text(bpmText)
-            .font(.qsNumber(13))
-            .monospacedDigit()
-            .foregroundStyle(zoneForeground)
-          Text("BPM")
-            .font(.caption.bold())
-            .foregroundStyle(zoneForeground)
-        }
-        .padding(.top, 2)
-        .padding(.bottom, 4)
-      }
-      .frame(maxWidth: .infinity, alignment: .top)
+    TabView(selection: $selectedPage) {
+      freeRestPage
+        .tag(0)
+      CharacterProgressCard(
+        name: characterName,
+        progress: CharacterProgress(
+          completedSets: sessionCompletedSets,
+          totalSets: sessionTargetSets
+        ),
+        heartRate: hkManager.heartRate,
+        zone: hkManager.heartRateZone,
+        style: .watch,
+        restStartedAt: restTimer.isActive ? restTimer.startedAt : nil
+      )
+      .containerBackground(Color.characterPurple, for: .navigation)
+      .tag(1)
     }
+    .tabViewStyle(.verticalPage)
     .navigationTitle("Rest")
     .navigationBarTitleDisplayMode(.inline)
     .toolbarColorScheme(zoneChromeScheme, for: .navigationBar)
-    .containerBackground(zoneColor, for: .navigation)
-    .animation(.easeInOut(duration: 0.35), value: hkManager.heartRateZone)
     .task(id: isFinished) {
       guard isFinished else { return }
       try? await Task.sleep(for: .seconds(1.5))
       onDone()
       dismiss()
     }
+    .task(id: restTimer.isActive ? restTimer.startedAt : nil) {
+      guard let remaining = CharacterArt.watchRestPageRemaining(
+        since: restTimer.isActive ? restTimer.startedAt : nil
+      ) else { return }
+      selectedPage = 1
+      try? await Task.sleep(for: .seconds(remaining))
+      if selectedPage == 1 { selectedPage = 0 }
+    }
+  }
+
+  private var freeRestPage: some View {
+    VStack(spacing: 8) {
+      Text(isFinished ? "DONE" : "RESTING")
+        .font(.caption.bold())
+        .tracking(1)
+        .foregroundStyle(zoneForeground.opacity(0.9))
+
+      Text(bigNumber)
+        .font(.qsNumber(64, weight: .black))
+        .fontWidth(.compressed)
+        .monospacedDigit()
+        .foregroundStyle(zoneForeground)
+        .lineLimit(1)
+        .minimumScaleFactor(0.4)
+        .contentTransition(.numericText(countsDown: true))
+        .animation(.linear(duration: 0.1), value: bigNumber)
+        .frame(maxWidth: .infinity)
+        .frame(height: 52)
+
+      if isResting {
+        Button(action: onSkip) {
+          Text("Skip Rest")
+            .font(.body.bold())
+            .foregroundStyle(zoneForeground)
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 10)
+            .overlay {
+              RoundedRectangle(cornerRadius: 10)
+                .strokeBorder(zoneForeground, lineWidth: 1.5)
+            }
+        }
+        .buttonStyle(.plain)
+      } else if isFinished {
+        Text("GO LIFT")
+          .font(.title3.weight(.black))
+          .fontWidth(.compressed)
+          .foregroundStyle(zoneColor)
+          .frame(maxWidth: .infinity)
+          .padding(.vertical, 8)
+          .background(.white)
+          .clipShape(RoundedRectangle(cornerRadius: 10))
+      }
+
+      HStack(spacing: 2) {
+        Image(systemName: "heart.fill")
+          .font(.caption2.bold())
+          .foregroundStyle(zoneForeground.opacity(0.85))
+        Text(bpmText)
+          .font(.qsNumber(13))
+          .monospacedDigit()
+          .foregroundStyle(zoneForeground)
+        Text("BPM")
+          .font(.caption.bold())
+          .foregroundStyle(zoneForeground)
+      }
+      .padding(.top, 2)
+      .padding(.bottom, 4)
+    }
+    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+    .containerBackground(zoneColor, for: .navigation)
   }
 
   private var bpmText: String {
     hkManager.heartRate?.safeDisplayInt(cap: 300).map(String.init) ?? "--"
-  }
-}
-
-private extension HeartRateZone {
-  /// Apple Workout's five-zone palette, adapted as a full-screen rest surface.
-  var restColor: Color {
-    switch self {
-    case .one: return Color(red: 0.20, green: 0.65, blue: 0.96)
-    case .two: return Color(red: 0.20, green: 0.84, blue: 0.78)
-    case .three: return Color(red: 0.68, green: 0.96, blue: 0.05)
-    case .four: return Color(red: 1.00, green: 0.46, blue: 0.08)
-    case .five: return Color(red: 0.98, green: 0.04, blue: 0.36)
-    }
-  }
-
-  var usesDarkForeground: Bool {
-    switch self {
-    case .one, .five: return false
-    case .two, .three, .four: return true
-    }
   }
 }

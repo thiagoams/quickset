@@ -8,16 +8,61 @@
 import Foundation
 import SwiftUI
 
+enum HeartRateZone: Int {
+  case one = 1
+  case two
+  case three
+  case four
+  case five
+
+  static func estimated(from bpm: Double, maxHR: Double = 190) -> HeartRateZone {
+    let pct = bpm / max(maxHR, 1)
+    switch pct {
+    case ..<0.6: return .one
+    case ..<0.7: return .two
+    case ..<0.8: return .three
+    case ..<0.9: return .four
+    default: return .five
+    }
+  }
+}
+
 extension Color {
     static let brand = Color(red: 40/255, green: 81/255, blue: 247/255)
     static let routineGreen = Color(red: 0/255, green: 215/255, blue: 136/255)   // #00D788
     static let brandYellow = Color(red: 245/255, green: 197/255, blue: 24/255)   // #F5C518
+    static let characterPurple = Color(red: 122/255, green: 60/255, blue: 255/255)
+    static let characterOrange = Color(red: 255/255, green: 122/255, blue: 20/255)
 }
 
 extension ShapeStyle where Self == Color {
     static var brand: Color { Color.brand }
     static var routineGreen: Color { Color.routineGreen }
     static var brandYellow: Color { Color.brandYellow }
+    static var characterPurple: Color { Color.characterPurple }
+    static var characterOrange: Color { Color.characterOrange }
+}
+
+extension HeartRateZone {
+  var restColor: Color {
+    switch self {
+    case .one: return Color(red: 0.20, green: 0.65, blue: 0.96)
+    case .two: return Color(red: 0.20, green: 0.84, blue: 0.78)
+    case .three: return Color(red: 0.68, green: 0.96, blue: 0.05)
+    case .four: return Color(red: 1.00, green: 0.46, blue: 0.08)
+    case .five: return Color(red: 0.98, green: 0.04, blue: 0.36)
+    }
+  }
+
+  var usesDarkForeground: Bool {
+    switch self {
+    case .one, .five: return false
+    case .two, .three, .four: return true
+    }
+  }
+
+  var badgeColor: Color { restColor }
+  var badgeForeground: Color { usesDarkForeground ? .black : .white }
 }
 
 extension Font {

@@ -125,6 +125,22 @@ class WorkoutStore {
     save()
   }
 
+  /// Adds new routines, or replaces exercises when the routine name already exists.
+  func importRoutines(_ incoming: [WorkoutRoutine]) {
+    for incoming in incoming {
+      if let idx = routines.firstIndex(where: {
+        $0.name.localizedCaseInsensitiveCompare(incoming.name) == .orderedSame
+      }) {
+        var existing = routines[idx]
+        existing.exercises = incoming.exercises
+        routines[idx] = existing
+      } else {
+        routines.append(incoming)
+      }
+    }
+    save()
+  }
+
   private func load() {
     guard let data = try? Data(contentsOf: storeURL),
           let stored = try? JSONDecoder().decode(StoreData.self, from: data)

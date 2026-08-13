@@ -56,6 +56,9 @@ struct ContentView: View {
           routine: presented.routine,
           initiallyStarted: presented.startsActive,
           onBegin: { beginWorkout(routine: presented.routine) },
+          onEnd: {
+            endWorkout(routineId: presented.routine.id)
+          },
           onFinish: { didStart in
             if didStart {
               showWorkoutUI = false
@@ -63,6 +66,11 @@ struct ContentView: View {
               presentedWorkout = nil
               showWorkoutUI = false
             }
+          },
+          onComplete: {
+            endWorkout(routineId: presented.routine.id)
+            presentedWorkout = nil
+            showWorkoutUI = false
           }
         )
         .persistentSystemOverlays(.visible)

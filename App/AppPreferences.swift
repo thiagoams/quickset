@@ -36,6 +36,17 @@ enum AppPreferenceKey {
   static let hapticsEnabled = "qs.hapticsEnabled"
   static let restNotificationsEnabled = "qs.restNotificationsEnabled"
   static let onboardingCompleted = "qs.onboardingCompleted"
+  static let characterName = "qs.characterName"
+  static let characterCatchphrase = "qs.characterCatchphrase"
+  static let characterCategory = "qs.characterCategory"
+}
+
+enum CharacterDefaults {
+  static let name = "BENSINHO"
+  static let catchphrase = "VOCÊ QUER ISSO AQUI?"
+  static let category = "FIGHTER"
+  /// Monthly sets that fill the History bar / unlock the next stage.
+  static let monthlySetGoal = 375
 }
 
 enum WeightFormatting {

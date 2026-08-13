@@ -1,5 +1,6 @@
 import SwiftUI
 import UserNotifications
+import UIKit
 
 struct SettingsView: View {
   @Environment(WorkoutStore.self) private var store
@@ -8,6 +9,10 @@ struct SettingsView: View {
   @AppStorage(AppPreferenceKey.hapticsEnabled) private var hapticsEnabled = true
   @AppStorage(AppPreferenceKey.restNotificationsEnabled) private var restNotificationsEnabled = true
   @State private var showUnitsSheet = false
+  @State private var showImporter = false
+  @State private var shareURL: IdentifiedURL?
+  @State private var importMessage: String?
+  @State private var importError: String?
 
   private var measurementSystem: MeasurementSystem {
     MeasurementSystem(rawValue: measurementSystemRaw) ?? .metric
@@ -55,6 +60,25 @@ struct SettingsView: View {
           Text("Sound and haptics play in-app. Rest timer alerts notify you when a rest finishes in the background.")
         }
 
+        Section {
+          Button {
+            exportRoutines()
+          } label: {
+            Label("Export routines", systemImage: "square.and.arrow.up")
+          }
+          .disabled(store.routines.isEmpty)
+
+          Button {
+            showImporter = true
+          } label: {
+            Label("Import routines", systemImage: "square.and.arrow.down")
+          }
+        } header: {
+          Text("Routines")
+        } footer: {
+          Text("CSV with columns routine, exercise, sets, reps, kg, rest. Same routine name updates that workout; new names are added.")
+        }
+
         Section("Data") {
           Button("Delete all routines", role: .destructive) {
             store.routines.removeAll()
@@ -81,8 +105,84 @@ struct SettingsView: View {
         UnitsOfMeasureSheet(selectionRaw: $measurementSystemRaw)
           .presentationDetents([.medium])
       }
+      .sheet(item: $shareURL) { item in
+        ActivityShareSheet(items: [item.url])
+          .presentationDetents([.medium])
+      }
+      .fileImporter(
+        isPresented: $showImporter,
+        allowedContentTypes: [.commaSeparatedText, .plainText, .utf8PlainText]
+      ) { result in
+        importRoutines(from: result)
+      }
+      .alert("Routines imported", isPresented: Binding(
+        get: { importMessage != nil },
+        set: { if !$0 { importMessage = nil } }
+      )) {
+        Button("OK", role: .cancel) {}
+      } message: {
+        Text(importMessage ?? "")
+      }
+      .alert("Couldn’t import", isPresented: Binding(
+        get: { importError != nil },
+        set: { if !$0 { importError = nil } }
+      )) {
+        Button("OK", role: .cancel) {}
+      } message: {
+        Text(importError ?? "")
+      }
     }
   }
+
+  private func exportRoutines() {
+    do {
+      let url = try RoutineCSV.writeTemporaryFile(from: store.routines)
+      shareURL = IdentifiedURL(url: url)
+    } catch {
+      importError = error.localizedDescription
+    }
+  }
+
+  private func importRoutines(from result: Result<URL, Error>) {
+    switch result {
+    case .failure(let error):
+      importError = error.localizedDescription
+    case .success(let url):
+      let accessed = url.startAccessingSecurityScopedResource()
+      defer { if accessed { url.stopAccessingSecurityScopedResource() } }
+      do {
+        let text: String
+        if let utf8 = try? String(contentsOf: url, encoding: .utf8) {
+          text = utf8
+        } else {
+          text = try String(contentsOf: url, encoding: .isoLatin1)
+        }
+        let incoming = try RoutineCSV.parse(text)
+        store.importRoutines(incoming)
+        let names = incoming.map(\.name).joined(separator: ", ")
+        importMessage = incoming.count == 1
+          ? "Updated \(names)."
+          : "Imported \(incoming.count) routines: \(names)."
+      } catch {
+        importError = error.localizedDescription
+      }
+    }
+  }
+}
+
+private struct IdentifiedURL: Identifiable {
+  let id = UUID()
+  let url: URL
+}
+
+private struct ActivityShareSheet: UIViewControllerRepresentable {
+  var items: [Any]
+
+  func makeUIViewController(context: Context) -> UIActivityViewController {
+    UIActivityViewController(activityItems: items, applicationActivities: nil)
+  }
+
+  func updateUIViewController(_ uiViewController: UIActivityViewController, context: Context) {}
 }
 
 struct UnitsOfMeasureSheet: View {

@@ -1,10 +1,12 @@
 import SwiftUI
+import UserNotifications
 
 struct SettingsView: View {
   @Environment(WorkoutStore.self) private var store
   @AppStorage(AppPreferenceKey.measurementSystem) private var measurementSystemRaw = MeasurementSystem.metric.rawValue
   @AppStorage(AppPreferenceKey.soundEnabled) private var soundEnabled = true
   @AppStorage(AppPreferenceKey.hapticsEnabled) private var hapticsEnabled = true
+  @AppStorage(AppPreferenceKey.restNotificationsEnabled) private var restNotificationsEnabled = true
   @State private var showUnitsSheet = false
 
   private var measurementSystem: MeasurementSystem {
@@ -38,10 +40,19 @@ struct SettingsView: View {
           Toggle(isOn: $hapticsEnabled) {
             Label("Haptics", systemImage: "iphone.radiowaves.left.and.right")
           }
+          Toggle(isOn: $restNotificationsEnabled) {
+            Label("Rest Timer Alerts", systemImage: "bell.badge.fill")
+          }
+          .onChange(of: restNotificationsEnabled) { _, enabled in
+            if !enabled {
+              UNUserNotificationCenter.current()
+                .removePendingNotificationRequests(withIdentifiers: ["qs.rest.timer.done"])
+            }
+          }
         } header: {
-          Text("Sound & Haptics")
+          Text("Sound & Alerts")
         } footer: {
-          Text("Used when a rest timer finishes.")
+          Text("Sound and haptics play in-app. Rest timer alerts notify you when a rest finishes in the background.")
         }
 
         Section("Data") {
@@ -64,6 +75,8 @@ struct SettingsView: View {
         }
       }
       .navigationTitle("Settings")
+      .qsLargeTitle()
+      .preferredColorScheme(.dark)
       .sheet(isPresented: $showUnitsSheet) {
         UnitsOfMeasureSheet(selectionRaw: $measurementSystemRaw)
           .presentationDetents([.medium])

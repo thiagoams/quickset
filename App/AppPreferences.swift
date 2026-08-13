@@ -34,6 +34,8 @@ enum AppPreferenceKey {
   static let measurementSystem = "qs.measurementSystem"
   static let soundEnabled = "qs.soundEnabled"
   static let hapticsEnabled = "qs.hapticsEnabled"
+  static let restNotificationsEnabled = "qs.restNotificationsEnabled"
+  static let onboardingCompleted = "qs.onboardingCompleted"
 }
 
 enum WeightFormatting {

@@ -56,15 +56,25 @@ class WorkoutStore {
     save()
   }
 
+  func discardActiveSession() {
+    guard activeSession != nil else { return }
+    activeSession = nil
+    persistLocally()
+  }
+
   func logSet(exercise: ExerciseTemplate, setNumber: Int, reps: Int, weightKg: Double) {
-    let entry = SetEntry(
-      exerciseId: exercise.id,
-      exerciseName: exercise.name,
-      setNumber: setNumber,
-      reps: reps,
-      weightKg: weightKg
+    guard var session = activeSession else { return }
+    session.entries.append(
+      SetEntry(
+        exerciseId: exercise.id,
+        exerciseName: exercise.name,
+        setNumber: setNumber,
+        reps: reps,
+        weightKg: weightKg
+      )
     )
-    activeSession?.entries.append(entry)
+    // Reassign so @Observable notices the optional struct mutation.
+    activeSession = session
   }
 
   func completedSets(for exercise: ExerciseTemplate) -> Int {

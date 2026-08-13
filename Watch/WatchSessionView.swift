@@ -23,6 +23,8 @@ struct WatchSessionView: View {
   @State private var lastAppliedRestGeneration: UInt64 = 0
   @State private var restSheetExercise: ExerciseTemplate?
   @State private var showFreeRest = false
+  @State private var showStartWorkoutAlert = false
+  @State private var pendingRestExercise: ExerciseTemplate?
 
   init(
     routine: WorkoutRoutine,
@@ -42,13 +44,7 @@ struct WatchSessionView: View {
   var body: some View {
     ScrollView {
       VStack(alignment: .leading, spacing: 0) {
-        backButton
-          .padding(.bottom, 4)
-
-        titleBlock
-
         sessionControlButton
-          .padding(.top, 10)
           .padding(.bottom, isStarted ? 10 : 12)
 
         if isStarted {
@@ -64,17 +60,12 @@ struct WatchSessionView: View {
             exercise: exercise,
             completedSets: completedSets[exercise.id] ?? 0,
             isActiveRest: restTimer.isActive && activeExerciseId == exercise.id,
-            isSessionActive: isStarted,
             timeDisplay: timeDisplay(for: exercise),
             onOpen: {
               guard isStarted else { return }
               restSheetExercise = exercise
             },
-            onRest: {
-              guard isStarted else { return }
-              startRest(exercise: exercise)
-              restSheetExercise = exercise
-            },
+            onRest: { requestRest(for: exercise) },
             onSkip: {
               restTimer.skip()
               activeExerciseId = nil
@@ -89,7 +80,17 @@ struct WatchSessionView: View {
       .animation(.easeInOut(duration: 0.25), value: isStarted)
     }
     .background(Color.black)
+    .navigationTitle(routine.name)
+    .qsLargeTitle()
     .navigationBarBackButtonHidden(true)
+    .toolbar {
+      ToolbarItem(placement: .topBarLeading) {
+        Button(action: onFinish) {
+          Image(systemName: "chevron.left")
+        }
+        .accessibilityLabel("Back")
+      }
+    }
     .navigationDestination(item: $restSheetExercise) { exercise in
       WatchRestView(
         exercise: exercise,
@@ -141,6 +142,10 @@ struct WatchSessionView: View {
     .onChange(of: restTimer.isFinished) { _, finished in
       if finished { pushLocalSession() }
     }
+    .alert("Start workout?", isPresented: $showStartWorkoutAlert) {
+      Button("Start") { confirmStartAndRest() }
+      Button("Cancel", role: .cancel) { pendingRestExercise = nil }
+    }
     .onReceive(NotificationCenter.default.publisher(for: .quickSetInboundSession)) { note in
       guard isStarted else { return }
       guard let p = note.object as? SessionSyncPayload else { return }
@@ -148,29 +153,7 @@ struct WatchSessionView: View {
     }
   }
 
-  // MARK: - Header
-
-  private var backButton: some View {
-    Button(action: onFinish) {
-      Image(systemName: "chevron.left")
-        .font(.body.bold())
-        .foregroundStyle(.white)
-        .frame(width: 32, height: 32)
-        .background(Color(white: 0.22))
-        .clipShape(Circle())
-    }
-    .buttonStyle(.plain)
-    .accessibilityLabel("Back")
-  }
-
-  private var titleBlock: some View {
-    Text(routine.name.uppercased())
-      .font(.system(size: 30, weight: .black))
-      .fontWidth(.compressed)
-      .foregroundStyle(.white)
-      .lineLimit(2)
-      .minimumScaleFactor(0.6)
-  }
+  // MARK: - Session controls
 
   private var sessionControlButton: some View {
     Button(action: isStarted ? endSession : beginSession) {
@@ -232,6 +215,26 @@ struct WatchSessionView: View {
     elapsed = 0
     onBegin()
     beginTrackingClock()
+  }
+
+  private func requestRest(for exercise: ExerciseTemplate) {
+    if isStarted {
+      startRest(exercise: exercise)
+      restSheetExercise = exercise
+    } else {
+      pendingRestExercise = exercise
+      showStartWorkoutAlert = true
+    }
+  }
+
+  private func confirmStartAndRest() {
+    let exercise = pendingRestExercise
+    pendingRestExercise = nil
+    beginSession()
+    if let exercise {
+      startRest(exercise: exercise)
+      restSheetExercise = exercise
+    }
   }
 
   private func endSession() {
@@ -318,7 +321,7 @@ struct WatchSessionView: View {
           restSheetExercise = ex
         }
       } else {
-        // Free-floating timer (iPhone REST sheet) — open loose rest modal.
+        // No exercise id — loose rest (home REST tile, or a payload without a bound set).
         activeExerciseId = nil
         restSheetExercise = nil
         showFreeRest = true
@@ -357,14 +360,13 @@ struct WatchExerciseCard: View {
   let exercise: ExerciseTemplate
   let completedSets: Int
   let isActiveRest: Bool
-  let isSessionActive: Bool
   let timeDisplay: String?
   var onOpen: () -> Void
   var onRest: () -> Void
   var onSkip: () -> Void
 
   var allDone: Bool { completedSets >= exercise.targetSets }
-  private var canRest: Bool { isSessionActive && !isActiveRest && !allDone }
+  private var canRest: Bool { !isActiveRest && !allDone }
 
   var body: some View {
     VStack(alignment: .leading, spacing: 10) {

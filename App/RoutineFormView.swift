@@ -10,16 +10,28 @@ struct RoutineFormView: View {
   @State private var exercises: [ExerciseTemplate] = []
   @State private var isEditingExercises = false
   @State private var confirmDelete = false
+  @State private var showInlineTitle = false
 
   private var isNew: Bool { editing == nil }
   private var canSave: Bool {
     !name.trimmingCharacters(in: .whitespaces).isEmpty
   }
 
+  private var formTitle: String { isNew ? "New Routine" : "Edit Routine" }
+
   var body: some View {
     NavigationStack {
       ScrollView {
         VStack(alignment: .leading, spacing: 28) {
+          Text(isNew ? "New\nRoutine" : "Edit\nRoutine")
+            .font(.system(size: 64, weight: .black))
+            .foregroundStyle(.white)
+            .lineLimit(2)
+            .minimumScaleFactor(0.7)
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.bottom, 4)
+
           routineNameSection
           exercisesSection
           if !isNew {
@@ -28,28 +40,33 @@ struct RoutineFormView: View {
           }
         }
         .padding(.horizontal, 20)
-        .padding(.top, 12)
         .padding(.bottom, 40)
       }
       .background(Color.black.ignoresSafeArea())
-      .navigationTitle(isNew ? "New Routine" : "Edit Routine")
-      .navigationBarTitleDisplayMode(.inline)
-      .toolbar {
-        ToolbarItem(placement: .topBarLeading) {
-          capsuleToolbarButton("Cancel", fill: Color(white: 0.22)) {
-            dismiss()
-          }
-        }
-        ToolbarItem(placement: .topBarTrailing) {
-          capsuleToolbarButton("Save", fill: Color.brand) {
-            save()
-          }
-          .opacity(canSave ? 1 : 0.45)
-          .disabled(!canSave)
+      .navigationTitle(showInlineTitle ? formTitle : "")
+      .toolbarTitleDisplayMode(.inline)
+      .onScrollGeometryChange(for: CGFloat.self) { geo in
+        geo.contentOffset.y + geo.contentInsets.top
+      } action: { _, offset in
+        let shouldShow = offset > 56
+        if shouldShow != showInlineTitle {
+          showInlineTitle = shouldShow
         }
       }
-      .toolbarBackground(Color.black, for: .navigationBar)
-      .toolbarColorScheme(.dark, for: .navigationBar)
+      .toolbar {
+        ToolbarItem(placement: .topBarLeading) {
+          Button {
+            dismiss()
+          } label: {
+            Image(systemName: "chevron.left")
+          }
+          .accessibilityLabel("Back")
+        }
+        ToolbarItem(placement: .confirmationAction) {
+          Button("Save") { save() }
+            .disabled(!canSave)
+        }
+      }
       .preferredColorScheme(.dark)
       .onAppear { prefill() }
       .alert("Delete this routine?", isPresented: $confirmDelete) {
@@ -140,23 +157,6 @@ struct RoutineFormView: View {
         .frame(maxWidth: .infinity)
         .padding(.vertical, 16)
         .background(Color(white: 0.22))
-        .clipShape(Capsule())
-    }
-    .buttonStyle(.plain)
-  }
-
-  private func capsuleToolbarButton(
-    _ title: String,
-    fill: Color,
-    action: @escaping () -> Void
-  ) -> some View {
-    Button(action: action) {
-      Text(title)
-        .font(.body.bold())
-        .foregroundStyle(.white)
-        .padding(.horizontal, 14)
-        .padding(.vertical, 8)
-        .background(fill)
         .clipShape(Capsule())
     }
     .buttonStyle(.plain)

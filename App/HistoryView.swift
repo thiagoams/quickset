@@ -8,34 +8,32 @@ struct HistoryView: View {
   }
 
   var body: some View {
-    ScrollView {
-      VStack(alignment: .leading, spacing: 0) {
-        Text("HISTORY")
-          .font(.system(size: 44, weight: .black))
-          .foregroundStyle(.white)
-          .padding(.top, 8)
-          .padding(.bottom, 20)
-
-        if sessionsNewestFirst.isEmpty {
-          emptyState
-            .padding(.top, 48)
-        } else {
-          ForEach(Array(sessionsNewestFirst.enumerated()), id: \.element.id) { index, session in
-            if index > 0 {
-              Rectangle()
-                .fill(Color.white.opacity(0.12))
-                .frame(height: 1)
+    NavigationStack {
+      ScrollView {
+        VStack(alignment: .leading, spacing: 0) {
+          if sessionsNewestFirst.isEmpty {
+            emptyState
+              .padding(.top, 48)
+          } else {
+            ForEach(Array(sessionsNewestFirst.enumerated()), id: \.element.id) { index, session in
+              if index > 0 {
+                Rectangle()
+                  .fill(Color.white.opacity(0.12))
+                  .frame(height: 1)
+              }
+              HistorySessionRow(session: session)
             }
-            HistorySessionRow(session: session)
           }
         }
+        .padding(.horizontal, 16)
+        .padding(.bottom, 24)
+        .frame(maxWidth: .infinity, alignment: .leading)
       }
-      .padding(.horizontal, 16)
-      .padding(.bottom, 24)
-      .frame(maxWidth: .infinity, alignment: .leading)
+      .background(Color.black.ignoresSafeArea())
+      .navigationTitle("History")
+      .qsLargeTitle()
+      .preferredColorScheme(.dark)
     }
-    .background(Color.black.ignoresSafeArea())
-    .preferredColorScheme(.dark)
   }
 
   private var emptyState: some View {

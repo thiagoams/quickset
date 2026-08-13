@@ -74,6 +74,7 @@ struct WatchRestView: View {
       .animation(.easeInOut(duration: 0.2), value: phase)
     }
     .navigationTitle(exercise.name)
+    .navigationBarTitleDisplayMode(.inline)
     .navigationBarBackButtonHidden(false)
     .toolbarColorScheme(zoneChromeScheme, for: .navigationBar)
     .containerBackground(zoneColor, for: .navigation)
@@ -269,6 +270,7 @@ struct WatchFreeRestView: View {
       .frame(maxWidth: .infinity, alignment: .top)
     }
     .navigationTitle("Rest")
+    .navigationBarTitleDisplayMode(.inline)
     .toolbarColorScheme(zoneChromeScheme, for: .navigationBar)
     .containerBackground(zoneColor, for: .navigation)
     .animation(.easeInOut(duration: 0.35), value: hkManager.heartRateZone)

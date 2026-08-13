@@ -7,6 +7,7 @@ struct WorkoutSessionView: View {
   var onFinish: (_ didStart: Bool) -> Void
 
   @Environment(WorkoutStore.self) private var store
+  @Environment(\.scenePhase) private var scenePhase
   @State private var isStarted: Bool
   @State private var restTimer = RestTimerManager()
   @State private var elapsed: TimeInterval = 0
@@ -17,10 +18,12 @@ struct WorkoutSessionView: View {
   @State private var lastAppliedRestGeneration: UInt64 = 0
   @State private var showRoutineForm = false
   @State private var showRestSheet = false
-  /// Phone-started free rest broadcasts `restExerciseId == nil`. When mirroring a
-  /// Watch exercise rest, we keep the remote exercise id so we don't clobber it.
+  @State private var showStartWorkoutAlert = false
+  @State private var pendingRestExercise: ExerciseTemplate?
+  /// True when this phone started the current rest (sheet dismiss/skip may end it).
   @State private var phoneOwnsRest = false
-  @State private var mirroredRestExerciseId: UUID?
+  /// Exercise that owns the rest, whether started here or mirrored from Watch.
+  @State private var activeRestExerciseId: UUID?
 
   init(
     routine: WorkoutRoutine,
@@ -41,42 +44,60 @@ struct WorkoutSessionView: View {
   }
 
   var body: some View {
-    ScrollView {
-      VStack(alignment: .leading, spacing: 0) {
-        topBar
-          .padding(.top, 8)
+    NavigationStack {
+      ScrollView {
+        VStack(alignment: .leading, spacing: 0) {
+          if isStarted {
+            Text(formattedElapsed)
+              .font(.qsNumber(12))
+              .monospacedDigit()
+              .foregroundStyle(.secondary)
+              .padding(.bottom, 12)
+          } else {
+            startWorkoutButton
+              .padding(.bottom, 12)
+          }
 
-        titleBlock
-          .padding(.top, 24)
+          ForEach(currentRoutine.exercises) { exercise in
+            sectionDivider
 
-        if !isStarted {
-          startWorkoutButton
-            .padding(.top, 16)
-            .padding(.bottom, 12)
-        } else {
-          Color.clear.frame(height: 12)
+            ExerciseCard(
+              exercise: exercise,
+              completedSets: store.completedSets(for: exercise),
+              ownsRest: ownsRest(exercise),
+              restCountdown: restCountdown(for: exercise),
+              isOtherRestActive: isRestRunning && activeRestExerciseId != exercise.id,
+              onStartRest: { requestRest(for: exercise) },
+              onSave: { updated in saveExercise(updated) }
+            )
+          }
         }
-
-        ForEach(currentRoutine.exercises) { exercise in
-          sectionDivider
-
-          ExerciseCard(
-            exercise: exercise,
-            completedSets: store.completedSets(for: exercise),
-            isRestActive: restTimer.isActive || restTimer.isFinished,
-            isSessionActive: isStarted,
-            onStartRest: {
-              guard isStarted else { return }
-              beginFreeRest(seconds: exercise.restSeconds)
-            },
-            onSave: { updated in saveExercise(updated) }
-          )
+        .padding(.horizontal, 20)
+        .padding(.bottom, 40)
+      }
+      .background(Color.black.ignoresSafeArea())
+      .navigationTitle(currentRoutine.name)
+      .qsLargeTitle()
+      .navigationBarBackButtonHidden(true)
+      .toolbar {
+        ToolbarItem(placement: .topBarLeading) {
+          Button {
+            onFinish(isStarted)
+          } label: {
+            Image(systemName: "chevron.left")
+          }
+          .accessibilityLabel("Back")
+        }
+        ToolbarItem(placement: .topBarTrailing) {
+          Button {
+            showRoutineForm = true
+          } label: {
+            Image(systemName: "pencil")
+          }
+          .accessibilityLabel("Edit routine")
         }
       }
-      .padding(.horizontal, 20)
-      .padding(.bottom, 40)
-    }
-    .background(Color.black.ignoresSafeArea())
+      .preferredColorScheme(.dark)
     .sheet(isPresented: $showRoutineForm) {
       RoutineFormView(editing: currentRoutine)
         .environment(store)
@@ -100,44 +121,40 @@ struct WorkoutSessionView: View {
     }
     .onAppear {
       PhoneSyncService.shared.activate()
-      if isStarted { beginTrackingClock() }
+      if isStarted {
+        beginTrackingClock()
+        catchUpLiveStartRestIfNeeded()
+        publishLiveActivity()
+      }
+    }
+    .onChange(of: scenePhase) { _, phase in
+      if phase == .active, isStarted {
+        catchUpLiveStartRestIfNeeded()
+        publishLiveActivity()
+      }
     }
     .onDisappear { elapsedTimer?.invalidate() }
     .onChange(of: restTimer.isFinished) { _, finished in
-      if finished { pushLocalSession() }
+      if finished {
+        pushLocalSession()
+        publishLiveActivity()
+      }
+    }
+    .alert("Start workout?", isPresented: $showStartWorkoutAlert) {
+      Button("Start") { confirmStartAndRest() }
+      Button("Cancel", role: .cancel) { pendingRestExercise = nil }
     }
     .onReceive(NotificationCenter.default.publisher(for: .quickSetInboundSession)) { note in
       guard isStarted else { return }
       guard let p = note.object as? SessionSyncPayload else { return }
       applyRemote(p)
     }
-  }
-
-  // MARK: - Header
-
-  private var topBar: some View {
-    HStack {
-      CircleIconButton(systemName: "chevron.left") { onFinish(isStarted) }
-      Spacer()
-      CircleIconButton(systemName: "pencil") { showRoutineForm = true }
+    .onReceive(NotificationCenter.default.publisher(for: .quickSetLiveStartRest)) { _ in
+      handleLiveStartRest()
     }
-  }
-
-  private var titleBlock: some View {
-    VStack(alignment: .leading, spacing: 4) {
-      Text(currentRoutine.name.uppercased())
-        .font(.system(size: 42, weight: .black))
-        .fontWidth(.compressed)
-        .foregroundStyle(.white)
-        .lineLimit(2)
-        .minimumScaleFactor(0.6)
-
-      if isStarted {
-        Text(formattedElapsed)
-          .font(.qsNumber(12))
-          .monospacedDigit()
-          .foregroundStyle(.secondary)
-      }
+    .onReceive(NotificationCenter.default.publisher(for: .quickSetLiveSkipRest)) { _ in
+      handleLiveSkipRest()
+    }
     }
   }
 
@@ -159,6 +176,39 @@ struct WorkoutSessionView: View {
     isStarted = true
     onBegin()
     beginTrackingClock()
+    publishLiveActivity()
+  }
+
+  private func requestRest(for exercise: ExerciseTemplate) {
+    if ownsRest(exercise) {
+      presentRestSheet()
+      return
+    }
+    if isStarted {
+      startRest(exercise: exercise)
+    } else {
+      pendingRestExercise = exercise
+      showStartWorkoutAlert = true
+    }
+  }
+
+  private func presentRestSheet() {
+    // Interactive dismiss can swallow a same-turn `isPresented = true`.
+    if showRestSheet {
+      showRestSheet = false
+    }
+    DispatchQueue.main.async {
+      showRestSheet = true
+    }
+  }
+
+  private func confirmStartAndRest() {
+    let exercise = pendingRestExercise
+    pendingRestExercise = nil
+    beginSession()
+    if let exercise {
+      startRest(exercise: exercise)
+    }
   }
 
   private func beginTrackingClock() {
@@ -192,44 +242,109 @@ struct WorkoutSessionView: View {
       routineId: routine.id,
       completedByExercise: counts,
       restRemaining: restRem,
-      restExerciseId: phoneOwnsRest ? nil : mirroredRestExerciseId,
+      restExerciseId: restTimer.isActive ? activeRestExerciseId : nil,
       sentAt: Date(),
       restGeneration: restGeneration
     )
   }
 
-  /// Starts a loose rest timer (not tied to a set/exercise). Duration comes from the
-  /// card that was tapped, but the countdown itself is free-floating.
-  private func beginFreeRest(seconds: Int) {
+  /// Same contract as Watch `startRest`: tapping Rest means the set is done.
+  private func startRest(exercise: ExerciseTemplate, presentSheet: Bool = true) {
+    guard isStarted, !isApplyingRemote else { return }
+    let already = store.completedSets(for: exercise)
+    guard already < exercise.targetSets else { return }
+    store.logSet(
+      exercise: exercise,
+      setNumber: already + 1,
+      reps: exercise.targetReps,
+      weightKg: exercise.targetWeightKg
+    )
     restTimer.reset()
     localRestStartedAt = Date()
     restGeneration += 1
     phoneOwnsRest = true
-    mirroredRestExerciseId = nil
-    let rest = min(max(seconds, 1), 3600)
+    activeRestExerciseId = exercise.id
+    let rest = min(max(exercise.restSeconds, 1), 3600)
     restTimer.start(duration: TimeInterval(rest))
-    showRestSheet = true
+    if presentSheet { showRestSheet = true }
     pushLocalSession()
+    publishLiveActivity()
   }
 
   private func dismissRestSheet() {
-    // Closing the sheet ends a phone-owned free rest and syncs the clear to Watch.
-    // If we're only mirroring a Watch rest, leave that timer alone.
-    if phoneOwnsRest {
+    // Swiping the sheet away keeps the countdown on the exercise button.
+    // Only a finished rest is cleared so the next set can start.
+    if restTimer.isFinished {
       endPhoneOwnedRest()
     }
+  }
+
+  private var isRestRunning: Bool { restTimer.isActive || restTimer.isFinished }
+
+  private func ownsRest(_ exercise: ExerciseTemplate) -> Bool {
+    isRestRunning && activeRestExerciseId == exercise.id
+  }
+
+  private func restCountdown(for exercise: ExerciseTemplate) -> String? {
+    guard ownsRest(exercise) else { return nil }
+    return restTimer.isFinished ? "DONE" : restTimer.formattedTime
   }
 
   private func endPhoneOwnedRest() {
     restTimer.reset()
     phoneOwnsRest = false
-    mirroredRestExerciseId = nil
+    activeRestExerciseId = nil
     pushLocalSession()
+    publishLiveActivity()
   }
 
   private func pushLocalSession() {
     guard isStarted, !isApplyingRemote else { return }
     PhoneSyncService.shared.pushSession(makeSessionPayload())
+  }
+
+  private func liveCompletedCounts() -> [UUID: Int] {
+    var counts: [UUID: Int] = [:]
+    for ex in currentRoutine.exercises {
+      counts[ex.id] = store.completedSets(for: ex)
+    }
+    return counts
+  }
+
+  private func publishLiveActivity() {
+    guard isStarted else { return }
+    let rem = restTimer.restRemainingForSync
+    WorkoutLiveActivityController.shared.publish(
+      routine: currentRoutine,
+      completed: liveCompletedCounts(),
+      restExerciseId: activeRestExerciseId,
+      restEndDate: rem.map { Date().addingTimeInterval($0) },
+      restDuration: rem ?? 0,
+      isResting: restTimer.isActive,
+      isRestFinished: restTimer.isFinished
+    )
+  }
+
+  private func handleLiveStartRest() {
+    guard isStarted, !isApplyingRemote else { return }
+    if restTimer.isActive { return }
+    let snapId = WorkoutLiveSnapshot.load()?.currentExerciseId
+    let exercise = currentRoutine.exercises.first(where: { $0.id == snapId })
+      ?? currentRoutine.exercises.first(where: { store.completedSets(for: $0) < $0.targetSets })
+    guard let exercise else { return }
+    startRest(exercise: exercise, presentSheet: false)
+  }
+
+  /// Darwin notify is missed if the session view was not in memory yet.
+  private func catchUpLiveStartRestIfNeeded() {
+    guard let snap = WorkoutLiveSnapshot.load(), snap.isResting else { return }
+    handleLiveStartRest()
+  }
+
+  private func handleLiveSkipRest() {
+    guard isStarted, !isApplyingRemote else { return }
+    guard restTimer.isActive || restTimer.isFinished else { return }
+    endPhoneOwnedRest()
   }
 
   private func applyRemote(_ p: SessionSyncPayload) {
@@ -246,7 +361,7 @@ struct WorkoutSessionView: View {
       if restTimer.isActive, sentAt < localRestStartedAt { return }
       lastAppliedRestGeneration = max(lastAppliedRestGeneration, remoteGen)
       phoneOwnsRest = false
-      mirroredRestExerciseId = p.restExerciseId
+      activeRestExerciseId = p.restExerciseId
       restTimer.start(duration: min(max(rem, 1), 3600))
       showRestSheet = true
     } else if restTimer.isActive, sentAt < localRestStartedAt {
@@ -254,9 +369,10 @@ struct WorkoutSessionView: View {
     } else if restTimer.isActive || restTimer.isFinished {
       restTimer.reset()
       phoneOwnsRest = false
-      mirroredRestExerciseId = nil
+      activeRestExerciseId = nil
       showRestSheet = false
     }
+    publishLiveActivity()
   }
 
   private var formattedElapsed: String {
@@ -288,8 +404,11 @@ struct CircleIconButton: View {
 struct ExerciseCard: View {
   let exercise: ExerciseTemplate
   let completedSets: Int
-  var isRestActive: Bool
-  var isSessionActive: Bool
+  /// This card owns the in-progress rest — button stays tappable to reopen the sheet.
+  var ownsRest: Bool
+  /// Live countdown when `ownsRest` (`DONE` at zero).
+  var restCountdown: String?
+  var isOtherRestActive: Bool
   var onStartRest: () -> Void
   var onSave: (ExerciseTemplate) -> Void
 
@@ -304,7 +423,7 @@ struct ExerciseCard: View {
     MeasurementSystem(rawValue: measurementSystemRaw) ?? .metric
   }
   private var allDone: Bool { completedSets >= exercise.targetSets }
-  private var canRest: Bool { isSessionActive && !isRestActive && !allDone }
+  private var canTapRest: Bool { ownsRest || (!isOtherRestActive && !allDone) }
 
   var body: some View {
     VStack(alignment: .leading, spacing: 20) {
@@ -372,18 +491,23 @@ struct ExerciseCard: View {
   private var restButton: some View {
     Button(action: onStartRest) {
       HStack(spacing: 8) {
-        Image(systemName: "play.fill")
-        Text("Rest \(exercise.restSeconds)s")
+        Image(systemName: ownsRest ? "timer" : "play.fill")
+        Text(restCountdown ?? "Rest \(exercise.restSeconds)s")
           .font(.qsNumber(17))
+          .monospacedDigit()
+          .contentTransition(.numericText(countsDown: true))
+          .animation(.linear(duration: 0.1), value: restCountdown)
       }
       .foregroundStyle(.white)
       .frame(maxWidth: .infinity)
       .padding(.vertical, 14)
-      .background(Color.brand.opacity(canRest ? 1 : 0.35))
+      .background(Color.brand.opacity(canTapRest ? 1 : 0.35))
       .clipShape(RoundedRectangle(cornerRadius: 10))
+      .contentShape(RoundedRectangle(cornerRadius: 10))
     }
     .buttonStyle(.plain)
-    .disabled(!canRest)
+    .disabled(!canTapRest)
+    .accessibilityAddTraits(.isButton)
   }
 
   // MARK: Edit state

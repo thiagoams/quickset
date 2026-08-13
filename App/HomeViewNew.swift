@@ -9,20 +9,28 @@ struct HomeViewNew: View {
     var onOpen: (WorkoutRoutine) -> Void
     /// Red sessions tile — switches to the History tab.
     var onShowHistory: () -> Void
+    /// Reopen the in-progress workout screen.
+    var onResumeSession: () -> Void = {}
+    /// End the in-progress workout after the user confirms.
+    var onEndSession: () -> Void = {}
     
     // MARK: - State
     @State private var showAddRoutine = false
     @State private var editingRoutine: WorkoutRoutine?
     @State private var showRestTimer = false
     @State private var restTimer = RestTimerManager()
+    @State private var confirmEndSession = false
     
     // MARK: - Body
     var body: some View {
         NavigationStack {
             ScrollView {
                 VStack(spacing: 12) {
-                    header
-                    
+                    if store.activeSession != nil {
+                        activeSessionTile
+                            .tileEntrance(delay: 0.02)
+                    }
+
                     startWorkoutTile
                         .tileEntrance(delay: 0.05)
                     
@@ -40,6 +48,19 @@ struct HomeViewNew: View {
             }
             .background(Color.black)
             .foregroundStyle(.white)
+            .navigationTitle("QuickSet")
+            .qsLargeTitle()
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button {
+                        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                        showAddRoutine = true
+                    } label: {
+                        Image(systemName: "plus")
+                    }
+                    .accessibilityLabel("Add routine")
+                }
+            }
             .sheet(isPresented: $showAddRoutine) {
                 RoutineFormView()
             }
@@ -47,7 +68,7 @@ struct HomeViewNew: View {
                 RoutineFormView(editing: routine)
             }
             .sheet(isPresented: $showRestTimer, onDismiss: {
-                if restTimer.isActive || restTimer.isFinished {
+                if restTimer.isFinished {
                     restTimer.reset()
                 }
             }) {
@@ -71,6 +92,12 @@ struct HomeViewNew: View {
         }
         .background(Color.black)
         .preferredColorScheme(.dark)
+        .alert("End workout?", isPresented: $confirmEndSession) {
+            Button("End", role: .destructive) { onEndSession() }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("This finishes the session that’s in progress.")
+        }
     }
     
     // MARK: - Lógica
@@ -106,29 +133,51 @@ struct HomeViewNew: View {
         sessionsThisWeek == 1 ? "1 SESSION" : "\(sessionsThisWeek) SESSIONS"
     }
     
-    // MARK: - Header
-    private var header: some View {
-        HStack {
-            Text("QUICKSET")
-                .font(.system(size: 44, weight: .black))
-            Spacer()
+    // MARK: - Start Workout
+    private var activeSessionTile: some View {
+        HStack(spacing: 10) {
+            Button(action: onResumeSession) {
+                HStack(spacing: 12) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("SESSION OPEN")
+                            .font(.caption.bold())
+                            .opacity(0.85)
+                        Text(store.activeSession?.routineName.uppercased() ?? "WORKOUT")
+                            .font(.system(size: 20, weight: .black))
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.7)
+                    }
+                    Spacer(minLength: 0)
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+
             Button {
                 UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                showAddRoutine = true
+                confirmEndSession = true
             } label: {
-                Image(systemName: "plus")
-                    .font(.title2.bold())
-                    .foregroundStyle(.white)
-                    .frame(width: 44, height: 44)
-                    .background(Color.brand)
+                Image(systemName: "xmark")
+                    .font(.body.bold())
+                    .foregroundStyle(.black)
+                    .frame(width: 36, height: 36)
+                    .background(Color.black.opacity(0.12))
                     .clipShape(Circle())
             }
-            .buttonStyle(TilePressStyle())
+            .buttonStyle(.plain)
+            .accessibilityLabel("End workout")
         }
-        .padding(.top, 8)
+        .foregroundStyle(.black)
+        .padding(.horizontal, 16)
+        .padding(.vertical, 14)
+        .background(Color.yellow)
+        .overlay(alignment: .bottom) {
+            Color.black.opacity(0.25)
+                .frame(height: 5)
+        }
+        .clipShape(RoundedRectangle(cornerRadius: 4))
     }
-    
-    // MARK: - Start Workout
+
     private var startWorkoutTile: some View {
         TileButton(
             background: hasAnyRoutine ? .brand : .brand.opacity(0.3),
@@ -257,16 +306,28 @@ struct HomeViewNew: View {
             background: .yellow,
             foreground: .black,
             action: {
-                restTimer.start(duration: 60)
-                showRestTimer = true
+                if restTimer.isActive || restTimer.isFinished {
+                    showRestTimer = true
+                } else {
+                    restTimer.start(duration: 60)
+                    showRestTimer = true
+                }
             }
         ) {
             VStack(alignment: .leading) {
                 Image(systemName: "stopwatch")
                     .font(.title2)
                 Spacer()
-                Text("REST")
-                    .font(.system(size: 26, weight: .black))
+                if restTimer.isActive || restTimer.isFinished {
+                    Text(restTimer.isFinished ? "DONE" : restTimer.formattedTime)
+                        .font(.system(size: 26, weight: .black))
+                        .monospacedDigit()
+                        .contentTransition(.numericText(countsDown: true))
+                        .animation(.linear(duration: 0.1), value: restTimer.formattedTime)
+                } else {
+                    Text("REST")
+                        .font(.system(size: 26, weight: .black))
+                }
             }
         }
     }

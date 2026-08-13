@@ -1,4 +1,5 @@
 import Foundation
+import UserNotifications
 #if os(watchOS)
 import WatchKit
 #else
@@ -18,18 +19,23 @@ class RestTimerManager {
   var alertEnabled: Bool = true
 
   @ObservationIgnored private var endDate: Date?
+  @ObservationIgnored private var totalDuration: TimeInterval = 0
   @ObservationIgnored private var timer: Timer?
   @ObservationIgnored private var didFireHaptic: Bool = false
+  @ObservationIgnored private let restNotificationId = "qs.rest.timer.done"
 
   func start(duration: TimeInterval) {
     let seconds = max(1, duration)
     timer?.invalidate()
     endDate = Date().addingTimeInterval(seconds)
+    totalDuration = seconds
     timeRemaining = seconds
     isActive = true
     isFinished = false
     didFireHaptic = false
     scheduleTimer()
+    scheduleRestNotification(after: seconds)
+    publishComplication()
     tick()
   }
 
@@ -38,21 +44,28 @@ class RestTimerManager {
     guard let current = endDate, isActive else { return }
     endDate = max(current.addingTimeInterval(seconds), Date().addingTimeInterval(1))
     timeRemaining = max(0, endDate!.timeIntervalSinceNow)
+    totalDuration = max(totalDuration, timeRemaining)
+    scheduleRestNotification(after: timeRemaining)
+    publishComplication()
   }
 
   func skip() {
+    cancelRestNotification()
     endDate = Date().addingTimeInterval(-0.5)
     tick()
   }
 
   func reset() {
+    cancelRestNotification()
     timer?.invalidate()
     timer = nil
     isActive = false
     isFinished = false
     timeRemaining = 0
     endDate = nil
+    totalDuration = 0
     didFireHaptic = false
+    publishComplication()
   }
 
   /// Watch-only: re-syncs the countdown after the app returns from the background,
@@ -80,6 +93,8 @@ class RestTimerManager {
       isActive = false
       timer?.invalidate()
       timer = nil
+      cancelRestNotification()
+      publishComplication()
       if alertEnabled && !didFireHaptic {
         didFireHaptic = true
         playCompletionFeedback()
@@ -87,6 +102,44 @@ class RestTimerManager {
     } else {
       timeRemaining = remaining
     }
+  }
+
+  private func publishComplication() {
+    #if os(watchOS)
+    RestTimerComplicationBridge.publish(
+      endDate: endDate,
+      duration: totalDuration,
+      isActive: isActive && !isFinished
+    )
+    #endif
+  }
+
+  private func scheduleRestNotification(after seconds: TimeInterval) {
+    cancelRestNotification()
+    let notificationsOn =
+      UserDefaults.standard.object(forKey: AppPreferenceKey.restNotificationsEnabled) as? Bool ?? true
+    guard notificationsOn, seconds > 1 else { return }
+
+    let content = UNMutableNotificationContent()
+    content.title = "Rest over"
+    content.body = "Time to lift."
+    content.sound = .default
+
+    let trigger = UNTimeIntervalNotificationTrigger(
+      timeInterval: max(1, seconds),
+      repeats: false
+    )
+    let request = UNNotificationRequest(
+      identifier: restNotificationId,
+      content: content,
+      trigger: trigger
+    )
+    UNUserNotificationCenter.current().add(request)
+  }
+
+  private func cancelRestNotification() {
+    UNUserNotificationCenter.current()
+      .removePendingNotificationRequests(withIdentifiers: [restNotificationId])
   }
 
   private func playCompletionFeedback() {

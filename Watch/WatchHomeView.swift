@@ -6,7 +6,12 @@ struct WatchHomeView: View {
   var onStart: (WorkoutRoutine) -> Void
   /// Green routine card — opens the workout screen without starting yet.
   var onOpen: (WorkoutRoutine) -> Void
+  /// Live session the user left; nil when nothing is in progress.
+  var activeSession: WorkoutRoutine? = nil
+  var onResumeSession: () -> Void = {}
+  var onEndSession: () -> Void = {}
   @State private var syncStatus = WatchSyncService.shared.lastSyncStatus
+  @State private var confirmEndSession = false
 
   private var nextRoutine: WorkoutRoutine? {
     guard !watchStore.routines.isEmpty else { return nil }
@@ -25,6 +30,10 @@ struct WatchHomeView: View {
   var body: some View {
     ScrollView {
       VStack(spacing: 8) {
+        if let session = activeSession {
+          activeSessionTile(session)
+        }
+
         startWorkoutButton
 
         ForEach(watchStore.routines) { routine in
@@ -63,10 +72,55 @@ struct WatchHomeView: View {
     }
     .background(Color.black)
     .navigationTitle("QuickSet")
+    .qsLargeTitle()
+    .alert("End workout?", isPresented: $confirmEndSession) {
+      Button("End", role: .destructive) { onEndSession() }
+      Button("Cancel", role: .cancel) {}
+    }
     .onAppear { syncStatus = WatchSyncService.shared.lastSyncStatus }
     .onReceive(NotificationCenter.default.publisher(for: .quickSetSyncStatusChanged)) { note in
       if let status = note.object as? String { syncStatus = status }
     }
+  }
+
+  private func activeSessionTile(_ routine: WorkoutRoutine) -> some View {
+    HStack(alignment: .center, spacing: 8) {
+      Button(action: onResumeSession) {
+        VStack(alignment: .leading, spacing: 2) {
+          Text("SESSION OPEN")
+            .font(.caption2.bold())
+            .opacity(0.85)
+          Text(routine.name.uppercased())
+            .font(.headline.bold())
+            .lineLimit(2)
+            .minimumScaleFactor(0.8)
+        }
+        .foregroundStyle(.black)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .contentShape(Rectangle())
+      }
+      .buttonStyle(.plain)
+
+      Button {
+        confirmEndSession = true
+      } label: {
+        Image(systemName: "xmark")
+          .font(.caption.bold())
+          .foregroundStyle(.black)
+          .frame(width: 28, height: 28)
+          .background(Color.black.opacity(0.12))
+          .clipShape(Circle())
+      }
+      .buttonStyle(.plain)
+      .accessibilityLabel("End workout")
+    }
+    .padding(10)
+    .background(Color.yellow)
+    .overlay(alignment: .bottom) {
+      Color.black.opacity(0.25)
+        .frame(height: 5)
+    }
+    .clipShape(RoundedRectangle(cornerRadius: 10))
   }
 
   private var startWorkoutButton: some View {

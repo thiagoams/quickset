@@ -26,3 +26,27 @@ extension Font {
         .system(size: size, weight: weight, design: .rounded)
     }
 }
+
+extension View {
+    /// Apple large title that collapses into the nav bar on scroll.
+    /// White title on black chrome so `.tint(.brand)` doesn't turn it blue.
+    func qsLargeTitle() -> some View {
+        modifier(QSLargeTitleModifier())
+    }
+}
+
+private struct QSLargeTitleModifier: ViewModifier {
+    func body(content: Content) -> some View {
+        #if os(iOS)
+        content
+            .navigationBarTitleDisplayMode(.large)
+            .toolbarTitleDisplayMode(.large)
+            .scrollEdgeEffectStyle(.soft, for: .top)
+            .contentMargins(.top, 32, for: .scrollContent)
+        #else
+        content
+            .navigationBarTitleDisplayMode(.large)
+            .toolbarColorScheme(.dark, for: .navigationBar)
+        #endif
+    }
+}

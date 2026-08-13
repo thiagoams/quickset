@@ -47,9 +47,9 @@ struct SetEntry: Codable, Identifiable {
 struct SessionSyncPayload: Codable, Equatable {
   var routineId: UUID
   var completedByExercise: [UUID: Int]
-  /// Remaining rest seconds. Present with `restExerciseId == nil` for a free-floating timer.
+  /// Remaining rest seconds. Nil when no rest is running.
   var restRemaining: TimeInterval?
-  /// Exercise that owns the rest, or `nil` for a free timer (not tied to any set).
+  /// Exercise that owns the rest, or `nil` for a free timer (home REST tile).
   var restExerciseId: UUID?
   /// When this payload was sent (drops stale WatchConnectivity messages).
   var sentAt: Date?
@@ -69,4 +69,8 @@ extension Notification.Name {
   static let quickSetHandleWorkoutConfiguration = Notification.Name("quickSet.handle.workoutConfiguration")
   /// Watch: app relaunched after crash during an active HK workout.
   static let quickSetRecoverActiveWorkout = Notification.Name("quickSet.recover.activeWorkout")
+  /// iPhone: Live Activity "Start Rest" was tapped.
+  static let quickSetLiveStartRest = Notification.Name("quickSet.live.startRest")
+  /// iPhone: Live Activity "Skip Rest" was tapped.
+  static let quickSetLiveSkipRest = Notification.Name("quickSet.live.skipRest")
 }

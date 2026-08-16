@@ -4,15 +4,21 @@ import UIKit
 
 struct SettingsView: View {
   @Environment(WorkoutStore.self) private var store
+  @EnvironmentObject private var hkManager: HealthKitManager
   @AppStorage(AppPreferenceKey.measurementSystem) private var measurementSystemRaw = MeasurementSystem.metric.rawValue
   @AppStorage(AppPreferenceKey.soundEnabled) private var soundEnabled = true
   @AppStorage(AppPreferenceKey.hapticsEnabled) private var hapticsEnabled = true
   @AppStorage(AppPreferenceKey.restNotificationsEnabled) private var restNotificationsEnabled = true
+  @AppStorage(AppPreferenceKey.characterEnabled) private var characterEnabled = true
+  // @AppStorage(AppPreferenceKey.iCloudSyncEnabled) private var iCloudSyncEnabled = true
+  // @ObservedObject private var cloud = CloudSyncService.shared
   @State private var showUnitsSheet = false
   @State private var showImporter = false
   @State private var shareURL: IdentifiedURL?
   @State private var importMessage: String?
   @State private var importError: String?
+  @State private var isImportingHealth = false
+  @State private var confirmClearHistory = false
 
   private var measurementSystem: MeasurementSystem {
     MeasurementSystem(rawValue: measurementSystemRaw) ?? .metric
@@ -42,9 +48,11 @@ struct SettingsView: View {
           Toggle(isOn: $soundEnabled) {
             Label("Sound", systemImage: "speaker.wave.2.fill")
           }
+          // .onChange(of: soundEnabled) { _, _ in CloudPrefsSync.push() }
           Toggle(isOn: $hapticsEnabled) {
             Label("Haptics", systemImage: "iphone.radiowaves.left.and.right")
           }
+          // .onChange(of: hapticsEnabled) { _, _ in CloudPrefsSync.push() }
           Toggle(isOn: $restNotificationsEnabled) {
             Label("Rest Timer Alerts", systemImage: "bell.badge.fill")
           }
@@ -59,6 +67,39 @@ struct SettingsView: View {
         } footer: {
           Text("Sound and haptics play in-app. Rest timer alerts notify you when a rest finishes in the background.")
         }
+
+        Section {
+          Toggle(isOn: $characterEnabled) {
+            Label("Character", systemImage: "figure.arms.open")
+          }
+          .onChange(of: characterEnabled) { _, _ in
+            PhoneSyncService.shared.pushPreferences()
+          }
+        } header: {
+          Text("Character")
+        } footer: {
+          Text("Shows the character card on workouts and History, plus the Watch rest character page and rest animation.")
+        }
+
+        // Paid Apple Developer: restore iCloud
+        // Section {
+        //   Toggle(isOn: $iCloudSyncEnabled) {
+        //     Label("iCloud Sync", systemImage: "icloud.fill")
+        //   }
+        //   .onChange(of: iCloudSyncEnabled) { _, enabled in
+        //     CloudSyncService.shared.setEnabled(enabled)
+        //   }
+        //   HStack {
+        //     Text("Status")
+        //     Spacer()
+        //     Text(cloud.status.label)
+        //       .foregroundStyle(.secondary)
+        //   }
+        // } header: {
+        //   Text("iCloud")
+        // } footer: {
+        //   Text("Keeps routines, workout history, and your character backed up. Sign in with the same Apple ID to restore after reinstalling or on a new iPhone.")
+        // }
 
         Section {
           Button {
@@ -79,10 +120,33 @@ struct SettingsView: View {
           Text("CSV with columns routine, exercise, sets, reps, kg, rest. Same routine name updates that workout; new names are added.")
         }
 
+        Section {
+          Button {
+            Task { await importHealthHistory() }
+          } label: {
+            HStack {
+              Label("Import from Apple Health", systemImage: "heart.text.square")
+              Spacer()
+              if isImportingHealth {
+                ProgressView()
+              }
+            }
+          }
+          .disabled(isImportingHealth || !hkManager.isAvailable)
+
+          Button("Clear workout history", role: .destructive) {
+            confirmClearHistory = true
+          }
+          .disabled(store.sessions.isEmpty)
+        } header: {
+          Text("History")
+        } footer: {
+          Text("Import Traditional Strength Training workouts from Apple Health into History. Clearing history removes past sessions only — your routines stay.")
+        }
+
         Section("Data") {
           Button("Delete all routines", role: .destructive) {
-            store.routines.removeAll()
-            store.save()
+            store.deleteAllRoutines()
           }
         }
 
@@ -101,6 +165,7 @@ struct SettingsView: View {
       .navigationTitle("Settings")
       .qsLargeTitle()
       .preferredColorScheme(.dark)
+      // .onChange(of: measurementSystemRaw) { _, _ in CloudPrefsSync.push() }
       .sheet(isPresented: $showUnitsSheet) {
         UnitsOfMeasureSheet(selectionRaw: $measurementSystemRaw)
           .presentationDetents([.medium])
@@ -131,6 +196,36 @@ struct SettingsView: View {
       } message: {
         Text(importError ?? "")
       }
+      .alert("Clear workout history?", isPresented: $confirmClearHistory) {
+        Button("Clear", role: .destructive) {
+          store.clearHistory()
+        }
+        Button("Cancel", role: .cancel) {}
+      } message: {
+        Text("This removes past sessions from History. Your routines are not deleted.")
+      }
+    }
+  }
+
+  private func importHealthHistory() async {
+    guard !isImportingHealth else { return }
+    isImportingHealth = true
+    defer { isImportingHealth = false }
+    do {
+      let raw = try await hkManager.fetchTraditionalStrengthSessions()
+      let incoming = await hkManager.enrichSessionsWithCalories(raw)
+      let added = store.importHealthSessions(incoming)
+      if added == 0 {
+        importMessage = incoming.isEmpty
+          ? "No Traditional Strength Training workouts found in Apple Health."
+          : "Nothing new to import — everything is already in History."
+      } else {
+        importMessage = added == 1
+          ? "Imported 1 workout into History."
+          : "Imported \(added) workouts into History."
+      }
+    } catch {
+      importError = error.localizedDescription
     }
   }
 
@@ -352,4 +447,5 @@ struct MakerCard: View {
 #Preview {
   SettingsView()
     .environment(WorkoutStore())
+    .environmentObject(HealthKitManager())
 }

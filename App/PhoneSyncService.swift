@@ -36,15 +36,44 @@ final class PhoneSyncService: NSObject, WCSessionDelegate {
     guard WCSession.default.activationState == .activated else { return }
     let routines = pendingRoutines ?? routinesProvider?() ?? []
     guard let data = try? JSONEncoder().encode(RoutinesWirePayload(routines: routines)) else { return }
-    let ctx: [String: Any] = ["qsRoutines": data]
+    var ctx: [String: Any] = ["qsRoutines": data]
+    ctx.merge(Self.preferencesPayload()) { _, new in new }
     try? WCSession.default.updateApplicationContext(ctx)
     WCSession.default.transferUserInfo(ctx)
   }
 
+  /// Sync Character (and future) prefs to Watch without waiting for a routines push.
+  func pushPreferences() {
+    guard WCSession.isSupported() else { return }
+    activate()
+    Task { @MainActor in
+      flushPendingRoutinesIfReady()
+      // CloudPrefsSync.push()
+    }
+  }
+
+  private static func preferencesPayload() -> [String: Any] {
+    let defaults = UserDefaults.standard
+    let characterEnabled = defaults.object(forKey: AppPreferenceKey.characterEnabled) as? Bool ?? true
+    let name = defaults.string(forKey: AppPreferenceKey.characterName) ?? CharacterDefaults.name
+    let catchphrase = defaults.string(forKey: AppPreferenceKey.characterCatchphrase) ?? CharacterDefaults.catchphrase
+    let category = defaults.string(forKey: AppPreferenceKey.characterCategory) ?? CharacterDefaults.category
+    return [
+      "qsCharacterEnabled": characterEnabled,
+      "qsCharacterName": name,
+      "qsCharacterCatchphrase": catchphrase,
+      "qsCharacterCategory": category,
+    ]
+  }
+
   private func routinesWireReply() -> [String: Any] {
     let routines = routinesProvider?() ?? pendingRoutines ?? []
-    guard let data = try? JSONEncoder().encode(RoutinesWirePayload(routines: routines)) else { return [:] }
-    return ["qsRoutines": data]
+    guard let data = try? JSONEncoder().encode(RoutinesWirePayload(routines: routines)) else {
+      return Self.preferencesPayload()
+    }
+    var reply: [String: Any] = ["qsRoutines": data]
+    reply.merge(Self.preferencesPayload()) { _, new in new }
+    return reply
   }
 
   func pushSession(_ payload: SessionSyncPayload) {
@@ -67,9 +96,10 @@ final class PhoneSyncService: NSObject, WCSessionDelegate {
     WCSession.default.transferUserInfo(msg)
   }
 
-  func pushSessionEnd(routineId: UUID) {
+  func pushSessionEnd(routineId: UUID, activeCalories: Double? = nil) {
     guard WCSession.default.activationState == .activated else { return }
-    guard let data = try? JSONEncoder().encode(routineId) else { return }
+    let payload = SessionEndPayload(routineId: routineId, activeCalories: activeCalories)
+    guard let data = try? JSONEncoder().encode(payload) else { return }
     let msg: [String: Any] = ["qsSessionEnd": data]
     if WCSession.default.isReachable {
       WCSession.default.sendMessage(msg, replyHandler: nil) { _ in }
@@ -90,9 +120,16 @@ final class PhoneSyncService: NSObject, WCSessionDelegate {
        let routine = try? JSONDecoder().decode(WorkoutRoutine.self, from: data) {
       NotificationCenter.default.post(name: .quickSetRemoteSessionStart, object: routine)
     }
-    if let data = dict["qsSessionEnd"] as? Data,
-       let routineId = try? JSONDecoder().decode(UUID.self, from: data) {
-      NotificationCenter.default.post(name: .quickSetRemoteSessionEnd, object: routineId)
+    if let data = dict["qsSessionEnd"] as? Data {
+      if let payload = try? JSONDecoder().decode(SessionEndPayload.self, from: data) {
+        NotificationCenter.default.post(name: .quickSetRemoteSessionEnd, object: payload)
+      } else if let routineId = try? JSONDecoder().decode(UUID.self, from: data) {
+        // Backward compatible with older Watch builds.
+        NotificationCenter.default.post(
+          name: .quickSetRemoteSessionEnd,
+          object: SessionEndPayload(routineId: routineId, activeCalories: nil)
+        )
+      }
     }
   }
 

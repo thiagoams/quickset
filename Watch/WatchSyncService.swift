@@ -86,9 +86,10 @@ final class WatchSyncService: NSObject, WCSessionDelegate {
     WCSession.default.transferUserInfo(msg)
   }
 
-  func pushSessionEnd(routineId: UUID) {
+  func pushSessionEnd(routineId: UUID, activeCalories: Double? = nil) {
     guard WCSession.default.activationState == .activated else { return }
-    guard let data = try? JSONEncoder().encode(routineId) else { return }
+    let payload = SessionEndPayload(routineId: routineId, activeCalories: activeCalories)
+    guard let data = try? JSONEncoder().encode(payload) else { return }
     let msg: [String: Any] = ["qsSessionEnd": data]
     if WCSession.default.isReachable {
       WCSession.default.sendMessage(msg, replyHandler: nil) { _ in }
@@ -112,6 +113,18 @@ final class WatchSyncService: NSObject, WCSessionDelegate {
 
   @MainActor
   private func ingest(_ dict: [String: Any]) {
+    if let enabled = dict["qsCharacterEnabled"] as? Bool {
+      UserDefaults.standard.set(enabled, forKey: AppPreferenceKey.characterEnabled)
+    }
+    if let name = dict["qsCharacterName"] as? String, !name.isEmpty {
+      UserDefaults.standard.set(name, forKey: AppPreferenceKey.characterName)
+    }
+    if let catchphrase = dict["qsCharacterCatchphrase"] as? String, !catchphrase.isEmpty {
+      UserDefaults.standard.set(catchphrase, forKey: AppPreferenceKey.characterCatchphrase)
+    }
+    if let category = dict["qsCharacterCategory"] as? String, !category.isEmpty {
+      UserDefaults.standard.set(category, forKey: AppPreferenceKey.characterCategory)
+    }
     if let data = dict["qsRoutines"] as? Data {
       applyRoutinesData(data)
     }
@@ -122,9 +135,12 @@ final class WatchSyncService: NSObject, WCSessionDelegate {
        let routine = try? JSONDecoder().decode(WorkoutRoutine.self, from: data) {
       NotificationCenter.default.post(name: .quickSetRemoteSessionStart, object: routine)
     }
-    if let data = dict["qsSessionEnd"] as? Data,
-       let routineId = try? JSONDecoder().decode(UUID.self, from: data) {
-      NotificationCenter.default.post(name: .quickSetRemoteSessionEnd, object: routineId)
+    if let data = dict["qsSessionEnd"] as? Data {
+      if let payload = try? JSONDecoder().decode(SessionEndPayload.self, from: data) {
+        NotificationCenter.default.post(name: .quickSetRemoteSessionEnd, object: payload.routineId)
+      } else if let routineId = try? JSONDecoder().decode(UUID.self, from: data) {
+        NotificationCenter.default.post(name: .quickSetRemoteSessionEnd, object: routineId)
+      }
     }
   }
 

@@ -21,6 +21,8 @@ struct ContentView: View {
         OnboardingView {
           Task { await finishOnboarding() }
         }
+        .environment(store)
+        .environmentObject(hkManager)
       }
     }
   }
@@ -73,6 +75,7 @@ struct ContentView: View {
             showWorkoutUI = false
           }
         )
+        .id(presented.routine.id)
         .persistentSystemOverlays(.visible)
         .environment(store)
         .environmentObject(hkManager)
@@ -87,7 +90,8 @@ struct ContentView: View {
     .environmentObject(hkManager)
     .onAppear { _ = WorkoutLiveActivityController.shared }
     .task {
-      // Defer sync so the UI paints first on physical devices (WC can block on launch).
+      // CloudSyncService.shared.bind(store: store)
+      // Defer Watch sync so the UI paints first on physical devices (WC can block on launch).
       try? await Task.sleep(for: .milliseconds(400))
       PhoneSyncService.shared.bind { store.routines }
       PhoneSyncService.shared.activate()
@@ -95,6 +99,7 @@ struct ContentView: View {
     .onChange(of: scenePhase) { _, phase in
       if phase == .active {
         PhoneSyncService.shared.pushRoutines(store.routines)
+        // CloudSyncService.shared.refreshFromCloud()
       }
     }
     .onReceive(NotificationCenter.default.publisher(for: .quickSetRemoteSessionStart)) { note in
@@ -108,13 +113,18 @@ struct ContentView: View {
       WorkoutLiveActivityController.shared.start(routine: routine, completed: [:])
     }
     .onReceive(NotificationCenter.default.publisher(for: .quickSetRemoteSessionEnd)) { note in
-      guard let rid = note.object as? UUID else { return }
-      guard store.activeSession?.routineId == rid else { return }
-      store.finishSession(activeCalories: hkManager.activeCalories)
+      guard let payload = note.object as? SessionEndPayload else { return }
+      guard store.activeSession?.routineId == payload.routineId else { return }
+      let start = store.activeSession?.startDate
+      let end = Date()
+      store.finishSession(activeCalories: payload.activeCalories ?? hkManager.activeCalories)
       hkManager.stopWorkout()
       presentedWorkout = nil
       showWorkoutUI = false
       WorkoutLiveActivityController.shared.end()
+      if let start {
+        Task { await backfillCaloriesIfNeeded(start: start, end: end) }
+      }
     }
     .onChange(of: store.routines.map(\.id)) { _, ids in
       if let presented = presentedWorkout, !ids.contains(presented.routine.id) {
@@ -128,22 +138,23 @@ struct ContentView: View {
   private func finishOnboarding() async {
     await hkManager.requestAuthorization()
     await AppPermissions.requestNotifications()
+    PhoneSyncService.shared.bind { store.routines }
+    PhoneSyncService.shared.activate()
+    PhoneSyncService.shared.pushRoutines(store.routines)
+    PhoneSyncService.shared.pushPreferences()
     onboardingCompleted = true
   }
 
   /// Green routine card — open the screen in preview (not tracking yet).
   private func openWorkout(routine: WorkoutRoutine) {
-    if store.activeSession != nil {
-      resumeWorkout()
-      return
-    }
-    presentedWorkout = PresentedWorkout(routine: routine, startsActive: false)
+    let isActive = store.activeSession?.routineId == routine.id
+    presentedWorkout = PresentedWorkout(routine: routine, startsActive: isActive)
     showWorkoutUI = true
   }
 
   /// Blue home tile — open already started.
   private func startWorkout(routine: WorkoutRoutine) {
-    if store.activeSession != nil {
+    if store.activeSession?.routineId == routine.id {
       resumeWorkout()
       return
     }
@@ -153,11 +164,10 @@ struct ContentView: View {
   }
 
   private func resumeWorkout() {
-    if presentedWorkout == nil, let session = store.activeSession {
-      let routine = store.routines.first(where: { $0.id == session.routineId })
-        ?? WorkoutRoutine(id: session.routineId, name: session.routineName, exercises: [])
-      presentedWorkout = PresentedWorkout(routine: routine, startsActive: true)
-    }
+    guard let session = store.activeSession else { return }
+    let routine = store.routines.first(where: { $0.id == session.routineId })
+      ?? WorkoutRoutine(id: session.routineId, name: session.routineName, exercises: [])
+    presentedWorkout = PresentedWorkout(routine: routine, startsActive: true)
     showWorkoutUI = true
   }
 
@@ -170,20 +180,37 @@ struct ContentView: View {
   }
 
   private func beginWorkout(routine: WorkoutRoutine) {
+    if let existing = store.activeSession, existing.routineId != routine.id {
+      endWorkout(routineId: existing.routineId)
+    }
     store.startSession(routine: routine)
+    // Watch owns the HealthKit workout (optical HR + Fitness zones).
+    // Falls back to a local iPhone session only if startWatchApp fails.
     hkManager.startWorkout()
-    // Bring Watch app to the front as the active workout (HKWorkoutSession handoff).
-    hkManager.launchWatchAppForWorkout()
     PhoneSyncService.shared.pushSessionStart(routine)
     WorkoutLiveActivityController.shared.start(routine: routine, completed: [:])
   }
 
   private func endWorkout(routineId: UUID) {
+    let start = store.activeSession?.startDate
     let calories = hkManager.activeCalories
-    PhoneSyncService.shared.pushSessionEnd(routineId: routineId)
+    PhoneSyncService.shared.pushSessionEnd(routineId: routineId, activeCalories: calories)
     store.finishSession(activeCalories: calories)
     hkManager.stopWorkout()
     WorkoutLiveActivityController.shared.end()
+    if let start {
+      Task { await backfillCaloriesIfNeeded(start: start, end: Date()) }
+    }
+  }
+
+  /// Watch owns HealthKit energy — after it finishes saving, pull kcal into History.
+  private func backfillCaloriesIfNeeded(start: Date, end: Date) async {
+    try? await Task.sleep(for: .seconds(2.5))
+    guard let kcal = await hkManager.activeEnergy(from: start.addingTimeInterval(-30), to: end.addingTimeInterval(30))
+    else { return }
+    await MainActor.run {
+      store.updateLatestSessionCalories(kcal, matchingStart: start)
+    }
   }
 
   /// Routine was removed while its session screen was still up (or a live session

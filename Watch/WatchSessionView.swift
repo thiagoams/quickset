@@ -1,4 +1,5 @@
 import SwiftUI
+import WatchKit
 
 struct WatchSessionView: View {
   let routine: WorkoutRoutine
@@ -13,10 +14,12 @@ struct WatchSessionView: View {
 
   @EnvironmentObject private var hkManager: HealthKitManager
   @AppStorage(AppPreferenceKey.characterName) private var characterName = "BENSINHO"
+  @AppStorage(AppPreferenceKey.characterEnabled) private var characterEnabled = true
   @State private var isStarted: Bool
   @State private var completedSets: [UUID: Int] = [:]
   @State private var restTimer = RestTimerManager()
   @State private var activeExerciseId: UUID?
+  @State private var sessionStartedAt: Date?
   @State private var elapsed: TimeInterval = 0
   @State private var elapsedTimer: Timer?
   @Environment(\.scenePhase) private var scenePhase
@@ -24,11 +27,14 @@ struct WatchSessionView: View {
   @State private var restGeneration: UInt64 = 0
   @State private var localRestStartedAt = Date.distantPast
   @State private var lastAppliedRestGeneration: UInt64 = 0
+  @State private var lastAppliedCountsSentAt = Date.distantPast
   @State private var restSheetExercise: ExerciseTemplate?
   @State private var showFreeRest = false
   @State private var showStartWorkoutAlert = false
   @State private var pendingRestExercise: ExerciseTemplate?
   @State private var isCelebrating = false
+  @State private var startSpeechToken = 0
+  @State private var speechText = CharacterSpeechLine.start
 
   init(
     routine: WorkoutRoutine,
@@ -50,12 +56,7 @@ struct WatchSessionView: View {
   var body: some View {
     ScrollView {
       VStack(alignment: .leading, spacing: 0) {
-        if !allSetsComplete {
-          sessionControlButton
-            .padding(.bottom, isStarted ? 10 : 12)
-        }
-
-        if isStarted {
+        if isStarted, characterEnabled {
           CharacterProgressCard(
             name: characterName,
             progress: CharacterProgress(
@@ -65,13 +66,24 @@ struct WatchSessionView: View {
             heartRate: hkManager.heartRate,
             zone: hkManager.heartRateZone,
             style: .watch,
-            restStartedAt: restTimer.isActive ? restTimer.startedAt : nil
+            elapsed: elapsed,
+            activeCalories: hkManager.activeCalories,
+            restStartedAt: restTimer.isActive ? restTimer.startedAt : nil,
+            startSpeechToken: startSpeechToken,
+            speechText: speechText
           )
-          .padding(.bottom, 12)
+          .padding(.bottom, 10)
+          .transition(.push(from: .top))
+        }
 
+        if !allSetsComplete {
+          sessionControlButton
+            .padding(.bottom, isStarted ? 10 : 12)
+        }
+
+        if isStarted, !characterEnabled {
           sessionStats
             .padding(.bottom, 16)
-            .transition(.opacity.combined(with: .move(edge: .top)))
         }
 
         ForEach(routine.exercises) { exercise in
@@ -98,7 +110,7 @@ struct WatchSessionView: View {
       .padding(.horizontal, 4)
       .padding(.bottom, 8)
       .frame(maxWidth: .infinity, alignment: .leading)
-      .animation(.easeInOut(duration: 0.25), value: isStarted)
+      .animation(.spring(response: 0.58, dampingFraction: 0.76), value: isStarted)
     }
     .background(Color.black)
     .navigationTitle(routine.name)
@@ -115,11 +127,13 @@ struct WatchSessionView: View {
     .navigationDestination(item: $restSheetExercise) { exercise in
       WatchRestView(
         exercise: exercise,
-        completed: completedSets[exercise.id] ?? 0,
+        completedSets: $completedSets,
         isActiveExercise: activeExerciseId == exercise.id,
         restTimer: restTimer,
         sessionCompletedSets: sessionCompletedSets,
         sessionTargetSets: sessionTargetSets,
+        speechToken: startSpeechToken,
+        speechText: speechText,
         onRest: { startRest(exercise: exercise) },
         onSkip: {
           restTimer.skip()
@@ -132,6 +146,9 @@ struct WatchSessionView: View {
           if (completedSets[exercise.id] ?? 0) >= exercise.targetSets {
             restSheetExercise = nil
           }
+        },
+        onUncompleteSet: { index in
+          uncompleteSet(exercise: exercise, at: index)
         }
       )
     }
@@ -162,10 +179,17 @@ struct WatchSessionView: View {
       beginTrackingClock()
     }
     .onChange(of: scenePhase) { _, phase in
-      if phase == .active { restTimer.checkOnForeground() }
+      if phase == .active {
+        if isStarted { refreshElapsed() }
+        restTimer.checkOnForeground()
+      }
     }
     .onChange(of: restTimer.isFinished) { _, finished in
       if finished { pushLocalSession() }
+    }
+    .onChange(of: hkManager.heartRate) { _, _ in
+      // Keep iPhone rest sheet zone-colored while Watch owns the optical HR.
+      if isStarted, restTimer.isActive { pushLocalSession() }
     }
     .onChange(of: allSetsComplete) { _, done in
       if done { clearRestForCompletion() }
@@ -200,13 +224,27 @@ struct WatchSessionView: View {
 
   private var sessionControlButton: some View {
     Button(action: isStarted ? endSession : beginSession) {
-      Text(isStarted ? "END" : "START WORKOUT")
-        .font(.system(size: 15, weight: .black))
-        .foregroundStyle(.black)
-        .frame(maxWidth: .infinity)
-        .padding(.vertical, 12)
-        .background(isStarted ? Color.red : Color.routineGreen)
-        .clipShape(RoundedRectangle(cornerRadius: 10))
+      HStack(spacing: 4) {
+        if isStarted {
+          Image(systemName: "xmark")
+            .font(.system(size: 11, weight: .black))
+          Text("END")
+        } else {
+          Text("START")
+          Image(systemName: "chevron.forward.2")
+            .font(.system(size: 11, weight: .black))
+        }
+      }
+      .font(.system(size: 15, weight: .black))
+      .foregroundStyle(.black)
+      .frame(maxWidth: .infinity)
+      .padding(.vertical, 12)
+      .background(isStarted ? Color.red : Color.routineGreen)
+      .overlay(alignment: .bottom) {
+        Color.black.opacity(0.25)
+          .frame(height: 5)
+      }
+      .clipShape(RoundedRectangle(cornerRadius: 12))
     }
     .buttonStyle(.plain)
   }
@@ -254,10 +292,24 @@ struct WatchSessionView: View {
 
   private func beginSession() {
     guard !isStarted else { return }
-    isStarted = true
+    playStartHaptic()
+    withAnimation(.spring(response: 0.58, dampingFraction: 0.76)) {
+      isStarted = true
+    }
+    sessionStartedAt = Date()
     elapsed = 0
+    if characterEnabled {
+      speechText = CharacterSpeechLine.start
+      startSpeechToken += 1
+    }
     onBegin()
     beginTrackingClock()
+  }
+
+  private func playStartHaptic() {
+    let hapticsOn = UserDefaults.standard.object(forKey: AppPreferenceKey.hapticsEnabled) as? Bool ?? true
+    guard hapticsOn else { return }
+    WKInterfaceDevice.current().play(.success)
   }
 
   private func requestRest(for exercise: ExerciseTemplate) {
@@ -284,18 +336,37 @@ struct WatchSessionView: View {
     guard isStarted else { return }
     elapsedTimer?.invalidate()
     elapsedTimer = nil
+    sessionStartedAt = nil
     restTimer.reset()
     activeExerciseId = nil
     restSheetExercise = nil
     showFreeRest = false
-    isStarted = false
+    withAnimation(.spring(response: 0.5, dampingFraction: 0.86)) {
+      isStarted = false
+    }
     onEnd()
   }
 
   private func beginTrackingClock() {
+    let start = sessionStartedAt
+      ?? hkManager.workoutStartDate
+      ?? Date()
+    sessionStartedAt = start
+    elapsed = max(0, Date().timeIntervalSince(start))
     elapsedTimer?.invalidate()
-    elapsedTimer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { _ in elapsed += 1 }
+    let timer = Timer(timeInterval: 1, repeats: true) { _ in
+      elapsed = max(0, Date().timeIntervalSince(start))
+    }
+    RunLoop.main.add(timer, forMode: .common)
+    elapsedTimer = timer
     pushLocalSession()
+  }
+
+  private func refreshElapsed() {
+    let start = sessionStartedAt ?? hkManager.workoutStartDate
+    guard let start else { return }
+    sessionStartedAt = start
+    elapsed = max(0, Date().timeIntervalSince(start))
   }
 
   private var sessionCompletedSets: Int {
@@ -348,18 +419,30 @@ struct WatchSessionView: View {
       restRemaining: restRem,
       restExerciseId: restEx,
       sentAt: Date(),
-      restGeneration: restGeneration
+      restGeneration: restGeneration,
+      heartRate: hkManager.heartRate
     )
   }
 
   private func pushLocalSession() {
     guard isStarted, !isApplyingRemote else { return }
-    WatchSyncService.shared.pushSession(makeSessionPayload())
+    let payload = makeSessionPayload()
+    if let sentAt = payload.sentAt {
+      lastAppliedCountsSentAt = max(lastAppliedCountsSentAt, sentAt)
+    }
+    WatchSyncService.shared.pushSession(payload)
   }
 
   private func startRest(exercise: ExerciseTemplate) {
     guard isStarted, !isApplyingRemote else { return }
-    completedSets[exercise.id] = (completedSets[exercise.id] ?? 0) + 1
+    let already = completedSets[exercise.id] ?? 0
+    if already < exercise.targetSets {
+      completedSets[exercise.id] = already + 1
+      if characterEnabled {
+        speechText = CharacterSpeechLine.logSet
+        startSpeechToken += 1
+      }
+    }
     if allSetsComplete {
       clearRestForCompletion()
       pushLocalSession()
@@ -374,6 +457,20 @@ struct WatchSessionView: View {
     pushLocalSession()
   }
 
+  /// Undo a completed set square (and any after it). Cancels rest if this exercise was resting.
+  private func uncompleteSet(exercise: ExerciseTemplate, at index: Int) {
+    guard isStarted, !isApplyingRemote else { return }
+    let current = completedSets[exercise.id] ?? 0
+    guard index < current else { return }
+    completedSets[exercise.id] = index
+
+    if activeExerciseId == exercise.id, restTimer.isActive || restTimer.isFinished {
+      restTimer.reset()
+      activeExerciseId = nil
+    }
+    pushLocalSession()
+  }
+
   private func applyRemote(_ p: SessionSyncPayload) {
     guard p.routineId == routine.id else { return }
     let remoteGen = p.restGeneration ?? 0
@@ -381,8 +478,15 @@ struct WatchSessionView: View {
 
     isApplyingRemote = true
     defer { isApplyingRemote = false }
-    for (id, n) in p.completedByExercise {
-      completedSets[id] = max(completedSets[id] ?? 0, n)
+    if sentAt >= lastAppliedCountsSentAt {
+      lastAppliedCountsSentAt = sentAt
+      for (id, n) in p.completedByExercise {
+        completedSets[id] = max(0, n)
+      }
+    } else {
+      for (id, n) in p.completedByExercise {
+        completedSets[id] = max(completedSets[id] ?? 0, n)
+      }
     }
     if let rem = p.restRemaining, rem >= 1 {
       if remoteGen < lastAppliedRestGeneration { return }
@@ -467,6 +571,7 @@ struct WatchExerciseCard: View {
             setSquare(number: i + 1, done: i < completedSets)
           }
         }
+        .id(completedSets)
       }
 
       if let time = timeDisplay {
@@ -479,32 +584,40 @@ struct WatchExerciseCard: View {
           .animation(.linear(duration: 0.1), value: time)
       }
 
-      if isActiveRest {
-        Button("Skip") { onSkip() }
-          .buttonStyle(.bordered)
-          .font(.body.bold())
-      } else if allDone {
-        HStack(spacing: 6) {
+      if allDone {
+        HStack(alignment: .center, spacing: 6) {
           Image(systemName: "checkmark")
           Text("Completed")
-            .font(.qsNumber(17))
         }
+        .font(.qsNumber(17))
         .foregroundStyle(.white)
         .frame(maxWidth: .infinity)
         .padding(.vertical, 10)
         .background(Color.brand)
+        .overlay(alignment: .bottom) {
+          Color.black.opacity(0.25)
+            .frame(height: 5)
+        }
         .clipShape(RoundedRectangle(cornerRadius: 10))
+      } else if isActiveRest {
+        Button("Skip") { onSkip() }
+          .buttonStyle(.bordered)
+          .font(.body.bold())
       } else {
         Button(action: onRest) {
-          HStack(spacing: 6) {
-            Image(systemName: "play.fill")
-            Text("Rest \(exercise.restSeconds)s")
-              .font(.qsNumber(17))
+          HStack(alignment: .center, spacing: 6) {
+            Image(systemName: "dumbbell.fill")
+            Text("Log Set")
           }
+          .font(.qsNumber(17))
           .foregroundStyle(.white)
           .frame(maxWidth: .infinity)
           .padding(.vertical, 10)
           .background(Color.brand.opacity(canRest ? 1 : 0.35))
+          .overlay(alignment: .bottom) {
+            Color.black.opacity(0.25)
+              .frame(height: 5)
+          }
           .clipShape(RoundedRectangle(cornerRadius: 10))
         }
         .buttonStyle(.plain)

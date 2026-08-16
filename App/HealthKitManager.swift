@@ -1,14 +1,20 @@
 import Foundation
 import HealthKit
 
+/// iPhone companion HealthKit. The Watch owns the live workout (optical HR +
+/// Fitness heart-rate zones). This manager only hands the session off to Watch
+/// via `startWatchApp`, and mirrors calories/HR only if a local session exists
+/// as a fallback when Watch is unreachable.
 class HealthKitManager: NSObject, ObservableObject {
   @Published var heartRate: Double?
   @Published var activeCalories: Double?
   @Published private(set) var heartRateZone: HeartRateZone?
+  @Published private(set) var workoutStartDate: Date?
 
   private let store = HKHealthStore()
   private var session: HKWorkoutSession?
   private var builder: HKLiveWorkoutBuilder?
+  private var isFinishing = false
 
   var isAvailable: Bool { HKHealthStore.isHealthDataAvailable() }
 
@@ -19,34 +25,317 @@ class HealthKitManager: NSObject, ObservableObject {
       HKQuantityType(.activeEnergyBurned),
       HKObjectType.workoutType(),
     ]
-    let read: Set<HKObjectType> = [
+    var read: Set<HKObjectType> = [
       HKQuantityType(.heartRate),
+      HKQuantityType(.restingHeartRate),
       HKQuantityType(.activeEnergyBurned),
       HKObjectType.workoutType(),
     ]
+    if let dob = HKObjectType.characteristicType(forIdentifier: .dateOfBirth) {
+      read.insert(dob)
+    }
     try? await store.requestAuthorization(toShare: share, read: read)
   }
 
+  /// Prefer Watch as the HealthKit workout owner. Falls back to a local session
+  /// only if `startWatchApp` fails (no Watch / not reachable).
   func startWorkout() {
-    guard isAvailable else { return }
-    let config = Self.defaultConfiguration()
-    do {
-      session = try HKWorkoutSession(healthStore: store, configuration: config)
-      builder = session?.associatedWorkoutBuilder()
-      builder?.dataSource = HKLiveWorkoutDataSource(healthStore: store, workoutConfiguration: config)
-      session?.delegate = self
-      builder?.delegate = self
-      let now = Date()
-      session?.startActivity(with: now)
-      builder?.beginCollection(withStart: now) { _, _ in }
-    } catch {
-      print("HealthKit workout start failed: \(error)")
+    launchWatchAppForWorkout(fallbackToLocal: true)
+  }
+
+  /// Heart rate mirrored from Watch during a companion workout (no local HK session).
+  func applyMirroredHeartRate(_ bpm: Double?) {
+    guard let bpm, let sanitized = Self.sanitize(bpm, max: 300) else { return }
+    heartRate = sanitized
+    heartRateZone = .estimated(from: sanitized)
+  }
+
+  /// Reads Traditional Strength Training workouts from Apple Health for History.
+  /// Skips samples written by this app (already logged via `finishSession`).
+  func fetchTraditionalStrengthSessions(yearsBack: Int = 2) async throws -> [WorkoutSession] {
+    guard isAvailable else { return [] }
+    // Re-request read access in case the user skipped workouts earlier.
+    try? await store.requestAuthorization(
+      toShare: [],
+      read: [HKObjectType.workoutType(), HKQuantityType(.activeEnergyBurned)]
+    )
+
+    let start = Calendar.current.date(byAdding: .year, value: -yearsBack, to: Date()) ?? .distantPast
+    let typePredicate = HKQuery.predicateForWorkouts(with: .traditionalStrengthTraining)
+    let datePredicate = HKQuery.predicateForSamples(withStart: start, end: Date(), options: .strictStartDate)
+    let predicate = NSCompoundPredicate(andPredicateWithSubpredicates: [typePredicate, datePredicate])
+    let sort = NSSortDescriptor(key: HKSampleSortIdentifierStartDate, ascending: false)
+    let ourBundle = Bundle.main.bundleIdentifier
+
+    let samples: [HKSample] = try await withCheckedThrowingContinuation { continuation in
+      let query = HKSampleQuery(
+        sampleType: .workoutType(),
+        predicate: predicate,
+        limit: HKObjectQueryNoLimit,
+        sortDescriptors: [sort]
+      ) { _, results, error in
+        if let error {
+          continuation.resume(throwing: error)
+          return
+        }
+        continuation.resume(returning: results ?? [])
+      }
+      store.execute(query)
+    }
+
+    return samples.compactMap { sample -> WorkoutSession? in
+      guard let workout = sample as? HKWorkout else { return nil }
+      if let ourBundle,
+         workout.sourceRevision.source.bundleIdentifier == ourBundle {
+        return nil
+      }
+
+      let brand = (workout.metadata?[HKMetadataKeyWorkoutBrandName] as? String)?
+        .trimmingCharacters(in: .whitespacesAndNewlines)
+      let sourceName = workout.sourceRevision.source.name
+        .trimmingCharacters(in: .whitespacesAndNewlines)
+      let name: String = {
+        if let brand, !brand.isEmpty { return brand }
+        if !sourceName.isEmpty { return sourceName }
+        return "Strength Training"
+      }()
+
+      return WorkoutSession(
+        id: UUID(),
+        routineId: workout.uuid,
+        routineName: name,
+        startDate: workout.startDate,
+        endDate: workout.endDate,
+        entries: [],
+        activeCalories: nil,
+        healthKitUUID: workout.uuid
+      )
     }
   }
 
+  /// Enriches imported sessions with active energy (statistics can be empty until queried).
+  func enrichSessionsWithCalories(_ sessions: [WorkoutSession]) async -> [WorkoutSession] {
+    var result: [WorkoutSession] = []
+    for var session in sessions {
+      if session.activeCalories == nil {
+        let end = session.endDate ?? session.startDate.addingTimeInterval(3600)
+        session.activeCalories = await activeEnergy(
+          from: session.startDate.addingTimeInterval(-30),
+          to: end.addingTimeInterval(30)
+        )
+      }
+      result.append(session)
+    }
+    return result
+  }
+
+  /// Active energy for a time window (used to backfill History after Watch saves).
+  func activeEnergy(from start: Date, to end: Date) async -> Double? {
+    guard isAvailable, end > start else { return nil }
+    let type = HKQuantityType(.activeEnergyBurned)
+    let predicate = HKQuery.predicateForSamples(withStart: start, end: end, options: .strictStartDate)
+    return await withCheckedContinuation { continuation in
+      let query = HKStatisticsQuery(
+        quantityType: type,
+        quantitySamplePredicate: predicate,
+        options: .cumulativeSum
+      ) { _, stats, _ in
+        let value = stats?.sumQuantity()?.doubleValue(for: .kilocalorie())
+        continuation.resume(returning: value.flatMap { Self.sanitize($0, max: 50_000) })
+      }
+      store.execute(query)
+    }
+  }
+
+  /// Average BPM for a window. Returns nil when no samples exist.
+  func averageHeartRate(from start: Date, to end: Date) async -> Double? {
+    guard isAvailable, end > start else { return nil }
+    await requestHeartRateReadAccess()
+    let type = HKQuantityType(.heartRate)
+    let predicate = HKQuery.predicateForSamples(withStart: start, end: end, options: .strictStartDate)
+    let unit = HKUnit.count().unitDivided(by: .minute())
+    return await withCheckedContinuation { continuation in
+      let query = HKStatisticsQuery(
+        quantityType: type,
+        quantitySamplePredicate: predicate,
+        options: .discreteAverage
+      ) { _, stats, _ in
+        let value = stats?.averageQuantity()?.doubleValue(for: unit)
+        continuation.resume(returning: value.flatMap { Self.sanitize($0, max: 300) })
+      }
+      store.execute(query)
+    }
+  }
+
+  /// Fitness-style time-in-zone for a workout window (from Health heart-rate samples).
+  func heartRateZoneBreakdown(from start: Date, to end: Date) async -> HeartRateZoneBreakdown? {
+    guard isAvailable, end > start else { return nil }
+    await requestHeartRateReadAccess()
+
+    let samples = await heartRateSamples(from: start, to: end)
+    guard !samples.isEmpty else { return nil }
+
+    let profile = await heartRateZoneProfile()
+    let times = Self.timeInZones(samples: samples, end: end, boundaries: profile.boundaries)
+    let average = await averageHeartRate(from: start, to: end)
+      ?? samples.map(\.bpm).reduce(0, +) / Double(samples.count)
+
+    let rows: [HeartRateZoneBreakdown.Row] = HeartRateZone.allCases.map { zone in
+      let idx = zone.rawValue - 1
+      let lower: Int?
+      let upper: Int?
+      switch zone {
+      case .one:
+        lower = nil
+        upper = Int(profile.boundaries[0].rounded(.down))
+      case .two, .three, .four:
+        lower = Int(profile.boundaries[idx - 1].rounded(.down)) + 1
+        upper = Int(profile.boundaries[idx].rounded(.down))
+      case .five:
+        lower = Int(profile.boundaries[3].rounded(.down)) + 1
+        upper = nil
+      }
+      return HeartRateZoneBreakdown.Row(
+        zone: zone,
+        duration: times[idx],
+        lowerBPM: lower,
+        upperBPM: upper
+      )
+    }
+
+    return HeartRateZoneBreakdown(averageBPM: average, rows: rows)
+  }
+
+  private func requestHeartRateReadAccess() async {
+    var read: Set<HKObjectType> = [
+      HKQuantityType(.heartRate),
+      HKQuantityType(.restingHeartRate),
+    ]
+    if let dob = HKObjectType.characteristicType(forIdentifier: .dateOfBirth) {
+      read.insert(dob)
+    }
+    try? await store.requestAuthorization(toShare: [], read: read)
+  }
+
+  private func heartRateSamples(from start: Date, to end: Date) async -> [(date: Date, bpm: Double)] {
+    let type = HKQuantityType(.heartRate)
+    let predicate = HKQuery.predicateForSamples(withStart: start, end: end, options: .strictStartDate)
+    let sort = NSSortDescriptor(key: HKSampleSortIdentifierStartDate, ascending: true)
+    let unit = HKUnit.count().unitDivided(by: .minute())
+
+    let samples: [HKSample] = await withCheckedContinuation { continuation in
+      let query = HKSampleQuery(
+        sampleType: type,
+        predicate: predicate,
+        limit: HKObjectQueryNoLimit,
+        sortDescriptors: [sort]
+      ) { _, results, _ in
+        continuation.resume(returning: results ?? [])
+      }
+      store.execute(query)
+    }
+
+    return samples.compactMap { sample -> (Date, Double)? in
+      guard let quantity = sample as? HKQuantitySample else { return nil }
+      let bpm = quantity.quantity.doubleValue(for: unit)
+      guard let sanitized = Self.sanitize(bpm, max: 300) else { return nil }
+      return (quantity.startDate, sanitized)
+    }
+  }
+
+  private struct ZoneProfile {
+    /// Upper bounds for zones 1…4 (zone 5 is unbounded above).
+    var boundaries: [Double]
+  }
+
+  /// Prefer Karvonen (resting + max), else % of estimated max HR — same spirit as Watch / Fitness.
+  private func heartRateZoneProfile() async -> ZoneProfile {
+    let maxHR = estimatedMaximumHeartRate() ?? 190
+    let resting = await recentRestingHeartRate()
+
+    if let resting, maxHR > resting {
+      let reserve = maxHR - resting
+      let boundaries = [0.6, 0.7, 0.8, 0.9].map { resting + reserve * $0 }
+      return ZoneProfile(boundaries: boundaries)
+    }
+
+    return ZoneProfile(boundaries: [0.6, 0.7, 0.8, 0.9].map { maxHR * $0 })
+  }
+
+  private func estimatedMaximumHeartRate() -> Double? {
+    guard let components = try? store.dateOfBirthComponents(),
+          let birth = Calendar.current.date(from: components),
+          let age = Calendar.current.dateComponents([.year], from: birth, to: Date()).year,
+          (10...120).contains(age)
+    else { return nil }
+    return Double(220 - age)
+  }
+
+  private func recentRestingHeartRate() async -> Double? {
+    let type = HKQuantityType(.restingHeartRate)
+    let start = Calendar.current.date(byAdding: .day, value: -90, to: Date()) ?? .distantPast
+    let predicate = HKQuery.predicateForSamples(withStart: start, end: Date())
+    let unit = HKUnit.count().unitDivided(by: .minute())
+    return await withCheckedContinuation { continuation in
+      let query = HKStatisticsQuery(
+        quantityType: type,
+        quantitySamplePredicate: predicate,
+        options: .discreteAverage
+      ) { _, stats, _ in
+        let value = stats?.averageQuantity()?.doubleValue(for: unit)
+        continuation.resume(returning: value.flatMap { Self.sanitize($0, max: 220) })
+      }
+      store.execute(query)
+    }
+  }
+
+  /// Attribute each sample→next gap to the zone of the sample (Fitness-style estimate).
+  private static func timeInZones(
+    samples: [(date: Date, bpm: Double)],
+    end: Date,
+    boundaries: [Double]
+  ) -> [TimeInterval] {
+    var times = Array(repeating: TimeInterval(0), count: 5)
+    guard !samples.isEmpty, boundaries.count >= 4 else { return times }
+
+    for index in samples.indices {
+      let sample = samples[index]
+      let nextDate = index + 1 < samples.count ? samples[index + 1].date : end
+      let dt = max(0, nextDate.timeIntervalSince(sample.date))
+      guard dt > 0 else { continue }
+      times[zoneIndex(for: sample.bpm, boundaries: boundaries)] += dt
+    }
+    return times
+  }
+
+  private static func zoneIndex(for bpm: Double, boundaries: [Double]) -> Int {
+    switch bpm {
+    case ..<boundaries[0]: return 0
+    case ..<boundaries[1]: return 1
+    case ..<boundaries[2]: return 2
+    case ..<boundaries[3]: return 3
+    default: return 4
+    }
+  }
+
+  /// Fills missing kcal on already-imported / finished sessions.
+  func backfillMissingCalories(for sessions: [WorkoutSession]) async -> [(UUID, Double)] {
+    guard isAvailable else { return [] }
+    var updates: [(UUID, Double)] = []
+    for session in sessions where session.activeCalories == nil {
+      let end = session.endDate ?? session.startDate.addingTimeInterval(3600)
+      if let kcal = await activeEnergy(
+        from: session.startDate.addingTimeInterval(-60),
+        to: end.addingTimeInterval(60)
+      ) {
+        updates.append((session.id, kcal))
+      }
+    }
+    return updates
+  }
+
   /// Launches the Watch companion into the foreground for this workout.
-  /// Native HealthKit handoff — this is what puts the Watch app "on top".
-  func launchWatchAppForWorkout() {
+  func launchWatchAppForWorkout(fallbackToLocal: Bool = false) {
     guard isAvailable else { return }
     let config = Self.defaultConfiguration()
     Task {
@@ -54,7 +343,34 @@ class HealthKitManager: NSObject, ObservableObject {
         try await store.startWatchApp(toHandle: config)
       } catch {
         print("startWatchApp failed: \(error)")
+        if fallbackToLocal {
+          await MainActor.run { self.startLocalWorkout() }
+        }
       }
+    }
+  }
+
+  /// Local iPhone session — no optical HR, so Fitness won't show zone time.
+  /// Only used when Watch handoff fails.
+  private func startLocalWorkout() {
+    guard isAvailable, session == nil else { return }
+    let config = Self.defaultConfiguration()
+    do {
+      session = try HKWorkoutSession(healthStore: store, configuration: config)
+      builder = session?.associatedWorkoutBuilder()
+      let dataSource = HKLiveWorkoutDataSource(healthStore: store, workoutConfiguration: config)
+      dataSource.enableCollection(for: HKQuantityType(.heartRate), predicate: nil)
+      dataSource.enableCollection(for: HKQuantityType(.activeEnergyBurned), predicate: nil)
+      builder?.dataSource = dataSource
+      session?.delegate = self
+      builder?.delegate = self
+      let now = Date()
+      workoutStartDate = now
+      session?.startActivity(with: now)
+      builder?.beginCollection(withStart: now) { _, _ in }
+    } catch {
+      print("HealthKit local workout start failed: \(error)")
+      cleanupSessionState()
     }
   }
 
@@ -66,13 +382,45 @@ class HealthKitManager: NSObject, ObservableObject {
   }
 
   func stopWorkout() {
-    guard let session else { return }
-    session.end()
-    builder?.endCollection(withEnd: Date()) { [weak self] _, _ in
-      self?.builder?.finishWorkout { _, _ in }
+    guard let session else {
+      cleanupSessionState()
+      return
     }
-    self.session = nil
-    self.builder = nil
+    guard !isFinishing else { return }
+    isFinishing = true
+    session.stopActivity(with: Date())
+  }
+
+  private func finishBuilder(endDate: Date) {
+    guard let builder else {
+      session?.end()
+      DispatchQueue.main.async { self.cleanupSessionState() }
+      return
+    }
+    builder.endCollection(withEnd: endDate) { [weak self] _, error in
+      if let error {
+        print("HealthKit endCollection failed: \(error)")
+      }
+      builder.finishWorkout { [weak self] _, error in
+        if let error {
+          print("HealthKit finishWorkout failed: \(error)")
+        }
+        self?.session?.end()
+        DispatchQueue.main.async {
+          self?.cleanupSessionState()
+        }
+      }
+    }
+  }
+
+  private func cleanupSessionState() {
+    session = nil
+    builder = nil
+    isFinishing = false
+    workoutStartDate = nil
+    heartRate = nil
+    activeCalories = nil
+    heartRateZone = nil
   }
 
   private static func sanitize(_ value: Double, max: Double) -> Double? {
@@ -87,9 +435,25 @@ extension HealthKitManager: HKWorkoutSessionDelegate {
     didChangeTo toState: HKWorkoutSessionState,
     from fromState: HKWorkoutSessionState,
     date: Date
-  ) {}
+  ) {
+    DispatchQueue.main.async {
+      switch toState {
+      case .stopped:
+        self.finishBuilder(endDate: date)
+      case .running where self.workoutStartDate == nil:
+        self.workoutStartDate = self.builder?.startDate ?? date
+      default:
+        break
+      }
+    }
+  }
 
-  func workoutSession(_ workoutSession: HKWorkoutSession, didFailWithError error: Error) {}
+  func workoutSession(_ workoutSession: HKWorkoutSession, didFailWithError error: Error) {
+    print("HealthKit workout session failed: \(error)")
+    DispatchQueue.main.async {
+      self.cleanupSessionState()
+    }
+  }
 }
 
 extension HealthKitManager: HKLiveWorkoutBuilderDelegate {

@@ -44,7 +44,7 @@ struct HomeViewNew: View {
                     }
                 }
                 .padding(.horizontal, 16)
-                .padding(.bottom, 24)
+                .padding(.bottom, showRestTimer ? 340 : 24)
             }
             .background(Color.black)
             .foregroundStyle(.white)
@@ -75,6 +75,7 @@ struct HomeViewNew: View {
                 RestSheet(
                     timer: restTimer,
                     showsAdjustButtons: true,
+                    zone: nil,
                     onAdjust: { restTimer.adjust(by: $0) },
                     onSkip: {
                         restTimer.reset()
@@ -84,9 +85,9 @@ struct HomeViewNew: View {
                         showRestTimer = false
                     }
                 )
-                .presentationDetents([.height(310)])
-                .presentationCornerRadius(0)
-                .presentationDragIndicator(.hidden)
+                .presentationDetents([.height(328)])
+                .presentationDragIndicator(.visible)
+                .presentationBackgroundInteraction(.enabled(upThrough: .height(328)))
                 .presentationBackground(Color.brand)
             }
         }

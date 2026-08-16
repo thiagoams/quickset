@@ -6,12 +6,15 @@ class HealthKitManager: NSObject, ObservableObject {
   @Published var activeCalories: Double?
   @Published private(set) var isSessionRunning = false
   @Published private(set) var heartRateZone: HeartRateZone?
+  /// Wall-clock start of the live HK workout (source of truth for elapsed).
+  @Published private(set) var workoutStartDate: Date?
 
   private let store = HKHealthStore()
   private var session: HKWorkoutSession?
   private var builder: HKLiveWorkoutBuilder?
   private var restingHeartRate: Double?
   private var estimatedMaximumHeartRate: Double?
+  private var isFinishing = false
 
   var isAvailable: Bool { HKHealthStore.isHealthDataAvailable() }
 
@@ -33,8 +36,7 @@ class HealthKitManager: NSObject, ObservableObject {
   }
 
   /// Starts (or no-ops if already running) an HK workout session.
-  /// An active session is what keeps QuickSet in the Dock / Always On as the
-  /// current workout — the Watch equivalent of a Live Activity.
+  /// Watch owns the HealthKit workout so optical HR + zone time are recorded.
   func startWorkout(configuration: HKWorkoutConfiguration? = nil) {
     guard isAvailable else { return }
     if session != nil {
@@ -46,36 +48,35 @@ class HealthKitManager: NSObject, ObservableObject {
     do {
       session = try HKWorkoutSession(healthStore: store, configuration: config)
       builder = session?.associatedWorkoutBuilder()
-      builder?.dataSource = HKLiveWorkoutDataSource(healthStore: store, workoutConfiguration: config)
+      let dataSource = HKLiveWorkoutDataSource(healthStore: store, workoutConfiguration: config)
+      // Ensure HR is collected — required for Apple Fitness heart-rate zones.
+      dataSource.enableCollection(for: HKQuantityType(.heartRate), predicate: nil)
+      dataSource.enableCollection(for: HKQuantityType(.activeEnergyBurned), predicate: nil)
+      builder?.dataSource = dataSource
       session?.delegate = self
       builder?.delegate = self
       session?.prepare()
       let now = Date()
+      workoutStartDate = now
       session?.startActivity(with: now)
       builder?.beginCollection(withStart: now) { _, _ in }
       isSessionRunning = true
     } catch {
       print("HealthKit workout start failed: \(error)")
-      isSessionRunning = false
+      cleanupSessionState()
     }
   }
 
+  /// Ends the live session. Uses stopActivity → finish builder → end so HR samples
+  /// are flushed into the saved workout (zones won't appear otherwise).
   func stopWorkout() {
     guard let session else {
-      isSessionRunning = false
+      cleanupSessionState()
       return
     }
-    session.end()
-    builder?.endCollection(withEnd: Date()) { [weak self] _, _ in
-      self?.builder?.finishWorkout { _, _ in }
-      DispatchQueue.main.async {
-        self?.session = nil
-        self?.builder = nil
-        self?.isSessionRunning = false
-        self?.heartRate = nil
-        self?.activeCalories = nil
-      }
-    }
+    guard !isFinishing else { return }
+    isFinishing = true
+    session.stopActivity(with: Date())
   }
 
   /// Restores a workout session after the app crashed mid-workout.
@@ -91,19 +92,60 @@ class HealthKitManager: NSObject, ObservableObject {
       DispatchQueue.main.async {
         self.session = recovered
         self.builder = recovered.associatedWorkoutBuilder()
-        self.builder?.dataSource = HKLiveWorkoutDataSource(
+        let dataSource = HKLiveWorkoutDataSource(
           healthStore: self.store,
           workoutConfiguration: recovered.workoutConfiguration
         )
+        dataSource.enableCollection(for: HKQuantityType(.heartRate), predicate: nil)
+        dataSource.enableCollection(for: HKQuantityType(.activeEnergyBurned), predicate: nil)
+        self.builder?.dataSource = dataSource
         self.session?.delegate = self
         self.builder?.delegate = self
+        self.workoutStartDate = self.builder?.startDate ?? recovered.startDate
         self.isSessionRunning = recovered.state == .running || recovered.state == .prepared
       }
     }
   }
 
+  private func finishBuilder(endDate: Date) {
+    guard let builder else {
+      session?.end()
+      DispatchQueue.main.async { self.cleanupSessionState() }
+      return
+    }
+    builder.endCollection(withEnd: endDate) { [weak self] _, error in
+      if let error {
+        print("HealthKit endCollection failed: \(error)")
+      }
+      builder.finishWorkout { [weak self] workout, error in
+        if let error {
+          print("HealthKit finishWorkout failed: \(error)")
+        } else if workout == nil {
+          print("HealthKit finishWorkout returned nil workout")
+        }
+        self?.session?.end()
+        DispatchQueue.main.async {
+          self?.cleanupSessionState()
+        }
+      }
+    }
+  }
+
+  private func cleanupSessionState() {
+    session = nil
+    builder = nil
+    isSessionRunning = false
+    isFinishing = false
+    workoutStartDate = nil
+    heartRate = nil
+    activeCalories = nil
+    heartRateZone = nil
+  }
+
   private static func defaultConfiguration() -> HKWorkoutConfiguration {
     let config = HKWorkoutConfiguration()
+    // Indoor traditional strength matches the product; Apple Fitness zones still
+    // compute when enough HR samples are attached to the finished workout.
     config.activityType = .traditionalStrengthTraining
     config.locationType = .indoor
     return config
@@ -150,7 +192,12 @@ class HealthKitManager: NSObject, ObservableObject {
           let estimatedMaximumHeartRate,
           estimatedMaximumHeartRate > restingHeartRate
     else {
-      heartRateZone = nil
+      // Fall back so the UI still shows a zone while resting HR loads.
+      if let heartRate {
+        heartRateZone = .estimated(from: heartRate)
+      } else {
+        heartRateZone = nil
+      }
       return
     }
 
@@ -177,11 +224,19 @@ extension HealthKitManager: HKWorkoutSessionDelegate {
     date: Date
   ) {
     DispatchQueue.main.async {
-      self.isSessionRunning = (toState == .running || toState == .prepared)
-      if toState == .ended {
-        self.session = nil
-        self.builder = nil
+      switch toState {
+      case .running, .prepared:
+        self.isSessionRunning = true
+        if self.workoutStartDate == nil {
+          self.workoutStartDate = self.builder?.startDate ?? date
+        }
+      case .stopped:
+        // Apple's required order: stop → endCollection → finishWorkout → end.
+        self.finishBuilder(endDate: date)
+      case .ended:
         self.isSessionRunning = false
+      default:
+        break
       }
     }
   }
@@ -189,7 +244,7 @@ extension HealthKitManager: HKWorkoutSessionDelegate {
   func workoutSession(_ workoutSession: HKWorkoutSession, didFailWithError error: Error) {
     print("HealthKit workout session failed: \(error)")
     DispatchQueue.main.async {
-      self.isSessionRunning = false
+      self.cleanupSessionState()
     }
   }
 }

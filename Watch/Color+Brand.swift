@@ -8,12 +8,14 @@
 import Foundation
 import SwiftUI
 
-enum HeartRateZone: Int {
+enum HeartRateZone: Int, CaseIterable, Identifiable {
   case one = 1
   case two
   case three
   case four
   case five
+
+  var id: Int { rawValue }
 
   static func estimated(from bpm: Double, maxHR: Double = 190) -> HeartRateZone {
     let pct = bpm / max(maxHR, 1)
@@ -24,6 +26,47 @@ enum HeartRateZone: Int {
     case ..<0.9: return .four
     default: return .five
     }
+  }
+}
+
+/// Fitness-style time-in-zone summary for a History workout detail.
+struct HeartRateZoneBreakdown: Equatable {
+  struct Row: Equatable, Identifiable {
+    var zone: HeartRateZone
+    var duration: TimeInterval
+    /// Inclusive lower BPM bound; nil = open (Zone 1).
+    var lowerBPM: Int?
+    /// Inclusive upper BPM bound; nil = open (Zone 5).
+    var upperBPM: Int?
+
+    var id: Int { zone.rawValue }
+
+    var rangeLabel: String {
+      switch (lowerBPM, upperBPM) {
+      case (nil, let upper?):
+        return "<\(upper)BPM"
+      case (let lower?, nil):
+        return "\(lower)+BPM"
+      case (let lower?, let upper?):
+        return "\(lower)–\(upper)BPM"
+      default:
+        return "—"
+      }
+    }
+
+    var durationLabel: String {
+      let total = max(0, Int(duration.rounded()))
+      let m = total / 60
+      let s = total % 60
+      return String(format: "%02d:%02d", m, s)
+    }
+  }
+
+  var averageBPM: Double
+  var rows: [Row]
+
+  var maxDuration: TimeInterval {
+    rows.map(\.duration).max() ?? 0
   }
 }
 
@@ -44,6 +87,8 @@ extension ShapeStyle where Self == Color {
 }
 
 extension HeartRateZone {
+  var shortLabel: String { "Z\(rawValue)" }
+  var title: String { "Zone \(rawValue)" }
   var restColor: Color {
     switch self {
     case .one: return Color(red: 0.20, green: 0.65, blue: 0.96)

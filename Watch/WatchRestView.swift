@@ -1,22 +1,34 @@
 import SwiftUI
+import WatchKit
 
 /// Rest timer screen, pushed when the user opens an exercise from the session.
 /// The action button cycles through the set: Rest (start) -> Skip Rest (counting) -> GO LIFT (done).
 struct WatchRestView: View {
   let exercise: ExerciseTemplate
-  let completed: Int
+  @Binding var completedSets: [UUID: Int]
   /// Whether the shared rest timer currently belongs to this exercise.
   let isActiveExercise: Bool
   var restTimer: RestTimerManager
   var sessionCompletedSets: Int
   var sessionTargetSets: Int
+  var speechToken: Int = 0
+  var speechText: String = CharacterSpeechLine.start
   var onRest: () -> Void
   var onSkip: () -> Void
   var onGoLift: () -> Void
+  /// Tap a completed set square (0-based) to undo that set and any after it.
+  var onUncompleteSet: (Int) -> Void = { _ in }
+
+  private var completed: Int { completedSets[exercise.id] ?? 0 }
+  private var allSetsDone: Bool { completed >= exercise.targetSets }
 
   @EnvironmentObject private var hkManager: HealthKitManager
   @AppStorage(AppPreferenceKey.characterName) private var characterName = "BENSINHO"
+  @AppStorage(AppPreferenceKey.characterEnabled) private var characterEnabled = true
   @State private var selectedPage = 0
+  @State private var showBurst = false
+  @State private var burstToken = 0
+  @State private var burstDuration: TimeInterval = CharacterArt.watchRestOverlayDuration
 
   private enum Phase: Equatable {
     case idle      // waiting to start the next rest
@@ -52,30 +64,69 @@ struct WatchRestView: View {
   }
 
   var body: some View {
-    TabView(selection: $selectedPage) {
-      restPage
-        .tag(0)
-      characterPage
-        .tag(1)
+    Group {
+      if characterEnabled {
+        TabView(selection: $selectedPage) {
+          restPage
+            .tag(0)
+          characterPage
+            .tag(1)
+        }
+        .tabViewStyle(.verticalPage)
+      } else {
+        restPage
+      }
     }
-    .tabViewStyle(.verticalPage)
+    .overlay {
+      if characterEnabled, showBurst {
+        WatchRestBurstOverlay(
+          progress: CharacterProgress(
+            completedSets: sessionCompletedSets,
+            totalSets: sessionTargetSets
+          ),
+          duration: burstDuration,
+          speechText: speechText == CharacterSpeechLine.logSet ? speechText : nil,
+          speechToken: burstToken,
+          onDismiss: finishBurst
+        )
+      }
+    }
     .navigationTitle(exercise.name)
     .navigationBarTitleDisplayMode(.inline)
     .navigationBarBackButtonHidden(false)
     .toolbarColorScheme(zoneChromeScheme, for: .navigationBar)
+    .animation(.easeInOut(duration: 0.25), value: hkManager.heartRateZone)
     .task(id: phase) {
       guard phase == .finished else { return }
       try? await Task.sleep(for: .seconds(1.5))
       onGoLift()
     }
     .task(id: restTimer.isActive ? restTimer.startedAt : nil) {
-      guard let remaining = CharacterArt.watchRestPageRemaining(
-        since: restTimer.isActive ? restTimer.startedAt : nil
-      ) else { return }
-      selectedPage = 1
-      try? await Task.sleep(for: .seconds(remaining))
-      if selectedPage == 1 { selectedPage = 0 }
+      runBurstIfNeeded()
     }
+  }
+
+  private func runBurstIfNeeded() {
+    guard characterEnabled else {
+      finishBurst()
+      return
+    }
+    guard let remaining = CharacterArt.watchRestOverlayRemaining(
+      since: restTimer.isActive ? restTimer.startedAt : nil
+    ) else {
+      finishBurst()
+      return
+    }
+    burstToken += 1
+    burstDuration = remaining
+    showBurst = true
+  }
+
+  private func finishBurst() {
+    burstToken += 1
+    var transaction = Transaction()
+    transaction.animation = nil
+    withTransaction(transaction) { showBurst = false }
   }
 
   private var restPage: some View {
@@ -103,6 +154,8 @@ struct WatchRestView: View {
     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
     .animation(.easeInOut(duration: 0.2), value: phase)
     .containerBackground(zoneColor, for: .navigation)
+    // Force chrome redraw when zone changes mid-rest (watchOS can cache backgrounds).
+    .id(hkManager.heartRateZone?.rawValue ?? -1)
   }
 
   private var characterPage: some View {
@@ -115,7 +168,10 @@ struct WatchRestView: View {
       heartRate: hkManager.heartRate,
       zone: hkManager.heartRateZone,
       style: .watch,
-      restStartedAt: restTimer.isActive ? restTimer.startedAt : nil
+      activeCalories: hkManager.activeCalories,
+      restStartedAt: restTimer.isActive ? restTimer.startedAt : nil,
+      startSpeechToken: speechToken,
+      speechText: speechText
     )
     .containerBackground(Color.characterPurple, for: .navigation)
   }
@@ -126,34 +182,42 @@ struct WatchRestView: View {
         setSquare(index: i)
       }
     }
+    .id(completed)
   }
 
   private func setSquare(index: Int) -> some View {
     let done = index < completed
     let isNext = phase == .finished && index == completed
 
-    return Text("\(index + 1)")
-      .font(.qsNumber(17))
-      .foregroundStyle(done ? zoneColor : zoneForeground)
-      .frame(width: 30, height: 30)
-      .background(done ? Color.white : zoneForeground.opacity(isNext ? 0 : 0.25))
-      .clipShape(RoundedRectangle(cornerRadius: 8))
-      .overlay {
-        if isNext {
-          RoundedRectangle(cornerRadius: 8)
-            .strokeBorder(zoneForeground, lineWidth: 2)
+    return Button {
+      guard done else { return }
+      onUncompleteSet(index)
+    } label: {
+      Text("\(index + 1)")
+        .font(.qsNumber(17))
+        .foregroundStyle(done ? zoneColor : zoneForeground)
+        .frame(width: 30, height: 30)
+        .background(done ? Color.white : zoneForeground.opacity(isNext ? 0 : 0.25))
+        .clipShape(RoundedRectangle(cornerRadius: 8))
+        .overlay {
+          if isNext {
+            RoundedRectangle(cornerRadius: 8)
+              .strokeBorder(zoneForeground, lineWidth: 2)
+          }
         }
-      }
+    }
+    .buttonStyle(.plain)
+    .disabled(!done)
   }
 
   @ViewBuilder
   private var actionButton: some View {
     switch phase {
     case .idle:
-      Button(action: onRest) {
-        HStack(spacing: 6) {
-          Image(systemName: "play.fill")
-          Text("Rest")
+      if allSetsDone {
+        HStack(alignment: .center, spacing: 6) {
+          Image(systemName: "checkmark")
+          Text("Completed")
         }
         .font(.body.bold())
         .foregroundStyle(zoneColor)
@@ -161,8 +225,21 @@ struct WatchRestView: View {
         .padding(.vertical, 10)
         .background(.white)
         .clipShape(RoundedRectangle(cornerRadius: 10))
+      } else {
+        Button(action: onRest) {
+          HStack(alignment: .center, spacing: 6) {
+            Image(systemName: "dumbbell.fill")
+            Text("Log Set")
+          }
+          .font(.body.bold())
+          .foregroundStyle(zoneColor)
+          .frame(maxWidth: .infinity)
+          .padding(.vertical, 10)
+          .background(.white)
+          .clipShape(RoundedRectangle(cornerRadius: 10))
+        }
+        .buttonStyle(.plain)
       }
-      .buttonStyle(.plain)
 
     case .resting:
       Button(action: onSkip) {
@@ -221,7 +298,11 @@ struct WatchFreeRestView: View {
   @EnvironmentObject private var hkManager: HealthKitManager
   @Environment(\.dismiss) private var dismiss
   @AppStorage(AppPreferenceKey.characterName) private var characterName = "BENSINHO"
+  @AppStorage(AppPreferenceKey.characterEnabled) private var characterEnabled = true
   @State private var selectedPage = 0
+  @State private var showBurst = false
+  @State private var burstToken = 0
+  @State private var burstDuration: TimeInterval = CharacterArt.watchRestOverlayDuration
 
   private var isResting: Bool { restTimer.isActive }
   private var isFinished: Bool { restTimer.isFinished }
@@ -245,24 +326,43 @@ struct WatchFreeRestView: View {
   }
 
   var body: some View {
-    TabView(selection: $selectedPage) {
-      freeRestPage
-        .tag(0)
-      CharacterProgressCard(
-        name: characterName,
-        progress: CharacterProgress(
-          completedSets: sessionCompletedSets,
-          totalSets: sessionTargetSets
-        ),
-        heartRate: hkManager.heartRate,
-        zone: hkManager.heartRateZone,
-        style: .watch,
-        restStartedAt: restTimer.isActive ? restTimer.startedAt : nil
-      )
-      .containerBackground(Color.characterPurple, for: .navigation)
-      .tag(1)
+    Group {
+      if characterEnabled {
+        TabView(selection: $selectedPage) {
+          freeRestPage
+            .tag(0)
+          CharacterProgressCard(
+            name: characterName,
+            progress: CharacterProgress(
+              completedSets: sessionCompletedSets,
+              totalSets: sessionTargetSets
+            ),
+            heartRate: hkManager.heartRate,
+            zone: hkManager.heartRateZone,
+            style: .watch,
+            activeCalories: hkManager.activeCalories,
+            restStartedAt: restTimer.isActive ? restTimer.startedAt : nil
+          )
+          .containerBackground(Color.characterPurple, for: .navigation)
+          .tag(1)
+        }
+        .tabViewStyle(.verticalPage)
+      } else {
+        freeRestPage
+      }
     }
-    .tabViewStyle(.verticalPage)
+    .overlay {
+      if characterEnabled, showBurst {
+        WatchRestBurstOverlay(
+          progress: CharacterProgress(
+            completedSets: sessionCompletedSets,
+            totalSets: sessionTargetSets
+          ),
+          duration: burstDuration,
+          onDismiss: finishBurst
+        )
+      }
+    }
     .navigationTitle("Rest")
     .navigationBarTitleDisplayMode(.inline)
     .toolbarColorScheme(zoneChromeScheme, for: .navigationBar)
@@ -273,13 +373,31 @@ struct WatchFreeRestView: View {
       dismiss()
     }
     .task(id: restTimer.isActive ? restTimer.startedAt : nil) {
-      guard let remaining = CharacterArt.watchRestPageRemaining(
-        since: restTimer.isActive ? restTimer.startedAt : nil
-      ) else { return }
-      selectedPage = 1
-      try? await Task.sleep(for: .seconds(remaining))
-      if selectedPage == 1 { selectedPage = 0 }
+      runBurstIfNeeded()
     }
+  }
+
+  private func runBurstIfNeeded() {
+    guard characterEnabled else {
+      finishBurst()
+      return
+    }
+    guard let remaining = CharacterArt.watchRestOverlayRemaining(
+      since: restTimer.isActive ? restTimer.startedAt : nil
+    ) else {
+      finishBurst()
+      return
+    }
+    burstToken += 1
+    burstDuration = remaining
+    showBurst = true
+  }
+
+  private func finishBurst() {
+    burstToken += 1
+    var transaction = Transaction()
+    transaction.animation = nil
+    withTransaction(transaction) { showBurst = false }
   }
 
   private var freeRestPage: some View {
@@ -342,9 +460,266 @@ struct WatchFreeRestView: View {
     }
     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
     .containerBackground(zoneColor, for: .navigation)
+    .id(hkManager.heartRateZone?.rawValue ?? -1)
   }
 
   private var bpmText: String {
     hkManager.heartRate?.safeDisplayInt(cap: 300).map(String.init) ?? "--"
+  }
+}
+
+/// Transparent rest celebration: GIF + HP fill over the live timer (no page swipe).
+private struct WatchRestBurstOverlay: View {
+  var progress: CharacterProgress
+  var duration: TimeInterval
+  var speechText: String? = nil
+  var speechToken: Int = 1
+  var onDismiss: () -> Void
+
+  @State private var landed = false
+  @State private var squash = false
+  @State private var launched = false
+  @State private var flash: Double = 0
+  @State private var ring: Double = 0
+  @State private var hpIn = false
+  @State private var bob = false
+  @State private var dismissing = false
+  @State private var shownFraction: Double = 0
+  @State private var gainBump = false
+  @State private var tipGlow = false
+  @State private var shimmer: Double = 1
+
+  private let artSide: CGFloat = 86
+
+  var body: some View {
+    ZStack {
+      backdropGlow
+
+      VStack(spacing: 8) {
+        hpBar
+          .frame(width: artSide)
+          .offset(y: hpIn ? 0 : -12)
+          .opacity(hpIn && !launched ? 1 : 0)
+          .scaleEffect(x: launched ? 0.45 : 1, y: launched ? 0.2 : 1)
+
+        ZStack {
+          Circle()
+            .stroke(Color.white.opacity(0.85 * (1 - ring)), lineWidth: 3)
+            .frame(width: artSide, height: artSide)
+            .scaleEffect(0.55 + ring * 1.15)
+            .opacity(landed && !launched ? 1 : 0)
+
+          Color.clear
+            .frame(width: artSide, height: artSide)
+            .overlay {
+              CharacterGIFArt(name: CharacterArt.rest)
+                .scaledToFill()
+            }
+            .clipped()
+            .overlay {
+              Rectangle()
+                .strokeBorder(Color.black, lineWidth: 2)
+            }
+            .overlay {
+              Color.white.opacity(flash)
+            }
+            .overlay(alignment: .topTrailing) {
+              if let speechText {
+                CharacterSpeechOverlay(
+                  token: landed ? speechToken : 0,
+                  text: speechText,
+                  compact: true,
+                  holdDuration: duration,
+                  restPoseActive: landed && !launched
+                )
+                .offset(x: 12, y: -10)
+              }
+            }
+            .shadow(color: .black.opacity(0.35), radius: 6, y: 3)
+        }
+        .scaleEffect(x: gifScaleX, y: gifScaleY)
+        .rotationEffect(.degrees(gifRotation))
+        .offset(y: gifOffsetY)
+        .opacity(launched ? 0 : (landed ? 1 : 0))
+      }
+    }
+    .frame(maxWidth: .infinity, maxHeight: .infinity)
+    .padding(.horizontal, 6)
+    .padding(.top, 2)
+    .contentShape(Rectangle())
+    .onTapGesture { dismiss(haptic: true) }
+    .onAppear(perform: playIntro)
+    .task(id: duration) {
+      let wait = max(0.4, duration)
+      try? await Task.sleep(for: .seconds(wait))
+      guard !Task.isCancelled, !dismissing else { return }
+      dismiss(haptic: false)
+    }
+  }
+
+  private var gifScaleX: CGFloat {
+    if launched { return 0.16 }
+    if squash { return 1.22 }
+    return landed ? 1 : 0.18
+  }
+
+  private var gifScaleY: CGFloat {
+    if launched { return 0.55 }
+    if squash { return 0.68 }
+    return landed ? 1 : 0.18
+  }
+
+  private var gifRotation: Double {
+    if launched { return 22 }
+    return landed ? 0 : -16
+  }
+
+  private var gifOffsetY: CGFloat {
+    if launched { return -56 }
+    if landed { return bob ? -3 : 3 }
+    return 34
+  }
+
+  private var backdropGlow: some View {
+    Circle()
+      .fill(
+        RadialGradient(
+          stops: [
+            .init(color: .black.opacity(0.9), location: 0),
+            .init(color: .black.opacity(0.62), location: 0.42),
+            .init(color: .black.opacity(0.18), location: 0.72),
+            .init(color: .clear, location: 1)
+          ],
+          center: .center,
+          startRadius: 0,
+          endRadius: 120
+        )
+      )
+      .frame(width: 236, height: 236)
+      .blur(radius: 18)
+      .offset(y: -6)
+      .scaleEffect(backdropScale)
+      .opacity(backdropOpacity)
+      .allowsHitTesting(false)
+  }
+
+  private var backdropScale: CGFloat {
+    if launched { return 0.28 }
+    return landed ? 1 : 0.2
+  }
+
+  private var backdropOpacity: Double {
+    launched ? 0 : (landed ? 1 : 0)
+  }
+
+  private var hpBar: some View {
+    HStack(spacing: 6) {
+      Text("HP")
+        .font(.system(size: 11, weight: .black))
+        .foregroundStyle(.white)
+        .shadow(color: .black.opacity(0.55), radius: 1, y: 1)
+        .scaleEffect(gainBump ? 1.16 : 1)
+
+      RoundedRectangle(cornerRadius: 4, style: .continuous)
+        .fill(.black.opacity(0.72))
+        .frame(height: 18)
+        .overlay(alignment: .leading) {
+          GeometryReader { geo in
+            let inset: CGFloat = 2
+            let innerW = max(0, geo.size.width - inset * 2)
+            let innerH = max(0, geo.size.height - inset * 2)
+            let fillW = max(innerH, innerW * max(0.04, shownFraction))
+            RoundedRectangle(cornerRadius: 2, style: .continuous)
+              .fill(Color.brandYellow)
+              .frame(width: fillW, height: innerH)
+              .overlay(alignment: .trailing) {
+                Rectangle()
+                  .fill(.white)
+                  .frame(width: tipGlow ? 4 : 1.5)
+                  .opacity(tipGlow ? 1 : 0.4)
+              }
+              .overlay {
+                LinearGradient(
+                  colors: [.clear, .white.opacity(0.85), .clear],
+                  startPoint: .leading,
+                  endPoint: .trailing
+                )
+                .frame(width: max(14, fillW * 0.35))
+                .offset(x: (fillW + 20) * (shimmer - 0.5))
+                .opacity(shimmer >= 1 ? 0 : 1)
+              }
+              .clipShape(RoundedRectangle(cornerRadius: 2, style: .continuous))
+              .padding(inset)
+          }
+        }
+        .scaleEffect(x: gainBump ? 1.02 : 1, y: gainBump ? 1.18 : 1)
+        .shadow(color: .black.opacity(0.4), radius: 3, y: 2)
+    }
+  }
+
+  private func playIntro() {
+    shownFraction = CharacterProgress(
+      completedSets: max(0, progress.completedSets - 1),
+      totalSets: progress.totalSets
+    ).fraction
+
+    withAnimation(.spring(response: 0.4, dampingFraction: 0.52)) {
+      landed = true
+    }
+    withAnimation(.easeOut(duration: 0.08)) { flash = 0.72 }
+    withAnimation(.easeOut(duration: 0.45)) { ring = 1 }
+
+    Task { @MainActor in
+      try? await Task.sleep(for: .milliseconds(90))
+      withAnimation(.easeOut(duration: 0.22)) { flash = 0 }
+
+      try? await Task.sleep(for: .milliseconds(70))
+      withAnimation(.spring(response: 0.42, dampingFraction: 0.7)) { hpIn = true }
+      playHP()
+
+      withAnimation(.easeInOut(duration: 0.55).repeatForever(autoreverses: true)) {
+        bob = true
+      }
+    }
+  }
+
+  private func playHP() {
+    shimmer = 0
+    tipGlow = true
+    gainBump = true
+    withAnimation(.spring(response: 0.55, dampingFraction: 0.68)) {
+      shownFraction = progress.fraction
+    }
+    withAnimation(.easeInOut(duration: 0.7)) { shimmer = 1 }
+
+    Task { @MainActor in
+      try? await Task.sleep(for: .milliseconds(160))
+      withAnimation(.spring(response: 0.4, dampingFraction: 0.55)) { gainBump = false }
+      try? await Task.sleep(for: .milliseconds(400))
+      withAnimation(.easeOut(duration: 0.3)) { tipGlow = false }
+    }
+  }
+
+  private func dismiss(haptic: Bool) {
+    guard !dismissing else { return }
+    dismissing = true
+    if haptic { playDismissHaptic() }
+
+    withAnimation(.easeIn(duration: 0.08)) { squash = true }
+    Task { @MainActor in
+      try? await Task.sleep(for: .milliseconds(70))
+      withAnimation(.spring(response: 0.34, dampingFraction: 0.72)) {
+        launched = true
+        hpIn = false
+      }
+      try? await Task.sleep(for: .milliseconds(280))
+      onDismiss()
+    }
+  }
+
+  private func playDismissHaptic() {
+    let hapticsOn = UserDefaults.standard.object(forKey: AppPreferenceKey.hapticsEnabled) as? Bool ?? true
+    guard hapticsOn else { return }
+    WKInterfaceDevice.current().play(.click)
   }
 }

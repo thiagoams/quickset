@@ -136,7 +136,10 @@ struct ContentView: View {
 
   private func endWorkout(keepingScreen: Bool) {
     if didStartSession, let routine = activeRoutine {
-      WatchSyncService.shared.pushSessionEnd(routineId: routine.id)
+      WatchSyncService.shared.pushSessionEnd(
+        routineId: routine.id,
+        activeCalories: hkManager.activeCalories
+      )
       hkManager.stopWorkout()
     }
     didStartSession = false

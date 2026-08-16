@@ -4,6 +4,22 @@
 <dict>
 	<key>com.apple.developer.healthkit</key>
 	<true/>
+	<!-- Paid Apple Developer: restore iCloud
+	<key>com.apple.developer.icloud-container-identifiers</key>
+	<array>
+		<string>iCloud.app.quickset.new.91009669-db15-4f5d-8a81-4c618cb09501</string>
+	</array>
+	<key>com.apple.developer.icloud-services</key>
+	<array>
+		<string>CloudDocuments</string>
+	</array>
+	<key>com.apple.developer.ubiquity-container-identifiers</key>
+	<array>
+		<string>iCloud.app.quickset.new.91009669-db15-4f5d-8a81-4c618cb09501</string>
+	</array>
+	<key>com.apple.developer.ubiquity-kvstore-identifier</key>
+	<string>$(TeamIdentifierPrefix)app.quickset.new.91009669-db15-4f5d-8a81-4c618cb09501</string>
+	-->
 	<key>com.apple.security.application-groups</key>
 	<array>
 		<string>group.app.quickset.shared</string>

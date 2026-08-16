@@ -36,17 +36,29 @@ enum AppPreferenceKey {
   static let hapticsEnabled = "qs.hapticsEnabled"
   static let restNotificationsEnabled = "qs.restNotificationsEnabled"
   static let onboardingCompleted = "qs.onboardingCompleted"
+  static let characterEnabled = "qs.characterEnabled"
   static let characterName = "qs.characterName"
   static let characterCatchphrase = "qs.characterCatchphrase"
   static let characterCategory = "qs.characterCategory"
+  /// 0 = automatic (routine sets × 12 sessions). Any other value is a manual override.
+  static let characterMonthlySetGoal = "qs.characterMonthlySetGoal"
+  /// iCloud backup/sync for routines, history, and character. Default on.
+  static let iCloudSyncEnabled = "qs.iCloudSyncEnabled"
 }
 
 enum CharacterDefaults {
   static let name = "BENSINHO"
   static let catchphrase = "VOCÊ QUER ISSO AQUI?"
   static let category = "FIGHTER"
-  /// Monthly sets that fill the History bar / unlock the next stage.
+  static let expectedSessionsPerMonth = 12
+  /// Fallback when there is no routine yet.
   static let monthlySetGoal = 375
+
+  static func suggestedMonthlySetGoal(setsPerSession: Int) -> Int {
+    let sets = max(0, setsPerSession)
+    guard sets > 0 else { return monthlySetGoal }
+    return sets * expectedSessionsPerMonth
+  }
 }
 
 enum WeightFormatting {

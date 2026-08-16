@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 struct WorkoutSessionView: View {
   let routine: WorkoutRoutine
@@ -12,24 +13,35 @@ struct WorkoutSessionView: View {
   @EnvironmentObject private var hkManager: HealthKitManager
   @Environment(\.scenePhase) private var scenePhase
   @AppStorage(AppPreferenceKey.characterName) private var characterName = "BENSINHO"
+  @AppStorage(AppPreferenceKey.characterEnabled) private var characterEnabled = true
   @State private var isStarted: Bool
   @State private var restTimer = RestTimerManager()
+  @State private var sessionStartedAt: Date?
   @State private var elapsed: TimeInterval = 0
   @State private var elapsedTimer: Timer?
   @State private var isApplyingRemote = false
   @State private var restGeneration: UInt64 = 0
   @State private var localRestStartedAt = Date.distantPast
   @State private var lastAppliedRestGeneration: UInt64 = 0
+  @State private var lastAppliedCountsSentAt = Date.distantPast
   @State private var showRoutineForm = false
   @State private var showRestSheet = false
   @State private var showStartWorkoutAlert = false
   @State private var confirmEndSession = false
   @State private var pendingRestExercise: ExerciseTemplate?
+  @State private var pendingRestReps: Int?
+  @State private var pendingRestWeightKg: Double?
   /// True when this phone started the current rest (sheet dismiss/skip may end it).
   @State private var phoneOwnsRest = false
   /// Exercise that owns the rest, whether started here or mirrored from Watch.
   @State private var activeRestExerciseId: UUID?
   @State private var isCelebrating = false
+  @State private var startSpeechToken = 0
+  @State private var speechText = CharacterSpeechLine.start
+  @Namespace private var characterHero
+  @State private var characterCardVisible = true
+  @State private var bubbleOffset: CGSize = .zero
+  @State private var bubbleDragOrigin: CGSize = .zero
 
   init(
     routine: WorkoutRoutine,
@@ -53,6 +65,19 @@ struct WorkoutSessionView: View {
     store.routines.first(where: { $0.id == routine.id }) ?? routine
   }
 
+  private var firstIncompleteExerciseId: UUID? {
+    currentRoutine.exercises.first { store.completedSets(for: $0) < $0.targetSets }?.id
+  }
+
+  /// Stay on the resting exercise until the timer actually finishes (or is skipped).
+  private func cardStartsExpanded(_ exercise: ExerciseTemplate) -> Bool {
+    guard isStarted else { return false }
+    if restTimer.isActive, let restId = activeRestExerciseId {
+      return exercise.id == restId
+    }
+    return exercise.id == firstIncompleteExerciseId
+  }
+
   var body: some View {
     ZStack {
       sessionStack
@@ -65,51 +90,104 @@ struct WorkoutSessionView: View {
 
   private var sessionStack: some View {
     NavigationStack {
+      ScrollViewReader { proxy in
       ScrollView {
         VStack(alignment: .leading, spacing: 0) {
-          if !allSetsComplete {
-            sessionControlButton
-              .padding(.bottom, isStarted ? 12 : 12)
+          if isStarted {
+            VStack(alignment: .leading, spacing: 0) {
+              if !characterEnabled {
+                Text(formattedElapsed)
+                  .font(.qsNumber(12))
+                  .monospacedDigit()
+                  .foregroundStyle(.secondary)
+                  .padding(.bottom, 12)
+              }
+
+              if characterEnabled {
+                CharacterProgressCard(
+                  name: characterName,
+                  progress: sessionCharacterProgress,
+                  heartRate: hkManager.heartRate,
+                  zone: hkManager.heartRateZone,
+                  style: .phone,
+                  elapsed: elapsed,
+                  activeCalories: hkManager.activeCalories,
+                  restStartedAt: restTimer.isActive ? restTimer.startedAt : nil,
+                  startSpeechToken: startSpeechToken,
+                  speechText: speechText,
+                  onEnd: allSetsComplete ? nil : { confirmEndSession = true },
+                  heroNamespace: characterHero,
+                  heroCollapsed: !characterCardVisible
+                )
+                .id("sessionCharacterCard")
+                .onScrollVisibilityChange(threshold: 0.2) { visible in
+                  guard characterCardVisible != visible else { return }
+                  withAnimation(characterBubbleSpring) {
+                    characterCardVisible = visible
+                  }
+                }
+                .padding(.bottom, 12)
+              }
+            }
+            .transition(.push(from: .top))
           }
 
-          if isStarted {
-            Text(formattedElapsed)
-              .font(.qsNumber(12))
-              .monospacedDigit()
-              .foregroundStyle(.secondary)
+          if !allSetsComplete, !isStarted || !characterEnabled {
+            sessionControlButton
               .padding(.bottom, 12)
-
-            CharacterProgressCard(
-              name: characterName,
-              progress: CharacterProgress(
-                completedSets: sessionCompletedSets,
-                totalSets: sessionTargetSets
-              ),
-              heartRate: hkManager.heartRate,
-              zone: hkManager.heartRateZone,
-              style: .phone,
-              restStartedAt: restTimer.isActive ? restTimer.startedAt : nil
-            )
-            .padding(.bottom, 20)
           }
 
           ForEach(currentRoutine.exercises) { exercise in
-            sectionDivider
-
             ExerciseCard(
               exercise: exercise,
               completedSets: store.completedSets(for: exercise),
+              loggedEntries: store.setEntries(for: exercise),
               ownsRest: ownsRest(exercise),
               restCountdown: restCountdown(for: exercise),
               isOtherRestActive: isRestRunning && activeRestExerciseId != exercise.id,
-              onStartRest: { requestRest(for: exercise) },
+              startsExpanded: cardStartsExpanded(exercise),
+              onLogSet: { reps, kg in requestRest(for: exercise, reps: reps, weightKg: kg) },
+              onToggleSet: { index, reps, kg in
+                toggleSet(exercise: exercise, index: index, reps: reps, weightKg: kg)
+              },
+              onRemoveSet: { index in removeSet(exercise: exercise, at: index) },
+              onApplyToAllSets: { reps, kg in
+                store.applySetValues(for: exercise, reps: reps, weightKg: kg)
+              },
               onSave: { updated in saveExercise(updated) }
             )
           }
         }
-        .padding(.horizontal, 20)
-        .padding(.bottom, 40)
+        .padding(.horizontal, 16)
+        .padding(.bottom, showRestSheet ? 280 : 40)
+        .animation(.spring(response: 0.58, dampingFraction: 0.76), value: isStarted)
       }
+      .overlay {
+        GeometryReader { geo in
+          if showCharacterBubble {
+            DraggableCharacterBubble(
+              progress: sessionCharacterProgress,
+              heartRate: hkManager.heartRate,
+              zone: hkManager.heartRateZone,
+              restStartedAt: restTimer.isActive ? restTimer.startedAt : nil,
+              heroNamespace: characterHero,
+              containerSize: geo.size,
+              bottomReserve: showRestSheet ? 292 : 20,
+              offset: $bubbleOffset,
+              origin: $bubbleDragOrigin,
+              onTap: {
+                withAnimation(characterBubbleSpring) {
+                  proxy.scrollTo("sessionCharacterCard", anchor: .top)
+                }
+              },
+              startSpeechToken: startSpeechToken,
+              speechText: speechText
+            )
+          }
+        }
+        .allowsHitTesting(showCharacterBubble)
+      }
+      .scrollDismissesKeyboard(.interactively)
       .background(Color.black.ignoresSafeArea())
       .navigationTitle(currentRoutine.name)
       .qsLargeTitle()
@@ -141,6 +219,7 @@ struct WorkoutSessionView: View {
       RestSheet(
         timer: restTimer,
         showsAdjustButtons: false,
+        zone: hkManager.heartRateZone,
         onSkip: {
           endPhoneOwnedRest()
           showRestSheet = false
@@ -149,10 +228,10 @@ struct WorkoutSessionView: View {
           showRestSheet = false
         }
       )
-      .presentationDetents([.height(250)])
-      .presentationCornerRadius(0)
-      .presentationDragIndicator(.hidden)
-      .presentationBackground(Color.brand)
+      .presentationDetents([.height(268)])
+      .presentationDragIndicator(.visible)
+      .presentationBackgroundInteraction(.enabled(upThrough: .height(268)))
+      .presentationBackground(hkManager.heartRateZone?.restColor ?? Color.brand)
     }
     .onAppear {
       PhoneSyncService.shared.activate()
@@ -164,6 +243,7 @@ struct WorkoutSessionView: View {
     }
     .onChange(of: scenePhase) { _, phase in
       if phase == .active, isStarted {
+        refreshElapsed()
         catchUpLiveStartRestIfNeeded()
         publishLiveActivity()
       }
@@ -177,7 +257,11 @@ struct WorkoutSessionView: View {
     }
     .alert("Start workout?", isPresented: $showStartWorkoutAlert) {
       Button("Start") { confirmStartAndRest() }
-      Button("Cancel", role: .cancel) { pendingRestExercise = nil }
+      Button("Cancel", role: .cancel) {
+        pendingRestExercise = nil
+        pendingRestReps = nil
+        pendingRestWeightKg = nil
+      }
     }
     .alert("End workout?", isPresented: $confirmEndSession) {
       Button("End", role: .destructive) { endSession() }
@@ -209,63 +293,130 @@ struct WorkoutSessionView: View {
       }
     }
     .allowsHitTesting(!isCelebrating)
+    .onChange(of: isStarted) { _, started in
+      if !started {
+        characterCardVisible = true
+        bubbleOffset = .zero
+        bubbleDragOrigin = .zero
+      }
+    }
+      }
     }
   }
 
   private var sessionControlButton: some View {
     Button(action: isStarted ? { confirmEndSession = true } : beginSession) {
-      if isStarted {
-        Text("END")
-          .font(.system(size: 20, weight: .black))
-          .foregroundStyle(.black)
-          .frame(maxWidth: .infinity)
-          .padding(.vertical, 18)
-          .background(Color.red)
-          .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-      } else {
-        Label("START WORKOUT", systemImage: "dumbbell.fill")
-          .font(.system(size: 20, weight: .black))
-          .foregroundStyle(.black)
-          .frame(maxWidth: .infinity)
-          .padding(.vertical, 18)
-          .background(Color.routineGreen)
-          .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+      HStack(spacing: 8) {
+        if isStarted {
+          Image(systemName: "xmark")
+            .font(.system(size: 16, weight: .black))
+          Text("END")
+        } else {
+          Text("START WORKOUT")
+          Image(systemName: "chevron.forward.2")
+            .font(.system(size: 16, weight: .black))
+        }
       }
+      .font(.system(size: 20, weight: .black))
+      .foregroundStyle(.black)
+      .frame(maxWidth: .infinity)
+      .frame(height: 56)
+      .background(isStarted ? Color.red : Color.routineGreen)
+      .overlay(alignment: .bottom) {
+        Color.black.opacity(0.25)
+          .frame(height: 6)
+      }
+      .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
     }
     .buttonStyle(.plain)
   }
 
   private func beginSession() {
     guard !isStarted else { return }
-    isStarted = true
+    playStartHaptic()
+    withAnimation(.spring(response: 0.58, dampingFraction: 0.76)) {
+      isStarted = true
+    }
+    sessionStartedAt = Date()
     elapsed = 0
+    if characterEnabled {
+      speechText = CharacterSpeechLine.start
+      startSpeechToken += 1
+    }
     onBegin()
     beginTrackingClock()
     publishLiveActivity()
+  }
+
+  private func speakLogSet() {
+    guard characterEnabled else { return }
+    speechText = CharacterSpeechLine.logSet
+    startSpeechToken += 1
+  }
+
+  private func playStartHaptic() {
+    let hapticsOn = UserDefaults.standard.object(forKey: AppPreferenceKey.hapticsEnabled) as? Bool ?? true
+    guard hapticsOn else { return }
+    let impact = UIImpactFeedbackGenerator(style: .heavy)
+    impact.prepare()
+    impact.impactOccurred(intensity: 1)
   }
 
   private func endSession() {
     guard isStarted else { return }
     elapsedTimer?.invalidate()
     elapsedTimer = nil
+    sessionStartedAt = nil
     restTimer.reset()
     phoneOwnsRest = false
     activeRestExerciseId = nil
     showRestSheet = false
-    isStarted = false
+    withAnimation(.spring(response: 0.5, dampingFraction: 0.86)) {
+      isStarted = false
+    }
     onEnd()
   }
 
-  private func requestRest(for exercise: ExerciseTemplate) {
+  private func removeSet(exercise: ExerciseTemplate, at index: Int) {
+    guard exercise.targetSets > 1 else { return }
+    let completedBefore = store.completedSets(for: exercise)
+    store.removeSet(for: exercise, at: index)
+    if ownsRest(exercise), index < completedBefore {
+      endPhoneOwnedRest()
+    }
+    var updated = exercise
+    updated.targetSets = exercise.targetSets - 1
+    saveExercise(updated)
+    pushLocalSession()
+    publishLiveActivity()
+  }
+
+  private func requestRest(for exercise: ExerciseTemplate, reps: Int, weightKg: Double) {
     if ownsRest(exercise) {
       presentRestSheet()
       return
     }
     if isStarted {
-      startRest(exercise: exercise)
+      startRest(exercise: exercise, reps: reps, weightKg: weightKg)
     } else {
       pendingRestExercise = exercise
+      pendingRestReps = reps
+      pendingRestWeightKg = weightKg
       showStartWorkoutAlert = true
+    }
+  }
+
+  private func toggleSet(exercise: ExerciseTemplate, index: Int, reps: Int, weightKg: Double) {
+    let completed = store.completedSets(for: exercise)
+    if index < completed {
+      store.setCompletedCount(for: exercise, count: index)
+      if ownsRest(exercise) { endPhoneOwnedRest() }
+      pushLocalSession()
+      publishLiveActivity()
+      return
+    }
+    if index == completed {
+      requestRest(for: exercise, reps: reps, weightKg: weightKg)
     }
   }
 
@@ -281,23 +432,44 @@ struct WorkoutSessionView: View {
 
   private func confirmStartAndRest() {
     let exercise = pendingRestExercise
+    let reps = pendingRestReps
+    let weight = pendingRestWeightKg
     pendingRestExercise = nil
+    pendingRestReps = nil
+    pendingRestWeightKg = nil
     beginSession()
     if let exercise {
-      startRest(exercise: exercise)
+      startRest(
+        exercise: exercise,
+        reps: reps ?? exercise.targetReps,
+        weightKg: weight ?? exercise.targetWeightKg
+      )
     }
   }
 
   private func beginTrackingClock() {
+    let start = sessionStartedAt
+      ?? hkManager.workoutStartDate
+      ?? store.activeSession?.startDate
+      ?? Date()
+    sessionStartedAt = start
+    elapsed = max(0, Date().timeIntervalSince(start))
     elapsedTimer?.invalidate()
-    elapsedTimer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { _ in elapsed += 1 }
+    let timer = Timer(timeInterval: 1, repeats: true) { _ in
+      elapsed = max(0, Date().timeIntervalSince(start))
+    }
+    RunLoop.main.add(timer, forMode: .common)
+    elapsedTimer = timer
     pushLocalSession()
   }
 
-  private var sectionDivider: some View {
-    Rectangle()
-      .fill(Color.white.opacity(0.15))
-      .frame(height: 1)
+  private func refreshElapsed() {
+    let start = sessionStartedAt
+      ?? hkManager.workoutStartDate
+      ?? store.activeSession?.startDate
+    guard let start else { return }
+    sessionStartedAt = start
+    elapsed = max(0, Date().timeIntervalSince(start))
   }
 
   // MARK: - Session logic (unchanged)
@@ -321,21 +493,28 @@ struct WorkoutSessionView: View {
       restRemaining: restRem,
       restExerciseId: restTimer.isActive ? activeRestExerciseId : nil,
       sentAt: Date(),
-      restGeneration: restGeneration
+      restGeneration: restGeneration,
+      heartRate: hkManager.heartRate
     )
   }
 
   /// Same contract as Watch `startRest`: tapping Rest means the set is done.
-  private func startRest(exercise: ExerciseTemplate, presentSheet: Bool = true) {
+  private func startRest(
+    exercise: ExerciseTemplate,
+    reps: Int? = nil,
+    weightKg: Double? = nil,
+    presentSheet: Bool = true
+  ) {
     guard isStarted, !isApplyingRemote else { return }
     let already = store.completedSets(for: exercise)
     guard already < exercise.targetSets else { return }
     store.logSet(
       exercise: exercise,
       setNumber: already + 1,
-      reps: exercise.targetReps,
-      weightKg: exercise.targetWeightKg
+      reps: reps ?? exercise.targetReps,
+      weightKg: weightKg ?? exercise.targetWeightKg
     )
+    speakLogSet()
     if allSetsComplete {
       clearRestForCompletion()
       pushLocalSession()
@@ -383,7 +562,11 @@ struct WorkoutSessionView: View {
 
   private func pushLocalSession() {
     guard isStarted, !isApplyingRemote else { return }
-    PhoneSyncService.shared.pushSession(makeSessionPayload())
+    let payload = makeSessionPayload()
+    if let sentAt = payload.sentAt {
+      lastAppliedCountsSentAt = max(lastAppliedCountsSentAt, sentAt)
+    }
+    PhoneSyncService.shared.pushSession(payload)
   }
 
   private func liveCompletedCounts() -> [UUID: Int] {
@@ -404,6 +587,18 @@ struct WorkoutSessionView: View {
 
   private var allSetsComplete: Bool {
     isStarted && sessionTargetSets > 0 && sessionCompletedSets >= sessionTargetSets
+  }
+
+  private var sessionCharacterProgress: CharacterProgress {
+    CharacterProgress(completedSets: sessionCompletedSets, totalSets: sessionTargetSets)
+  }
+
+  private var showCharacterBubble: Bool {
+    isStarted && characterEnabled && !characterCardVisible && !isCelebrating
+  }
+
+  private var characterBubbleSpring: Animation {
+    .spring(response: 0.5, dampingFraction: 0.74)
   }
 
   private func clearRestForCompletion() {
@@ -466,7 +661,26 @@ struct WorkoutSessionView: View {
 
     isApplyingRemote = true
     defer { isApplyingRemote = false }
-    store.mergeRemoteSessionCounts(p.completedByExercise, routineId: routine.id, exercises: currentRoutine.exercises)
+    if sentAt >= lastAppliedCountsSentAt {
+      lastAppliedCountsSentAt = sentAt
+      store.mergeRemoteSessionCounts(
+        p.completedByExercise,
+        routineId: routine.id,
+        exercises: currentRoutine.exercises
+      )
+    } else {
+      // Stale payload — never drop local sets.
+      for ex in currentRoutine.exercises {
+        let remote = p.completedByExercise[ex.id] ?? 0
+        let local = store.completedSets(for: ex)
+        if remote > local {
+          store.setCompletedCount(for: ex, count: remote)
+        }
+      }
+    }
+    if let hr = p.heartRate {
+      hkManager.applyMirroredHeartRate(hr)
+    }
 
     if let rem = p.restRemaining, rem >= 1 {
       if remoteGen < lastAppliedRestGeneration { return }
@@ -513,282 +727,782 @@ struct CircleIconButton: View {
   }
 }
 
+struct ApplyToAllSetsButton: View {
+  var action: () -> Void
+
+  var body: some View {
+    Button(action: action) {
+      Text("Apply changes to all sets")
+        .font(.caption.weight(.semibold))
+        .foregroundStyle(.white)
+        .padding(.horizontal, 10)
+        .padding(.vertical, 6)
+        .background(Color.brand, in: Capsule())
+    }
+    .buttonStyle(.plain)
+    .frame(maxWidth: .infinity, alignment: .leading)
+    .padding(.leading, 52)
+  }
+}
+
 struct ExerciseCard: View {
   let exercise: ExerciseTemplate
   let completedSets: Int
+  var loggedEntries: [SetEntry] = []
   /// This card owns the in-progress rest — button stays tappable to reopen the sheet.
   var ownsRest: Bool
   /// Live countdown when `ownsRest` (`DONE` at zero).
   var restCountdown: String?
   var isOtherRestActive: Bool
-  var onStartRest: () -> Void
+  var startsExpanded: Bool = false
+  var onLogSet: (_ reps: Int, _ weightKg: Double) -> Void
+  var onToggleSet: (_ index: Int, _ reps: Int, _ weightKg: Double) -> Void
+  var onRemoveSet: (_ index: Int) -> Void = { _ in }
+  var onApplyToAllSets: (_ reps: Int, _ weightKg: Double) -> Void = { _, _ in }
   var onSave: (ExerciseTemplate) -> Void
 
   @AppStorage(AppPreferenceKey.measurementSystem) private var measurementSystemRaw = MeasurementSystem.metric.rawValue
-  @State private var isEditing = false
-  @State private var draftReps = 0
-  @State private var draftWeight = 0.0
-  @State private var draftSets = 0
-  @State private var draftRest = 0
+  @State private var repsBySet: [Int] = []
+  @State private var weightKgBySet: [Double] = []
+  @State private var weightInput: [String] = []
+  @State private var showRestPicker = false
+  @State private var applySourceSet: Int?
+  @State private var isExpandedOverride: Bool?
 
   private var measurementSystem: MeasurementSystem {
     MeasurementSystem(rawValue: measurementSystemRaw) ?? .metric
   }
   private var allDone: Bool { completedSets >= exercise.targetSets }
-  private var canTapRest: Bool { ownsRest || (!isOtherRestActive && !allDone) }
-  private var restLooksActive: Bool { allDone || canTapRest }
+  private var canLog: Bool { !isOtherRestActive && !allDone }
+  private var isRestCounting: Bool {
+    ownsRest && restCountdown != nil && restCountdown != "DONE"
+  }
+  private var activeSetIndex: Int { min(completedSets, max(exercise.targetSets - 1, 0)) }
+  private var fieldFill: Color { Color(white: 0.2) }
+  private var isExpanded: Bool { isExpandedOverride ?? startsExpanded }
+
+  /// After rest ends (or is skipped), a logged set shows a check instead of its number.
+  /// While that set is still counting down, keep the number.
+  private func setIsConfirmed(_ index: Int) -> Bool {
+    guard index < completedSets else { return false }
+    if isRestCounting && index == completedSets - 1 { return false }
+    return true
+  }
+
+  @ViewBuilder
+  private func setMark(index: Int, numberSize: CGFloat, collapsed: Bool) -> some View {
+    let confirmed = setIsConfirmed(index)
+    let numberColor: Color = collapsed
+      ? (index < completedSets ? .white : .black)
+      : .white
+    Group {
+      if confirmed {
+        Image(systemName: "checkmark")
+          .font(.system(size: collapsed ? 11 : 16, weight: .bold))
+          .foregroundStyle(.white)
+      } else {
+        Text("\(index + 1)")
+          .font(.qsNumber(numberSize))
+          .foregroundStyle(numberColor)
+      }
+    }
+    .animation(.spring(response: 0.34, dampingFraction: 0.86), value: confirmed)
+  }
 
   var body: some View {
-    VStack(alignment: .leading, spacing: 20) {
-      HStack(alignment: .top) {
+    VStack(alignment: .leading, spacing: isExpanded ? 24 : 16) {
+      headerRow
+
+      if isExpanded {
+        expandedBody
+          .transition(expandTransition)
+      } else {
+        collapsedBottomRow
+          .transition(collapseTransition)
+      }
+    }
+    .padding(16)
+    .background(Color(white: 0.12), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+    .padding(.vertical, 8)
+    .onAppear { syncDrafts() }
+    .onChange(of: exercise.targetSets) { _, _ in syncDrafts() }
+    .onChange(of: loggedEntries) { _, _ in syncDrafts(preservingEdits: true) }
+    .onChange(of: startsExpanded) { _, shouldExpand in
+      if shouldExpand {
+        withAnimation(cardSpring) { isExpandedOverride = true }
+      } else if allDone {
+        withAnimation(cardSpring) { isExpandedOverride = false }
+      }
+    }
+    .sheet(isPresented: $showRestPicker) {
+      RestDurationPickerSheet(seconds: exercise.restSeconds) { value in
+        var updated = exercise
+        updated.restSeconds = value
+        onSave(updated)
+      }
+    }
+  }
+
+  private var cardSpring: Animation {
+    .spring(response: 0.34, dampingFraction: 0.86)
+  }
+
+  private var expandTransition: AnyTransition {
+    .asymmetric(
+      insertion: .opacity.combined(with: .scale(scale: 0.98, anchor: .top)),
+      removal: .opacity
+    )
+  }
+
+  private var collapseTransition: AnyTransition {
+    .asymmetric(
+      insertion: .opacity.combined(with: .scale(scale: 0.98, anchor: .top)),
+      removal: .opacity
+    )
+  }
+
+  private var headerRow: some View {
+    Button(action: toggleExpanded) {
+      HStack(alignment: .top, spacing: 10) {
         Text(exercise.name)
           .font(.title3.bold())
           .foregroundStyle(.white)
-        Spacer()
-        editSaveButton
-      }
+          .lineLimit(2)
+          .multilineTextAlignment(.leading)
+          .fixedSize(horizontal: false, vertical: true)
+          .frame(maxWidth: .infinity, alignment: .leading)
 
-      if isEditing {
-        editContent
-      } else {
-        displayContent
-        restButton
+        if !isExpanded {
+          collapsedSetsIndicator
+            .transition(.opacity.combined(with: .scale(scale: 0.92, anchor: .trailing)))
+        }
+
+        Image(systemName: "chevron.down")
+          .font(.body.weight(.semibold))
+          .foregroundStyle(.white)
+          .rotationEffect(.degrees(isExpanded ? 180 : 0))
+          .padding(.top, 4)
       }
+      .contentShape(Rectangle())
     }
-    .padding(.vertical, 24)
+    .buttonStyle(.plain)
+    .accessibilityLabel(isExpanded ? "Collapse \(exercise.name)" : "Expand \(exercise.name)")
   }
 
-  // MARK: Display state
+  private var expandedBody: some View {
+    VStack(alignment: .leading, spacing: 8) {
+      setTable
+      addSetButton
+      restTimerRow
+        .padding(.top, 8)
+      bottomAction
+        .padding(.top, 24)
+    }
+  }
 
-  private var displayContent: some View {
-    HStack(alignment: .top, spacing: 40) {
-      metric(label: "REPS", value: "\(exercise.targetReps)")
-      metric(label: measurementSystem.weightLabel, value: WeightFormatting.displayText(kg: exercise.targetWeightKg, system: measurementSystem))
-      Spacer()
-      VStack(alignment: .leading, spacing: 10) {
-        ForEach(0..<exercise.targetSets, id: \.self) { i in
-          HStack(spacing: 8) {
-            setCheckbox(done: i < completedSets)
-            Text("Set \(i + 1)")
-              .font(.caption)
-              .foregroundStyle(.white)
+  private var collapsedSetsIndicator: some View {
+    VStack(alignment: .leading, spacing: 4) {
+      Text("SETS")
+        .font(.caption2.bold())
+        .tracking(0.8)
+        .foregroundStyle(.secondary)
+      HStack(spacing: 4) {
+        ForEach(0..<setCount, id: \.self) { index in
+          let done = index < completedSets
+          setMark(index: index, numberSize: done ? 11 : 12, collapsed: true)
+            .frame(width: 22, height: 22)
+            .background(done ? Color.brand : Color.white)
+            .clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
+        }
+      }
+    }
+  }
+
+  private var collapsedBottomRow: some View {
+    HStack(alignment: .center, spacing: 12) {
+      collapsedActionButton
+      Spacer(minLength: 8)
+      collapsedMetrics
+        .contentShape(Rectangle())
+        .onTapGesture { toggleExpanded() }
+    }
+  }
+
+  @ViewBuilder
+  private var collapsedActionButton: some View {
+    if allDone && !ownsRest {
+      collapsedPill(title: "Completed", enabled: false)
+    } else if isRestCounting || (ownsRest && restCountdown == "DONE") {
+      Button {
+        let entry = values(at: activeSetIndex)
+        onLogSet(entry.reps, entry.weightKg)
+      } label: {
+        Text(restCountdown ?? "DONE")
+          .font(.qsNumber(15))
+          .monospacedDigit()
+          .foregroundStyle(.white)
+          .padding(.horizontal, 16)
+          .padding(.vertical, 10)
+          .background(Color.brand)
+          .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+      }
+      .buttonStyle(.plain)
+    } else {
+      Button {
+        let entry = values(at: activeSetIndex)
+        onLogSet(entry.reps, entry.weightKg)
+      } label: {
+        Text("Log Set")
+          .font(.body.weight(.heavy))
+          .foregroundStyle(.white)
+          .padding(.horizontal, 16)
+          .padding(.vertical, 10)
+          .background(Color.brand.opacity(canLog ? 1 : 0.35))
+          .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+      }
+      .buttonStyle(.plain)
+      .disabled(!canLog)
+    }
+  }
+
+  private func collapsedPill(title: String, enabled: Bool) -> some View {
+    Text(title)
+      .font(.body.weight(.heavy))
+      .foregroundStyle(.white)
+      .padding(.horizontal, 16)
+      .padding(.vertical, 10)
+      .background(Color.brand.opacity(enabled ? 1 : 0.7))
+      .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+  }
+
+  private var collapsedMetrics: some View {
+    let entry = values(at: activeSetIndex)
+    return HStack(alignment: .top, spacing: 18) {
+      collapsedMetric("REPS", "\(entry.reps)")
+      collapsedMetric(measurementSystem.weightLabel, WeightFormatting.displayText(kg: entry.weightKg, system: measurementSystem))
+      collapsedMetric("REST", "\(exercise.restSeconds)s")
+    }
+  }
+
+  private func collapsedMetric(_ label: String, _ value: String) -> some View {
+    VStack(alignment: .leading, spacing: 2) {
+      Text(label)
+        .font(.caption2.bold())
+        .tracking(0.7)
+        .foregroundStyle(.secondary)
+      Text(value)
+        .font(.qsNumber(22))
+        .foregroundStyle(.white)
+    }
+  }
+
+  private func toggleExpanded() {
+    withAnimation(cardSpring) {
+      isExpandedOverride = !isExpanded
+    }
+  }
+
+  // MARK: Table
+
+  private var setTable: some View {
+    VStack(spacing: 8) {
+      HStack(spacing: 8) {
+        columnHeader("SET", width: 44)
+        columnHeader("REPS")
+        columnHeader(measurementSystem.weightLabel)
+      }
+
+      List {
+        ForEach(tableRowIDs, id: \.self) { row in
+          switch row {
+          case .set(let index):
+            setRow(index: index)
+              .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
+              .listRowSeparator(.hidden)
+              .listRowBackground(Color.clear)
+              .swipeActions(edge: .trailing, allowsFullSwipe: true) {
+                if exercise.targetSets > 1 {
+                  Button(role: .destructive) {
+                    removeSet(at: index)
+                  } label: {
+                    Label("Delete", systemImage: "trash")
+                  }
+                }
+              }
+          case .apply(let index):
+            ApplyToAllSetsButton {
+              applyToAllSets(from: index)
+            }
+            .listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 6, trailing: 0))
+            .listRowSeparator(.hidden)
+            .listRowBackground(Color.clear)
+          }
+        }
+      }
+      .listStyle(.plain)
+      .scrollDisabled(true)
+      .scrollContentBackground(.hidden)
+      .environment(\.defaultMinListRowHeight, 36)
+      .frame(height: tableHeight)
+      .animation(.easeInOut(duration: 0.2), value: applySourceSet)
+    }
+  }
+
+  private enum TableRow: Hashable {
+    case set(Int)
+    case apply(Int)
+  }
+
+  private var setCount: Int { max(exercise.targetSets, 1) }
+
+  private var tableRowIDs: [TableRow] {
+    var rows: [TableRow] = []
+    for index in 0..<setCount {
+      rows.append(.set(index))
+      if applySourceSet == index {
+        rows.append(.apply(index))
+      }
+    }
+    return rows
+  }
+
+  private var tableHeight: CGFloat {
+    CGFloat(setCount) * 56 + (applySourceSet == nil ? 0 : 36)
+  }
+
+  private func columnHeader(_ title: String, width: CGFloat? = nil) -> some View {
+    Text(title)
+      .font(.caption.bold())
+      .tracking(0.8)
+      .foregroundStyle(.secondary)
+      .frame(width: width, alignment: .center)
+      .frame(maxWidth: width == nil ? .infinity : nil)
+  }
+
+  private func setRow(index: Int) -> some View {
+    let done = index < completedSets
+    let isActive = !allDone && index == activeSetIndex
+    return HStack(spacing: 8) {
+      Button {
+        let values = values(at: index)
+        onToggleSet(index, values.reps, values.weightKg)
+      } label: {
+        setMark(index: index, numberSize: 14, collapsed: false)
+          .frame(width: 44, height: 44)
+          .background(done ? Color.brand : fieldFill)
+          .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+          .overlay {
+            RoundedRectangle(cornerRadius: 8, style: .continuous)
+              .strokeBorder(isActive ? Color.white : Color.clear, lineWidth: 1.5)
+          }
+      }
+      .buttonStyle(.plain)
+      .accessibilityLabel(done ? "Set \(index + 1) completed" : "Set \(index + 1)")
+
+      numberField(
+        text: repsText(at: index),
+        keyboard: .numberPad
+      )
+      numberField(
+        text: weightText(at: index),
+        keyboard: .decimalPad
+      )
+    }
+  }
+
+  private func numberField(text: Binding<String>, keyboard: UIKeyboardType) -> some View {
+    NumberPadTextField(text: text, keyboard: keyboard)
+      .padding(.vertical, 12)
+      .frame(maxWidth: .infinity, minHeight: 22)
+      .background(fieldFill, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+  }
+
+  private var addSetButton: some View {
+    HStack(spacing: 8) {
+      Color.clear.frame(width: 44, height: 1)
+      Color.clear.frame(maxWidth: .infinity)
+      Button(action: addSet) {
+        HStack(spacing: 4) {
+          Image(systemName: "plus")
+            .font(.body.weight(.bold))
+            .foregroundStyle(Color.brand)
+          Text("Add Set")
+            .font(.body.bold())
+            .foregroundStyle(.white)
+            .lineLimit(1)
+            .minimumScaleFactor(0.75)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 12)
+        .background(fieldFill, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+      }
+      .buttonStyle(.plain)
+      .disabled(exercise.targetSets >= 20)
+    }
+  }
+
+  private var restTimerRow: some View {
+    HStack(alignment: .center, spacing: 8) {
+      Image(systemName: "stopwatch.fill")
+        .font(.body.weight(.bold))
+        .foregroundStyle(Color.brand)
+        .frame(width: 22, height: 22, alignment: .center)
+      Text("Rest timer")
+        .font(.body.bold())
+        .foregroundStyle(.white)
+      Spacer(minLength: 8)
+      Button {
+        showRestPicker = true
+      } label: {
+        Text("\(exercise.restSeconds)s")
+          .font(.qsNumber(15))
+          .foregroundStyle(.white)
+          .padding(.horizontal, 12)
+          .padding(.vertical, 6)
+          .background(Color(white: 0.24), in: Capsule())
+      }
+      .buttonStyle(.plain)
+    }
+    .padding(.horizontal, 12)
+    .padding(.vertical, 10)
+    .background(fieldFill, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+  }
+
+  @ViewBuilder
+  private var bottomAction: some View {
+    if allDone && !ownsRest {
+      completedBadge
+    } else if isRestCounting || (ownsRest && restCountdown == "DONE") {
+      restActionButton
+    } else {
+      logSetButton
+    }
+  }
+
+  private var logSetButton: some View {
+    Button {
+      let values = values(at: activeSetIndex)
+      onLogSet(values.reps, values.weightKg)
+    } label: {
+      HStack(alignment: .center, spacing: 8) {
+        Image(systemName: "dumbbell.fill")
+        Text("Log Set")
+      }
+      .font(.system(size: 20, weight: .black))
+      .foregroundStyle(.white)
+      .frame(maxWidth: .infinity)
+      .frame(height: 56)
+      .background(Color.brand.opacity(canLog ? 1 : 0.35))
+      .overlay(alignment: .bottom) {
+        Color.black.opacity(0.25)
+          .frame(height: 6)
+      }
+      .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+    }
+    .buttonStyle(.plain)
+    .disabled(!canLog)
+  }
+
+  private var restActionButton: some View {
+    Button {
+      let values = values(at: activeSetIndex)
+      onLogSet(values.reps, values.weightKg)
+    } label: {
+      HStack(alignment: .center, spacing: 8) {
+        Image(systemName: "timer")
+        Text(restCountdown ?? "DONE")
+          .monospacedDigit()
+          .contentTransition(.numericText(countsDown: true))
+          .animation(.linear(duration: 0.1), value: restCountdown)
+      }
+      .font(.system(size: 20, weight: .black))
+      .foregroundStyle(.white)
+      .frame(maxWidth: .infinity)
+      .frame(height: 56)
+      .background(Color.brand)
+      .overlay(alignment: .bottom) {
+        Color.black.opacity(0.25)
+          .frame(height: 6)
+      }
+      .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+    }
+    .buttonStyle(.plain)
+  }
+
+  private var completedBadge: some View {
+    HStack(alignment: .center, spacing: 8) {
+      Image(systemName: "checkmark")
+      Text("Completed")
+    }
+    .font(.system(size: 20, weight: .black))
+    .foregroundStyle(.white)
+    .frame(maxWidth: .infinity)
+    .frame(height: 56)
+    .background(Color.brand)
+    .overlay(alignment: .bottom) {
+      Color.black.opacity(0.25)
+        .frame(height: 6)
+    }
+    .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+  }
+
+  // MARK: Drafts
+
+  private func syncDrafts(preservingEdits: Bool = false) {
+    let count = max(exercise.targetSets, 1)
+    var reps = repsBySet
+    var weights = weightKgBySet
+    while reps.count < count {
+      reps.append(reps.last ?? exercise.targetReps)
+    }
+    while weights.count < count {
+      weights.append(weights.last ?? exercise.targetWeightKg)
+    }
+    if reps.count > count { reps = Array(reps.prefix(count)) }
+    if weights.count > count { weights = Array(weights.prefix(count)) }
+
+    if !preservingEdits || repsBySet.isEmpty {
+      for i in 0..<count {
+        if i < loggedEntries.count {
+          reps[i] = loggedEntries[i].reps
+          weights[i] = loggedEntries[i].weightKg
+        } else if repsBySet.isEmpty {
+          reps[i] = exercise.targetReps
+          weights[i] = exercise.targetWeightKg
+        }
+      }
+    } else {
+      for i in 0..<min(loggedEntries.count, count) {
+        reps[i] = loggedEntries[i].reps
+        weights[i] = loggedEntries[i].weightKg
+      }
+    }
+    repsBySet = reps
+    weightKgBySet = weights
+    if weightInput.count != count || !preservingEdits {
+      weightInput = weights.map { WeightFormatting.displayText(kg: $0, system: measurementSystem) }
+    } else {
+      while weightInput.count < count {
+        weightInput.append(WeightFormatting.displayText(kg: weights[weightInput.count], system: measurementSystem))
+      }
+      if weightInput.count > count { weightInput = Array(weightInput.prefix(count)) }
+    }
+  }
+
+  private func addSet() {
+    var updated = exercise
+    updated.targetSets = min(20, exercise.targetSets + 1)
+    let lastReps = repsBySet.last ?? exercise.targetReps
+    let lastWeight = weightKgBySet.last ?? exercise.targetWeightKg
+    updated.targetReps = lastReps
+    updated.targetWeightKg = lastWeight
+    onSave(updated)
+  }
+
+  private func removeSet(at index: Int) {
+    guard exercise.targetSets > 1 else { return }
+    if repsBySet.indices.contains(index) { repsBySet.remove(at: index) }
+    if weightKgBySet.indices.contains(index) { weightKgBySet.remove(at: index) }
+    if weightInput.indices.contains(index) { weightInput.remove(at: index) }
+    if applySourceSet == index {
+      applySourceSet = nil
+    } else if let source = applySourceSet, source > index {
+      applySourceSet = source - 1
+    }
+    onRemoveSet(index)
+  }
+
+  private func noteEditedSet(_ index: Int) {
+    guard setCount > 1 else {
+      applySourceSet = nil
+      return
+    }
+    let source = values(at: index)
+    let differs = (0..<setCount).contains { other in
+      guard other != index else { return false }
+      let value = values(at: other)
+      return value.reps != source.reps || abs(value.weightKg - source.weightKg) > 0.05
+    }
+    applySourceSet = differs ? index : nil
+  }
+
+  private func applyToAllSets(from index: Int) {
+    let source = values(at: index)
+    ensureDraftCapacity()
+    for i in 0..<setCount {
+      if repsBySet.indices.contains(i) { repsBySet[i] = source.reps }
+      if weightKgBySet.indices.contains(i) { weightKgBySet[i] = source.weightKg }
+      if weightInput.indices.contains(i) {
+        weightInput[i] = WeightFormatting.displayText(kg: source.weightKg, system: measurementSystem)
+      }
+    }
+    var updated = exercise
+    updated.targetReps = source.reps
+    updated.targetWeightKg = source.weightKg
+    onSave(updated)
+    onApplyToAllSets(source.reps, source.weightKg)
+    applySourceSet = nil
+  }
+
+  private func values(at index: Int) -> (reps: Int, weightKg: Double) {
+    let reps = repsBySet.indices.contains(index) ? repsBySet[index] : exercise.targetReps
+    let kg = weightKgBySet.indices.contains(index) ? weightKgBySet[index] : exercise.targetWeightKg
+    return (max(1, reps), max(0, kg))
+  }
+
+  private func repsText(at index: Int) -> Binding<String> {
+    Binding(
+      get: {
+        let value = repsBySet.indices.contains(index) ? repsBySet[index] : exercise.targetReps
+        return "\(value)"
+      },
+      set: { raw in
+        let parsed = Int(raw.filter(\.isNumber)) ?? 0
+        ensureDraftCapacity()
+        if repsBySet.indices.contains(index) {
+          repsBySet[index] = min(999, max(0, parsed))
+        }
+        noteEditedSet(index)
+      }
+    )
+  }
+
+  private func weightText(at index: Int) -> Binding<String> {
+    Binding(
+      get: {
+        if weightInput.indices.contains(index) { return weightInput[index] }
+        let kg = weightKgBySet.indices.contains(index) ? weightKgBySet[index] : exercise.targetWeightKg
+        return WeightFormatting.displayText(kg: kg, system: measurementSystem)
+      },
+      set: { raw in
+        ensureDraftCapacity()
+        if weightInput.indices.contains(index) {
+          weightInput[index] = raw
+        }
+        let normalized = raw.replacingOccurrences(of: ",", with: ".")
+        let filtered = normalized.filter { $0.isNumber || $0 == "." }
+        guard let display = Double(filtered) else { return }
+        if weightKgBySet.indices.contains(index) {
+          weightKgBySet[index] = WeightFormatting.kgValue(
+            display: min(999, max(0, display)),
+            system: measurementSystem
+          )
+        }
+        noteEditedSet(index)
+      }
+    )
+  }
+
+  private func ensureDraftCapacity() {
+    if repsBySet.count < exercise.targetSets
+      || weightKgBySet.count < exercise.targetSets
+      || weightInput.count < exercise.targetSets {
+      syncDrafts(preservingEdits: true)
+    }
+  }
+}
+
+/// Wheel picker for rest duration (native roulette).
+struct RestDurationPickerSheet: View {
+  @Environment(\.dismiss) private var dismiss
+  @State private var minutes: Int
+  @State private var seconds: Int
+  var onCommit: (Int) -> Void
+
+  init(seconds total: Int, onCommit: @escaping (Int) -> Void) {
+    let clamped = min(max(total, 5), 600)
+    if [60, 90, 120].contains(clamped) {
+      _minutes = State(initialValue: 0)
+      _seconds = State(initialValue: clamped)
+    } else {
+      _minutes = State(initialValue: clamped / 60)
+      _seconds = State(initialValue: (clamped % 60 / 5) * 5)
+    }
+    self.onCommit = onCommit
+  }
+
+  private var secondOptions: [Int] {
+    Array(stride(from: 0, through: 55, by: 5)) + [60, 90, 120]
+  }
+
+  var body: some View {
+    NavigationStack {
+      HStack(spacing: 0) {
+        Picker("Minutes", selection: $minutes) {
+          ForEach(0...10, id: \.self) { value in
+            Text("\(value) min").tag(value)
+          }
+        }
+        .pickerStyle(.wheel)
+        Picker("Seconds", selection: $seconds) {
+          ForEach(secondOptions, id: \.self) { value in
+            Text("\(value) sec").tag(value)
+          }
+        }
+        .pickerStyle(.wheel)
+      }
+      .navigationTitle("Rest timer")
+      .navigationBarTitleDisplayMode(.inline)
+      .toolbar {
+        ToolbarItem(placement: .confirmationAction) {
+          Button("Done") {
+            let total = max(5, minutes * 60 + seconds)
+            onCommit(min(total, 600))
+            dismiss()
           }
         }
       }
     }
-  }
-
-  private func metric(label: String, value: String) -> some View {
-    VStack(alignment: .leading, spacing: 2) {
-      Text(label)
-        .font(.caption.bold())
-        .tracking(1)
-        .foregroundStyle(.secondary)
-      Text(value)
-        .font(.qsNumber(44))
-        .foregroundStyle(.white)
-        .monospacedDigit()
-    }
-  }
-
-  private func setCheckbox(done: Bool) -> some View {
-    RoundedRectangle(cornerRadius: 3)
-      .fill(done ? Color.brand : .clear)
-      .frame(width: 16, height: 16)
-      .overlay {
-        RoundedRectangle(cornerRadius: 3)
-          .strokeBorder(done ? Color.brand : .white.opacity(0.6), lineWidth: 1.5)
-      }
-  }
-
-  private var restButton: some View {
-    Button(action: { if !allDone || ownsRest { onStartRest() } }) {
-      HStack(spacing: 8) {
-        Image(systemName: restSymbol)
-        Text(restLabel)
-          .font(.qsNumber(17))
-          .monospacedDigit()
-          .contentTransition(.numericText(countsDown: true))
-          .animation(.linear(duration: 0.1), value: restLabel)
-      }
-      .foregroundStyle(.white)
-      .frame(maxWidth: .infinity)
-      .padding(.vertical, 14)
-      .background(Color.brand.opacity(restLooksActive ? 1 : 0.35))
-      .clipShape(RoundedRectangle(cornerRadius: 10))
-      .contentShape(RoundedRectangle(cornerRadius: 10))
-    }
-    .buttonStyle(.plain)
-    .disabled(!canTapRest && !allDone)
-    .accessibilityAddTraits(.isButton)
-  }
-
-  private var restSymbol: String {
-    if allDone && !ownsRest { return "checkmark" }
-    return ownsRest ? "timer" : "play.fill"
-  }
-
-  private var restLabel: String {
-    if allDone && !ownsRest { return "Completed" }
-    return restCountdown ?? "Rest \(exercise.restSeconds)s"
-  }
-
-  // MARK: Edit state
-
-  private var editSaveButton: some View {
-    Button(isEditing ? "Save" : "Edit") {
-      if isEditing {
-        var updated = exercise
-        updated.targetReps = draftReps
-        updated.targetWeightKg = draftWeight
-        updated.targetSets = draftSets
-        updated.restSeconds = draftRest
-        onSave(updated)
-        isEditing = false
-      } else {
-        draftReps = exercise.targetReps
-        draftWeight = exercise.targetWeightKg
-        draftSets = exercise.targetSets
-        draftRest = exercise.restSeconds
-        isEditing = true
-      }
-    }
-    .font(.subheadline.bold())
-    .foregroundStyle(.black)
-    .padding(.horizontal, 16)
-    .padding(.vertical, 7)
-    .background(Color.brandYellow)
-    .clipShape(RoundedRectangle(cornerRadius: 7))
-    .buttonStyle(.plain)
-  }
-
-  private var editContent: some View {
-    VStack(spacing: 20) {
-      HStack(alignment: .top, spacing: 24) {
-        stepperMetric(label: "REPS", value: "\(draftReps)") {
-          draftReps = max(1, draftReps - 1)
-        } onPlus: {
-          draftReps = min(100, draftReps + 1)
-        }
-
-        stepperMetric(label: measurementSystem.weightLabel, value: WeightFormatting.displayText(kg: draftWeight, system: measurementSystem)) {
-          let step = WeightFormatting.step(system: measurementSystem)
-          let display = WeightFormatting.displayValue(kg: draftWeight, system: measurementSystem)
-          draftWeight = WeightFormatting.kgValue(display: max(0, display - step), system: measurementSystem)
-        } onPlus: {
-          let step = WeightFormatting.step(system: measurementSystem)
-          let display = WeightFormatting.displayValue(kg: draftWeight, system: measurementSystem)
-          draftWeight = WeightFormatting.kgValue(display: min(999, display + step), system: measurementSystem)
-        }
-      }
-      .frame(maxWidth: .infinity, alignment: .leading)
-
-      stepperRow(text: "\(draftSets) Sets") {
-        draftSets = max(1, draftSets - 1)
-      } onPlus: {
-        draftSets = min(10, draftSets + 1)
-      }
-
-      stepperRow(text: "Rest \(draftRest)s") {
-        draftRest = max(15, draftRest - 15)
-      } onPlus: {
-        draftRest = min(600, draftRest + 15)
-      }
-    }
-  }
-
-  private func stepperMetric(
-    label: String,
-    value: String,
-    onMinus: @escaping () -> Void,
-    onPlus: @escaping () -> Void
-  ) -> some View {
-    VStack(alignment: .leading, spacing: 8) {
-      Text(label)
-        .font(.caption.bold())
-        .tracking(1)
-        .foregroundStyle(.secondary)
-      HStack(spacing: 10) {
-        squareButton("minus", action: onMinus)
-        Text(value)
-          .font(.qsNumber(32))
-          .foregroundStyle(.white)
-          .monospacedDigit()
-          .frame(minWidth: 44)
-        squareButton("plus", action: onPlus)
-      }
-    }
-  }
-
-  private func stepperRow(
-    text: String,
-    onMinus: @escaping () -> Void,
-    onPlus: @escaping () -> Void
-  ) -> some View {
-    HStack {
-      squareButton("minus", action: onMinus)
-      Spacer()
-      Text(text)
-        .font(.title3)
-        .foregroundStyle(.white)
-        .monospacedDigit()
-      Spacer()
-      squareButton("plus", action: onPlus)
-    }
-  }
-
-  private func squareButton(_ systemName: String, action: @escaping () -> Void) -> some View {
-    Button(action: action) {
-      Image(systemName: systemName)
-        .font(.body.bold())
-        .foregroundStyle(.black)
-        .frame(width: 40, height: 40)
-        .background(.white)
-        .clipShape(RoundedRectangle(cornerRadius: 8))
-    }
-    .buttonStyle(.plain)
+    .presentationDetents([.height(280)])
+    .presentationDragIndicator(.visible)
+    .preferredColorScheme(.dark)
   }
 }
 
 /// Native rest `.sheet` content.
 /// - Home (yellow tile): `showsAdjustButtons == true` → ±30 between countdown and Skip.
 /// - Workout exercise rest: no ±30, tighter stack.
+/// Background follows heart-rate zone when available (same palette as Watch rest).
 struct RestSheet: View {
   @Bindable var timer: RestTimerManager
   var showsAdjustButtons: Bool = false
+  var zone: HeartRateZone? = nil
   var onAdjust: (TimeInterval) -> Void = { _ in }
   var onSkip: () -> Void
   var onClose: () -> Void
 
+  private var fill: Color { zone?.restColor ?? .brand }
+  private var ink: Color { zone?.usesDarkForeground == true ? .black : .white }
+
   var body: some View {
     VStack(spacing: 0) {
-      ZStack {
+      HStack {
+        Spacer()
         Text(timer.isFinished ? "DONE" : "RESTING")
           .font(.subheadline.weight(.heavy))
           .tracking(1.5)
-          .foregroundStyle(.white)
-
-        HStack {
-          Spacer()
-          Button(action: onClose) {
-            Image(systemName: "xmark")
-              .font(.body.bold())
-              .foregroundStyle(.white)
-              .frame(width: 32, height: 32)
-              .background(Color.white.opacity(0.22))
-              .clipShape(RoundedRectangle(cornerRadius: 8))
-          }
-          .buttonStyle(.plain)
-          .accessibilityLabel("Close")
-        }
+          .foregroundStyle(ink)
+        Spacer()
       }
-      .padding(.top, 12)
+      .overlay(alignment: .trailing) {
+        Button(action: onClose) {
+          Image(systemName: "xmark")
+            .font(.body.bold())
+            .foregroundStyle(ink)
+            .frame(width: 36, height: 36)
+            .background(ink.opacity(0.16))
+            .clipShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Close")
+      }
+      .padding(.top, 8)
       .padding(.bottom, 4)
 
       Text(timer.formattedTime)
         .font(.qsNumber(88))
         .monospacedDigit()
-        .foregroundStyle(.white)
+        .foregroundStyle(ink)
         .contentTransition(.numericText(countsDown: true))
         .animation(.linear(duration: 0.1), value: timer.formattedTime)
         .minimumScaleFactor(0.5)
@@ -805,13 +1519,16 @@ struct RestSheet: View {
       }
 
       Button(action: onSkip) {
-        Label("Skip Rest", systemImage: "forward.fill")
-          .font(.headline.bold())
-          .foregroundStyle(Color.brand)
-          .frame(maxWidth: .infinity)
-          .padding(.vertical, 16)
-          .background(.white)
-          .clipShape(RoundedRectangle(cornerRadius: 14))
+        HStack(alignment: .center, spacing: 8) {
+          Image(systemName: "forward.fill")
+          Text("Skip Rest")
+        }
+        .font(.headline.bold())
+        .foregroundStyle(fill)
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 16)
+        .background((zone?.usesDarkForeground == true) ? Color.black : Color.white)
+        .clipShape(RoundedRectangle(cornerRadius: 14))
       }
       .buttonStyle(.plain)
     }
@@ -820,7 +1537,8 @@ struct RestSheet: View {
     .padding(.bottom, 8)
     .safeAreaPadding(.bottom, 4)
     .frame(maxWidth: .infinity)
-    .background(Color.brand)
+    .background(fill)
+    .animation(.easeInOut(duration: 0.25), value: zone)
   }
 
   private func adjustButton(title: String, delta: TimeInterval) -> some View {
@@ -829,12 +1547,12 @@ struct RestSheet: View {
     } label: {
       Text(title)
         .font(.headline.bold())
-        .foregroundStyle(.white)
+        .foregroundStyle(ink)
         .frame(maxWidth: .infinity)
         .padding(.vertical, 14)
         .overlay {
           RoundedRectangle(cornerRadius: 12)
-            .strokeBorder(Color.white, lineWidth: 1.5)
+            .strokeBorder(ink, lineWidth: 1.5)
         }
     }
     .buttonStyle(.plain)

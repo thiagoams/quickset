@@ -10,6 +10,8 @@ struct WorkoutRoutine: Codable, Identifiable, Hashable {
   var name: String
   var exercises: [ExerciseTemplate]
   var lastSessionDate: Date?
+  /// Used to merge iCloud copies of the same routine.
+  var updatedAt: Date? = nil
 }
 
 struct ExerciseTemplate: Codable, Identifiable, Hashable {
@@ -21,7 +23,13 @@ struct ExerciseTemplate: Codable, Identifiable, Hashable {
   var restSeconds: Int = 60
 }
 
-struct WorkoutSession: Codable, Identifiable {
+extension WorkoutRoutine {
+  var targetSetsPerSession: Int {
+    exercises.reduce(0) { $0 + max(0, $1.targetSets) }
+  }
+}
+
+struct WorkoutSession: Codable, Identifiable, Equatable {
   var id: UUID = UUID()
   var routineId: UUID
   var routineName: String
@@ -30,9 +38,11 @@ struct WorkoutSession: Codable, Identifiable {
   var entries: [SetEntry] = []
   /// Active energy burned during the session (from HealthKit), if available.
   var activeCalories: Double? = nil
+  /// Apple Health workout UUID — used to dedupe imports.
+  var healthKitUUID: UUID? = nil
 }
 
-struct SetEntry: Codable, Identifiable {
+struct SetEntry: Codable, Identifiable, Equatable {
   var id: UUID = UUID()
   var exerciseId: UUID
   var exerciseName: String
@@ -55,6 +65,14 @@ struct SessionSyncPayload: Codable, Equatable {
   var sentAt: Date?
   /// Increments each time a device starts a new rest period.
   var restGeneration: UInt64?
+  /// Live BPM from the device that owns HealthKit (usually Watch).
+  var heartRate: Double?
+}
+
+/// End-of-workout handoff so the phone History can store Watch-collected calories.
+struct SessionEndPayload: Codable, Equatable {
+  var routineId: UUID
+  var activeCalories: Double?
 }
 
 struct RoutinesWirePayload: Codable {

@@ -8,6 +8,11 @@
 import Foundation
 import SwiftUI
 
+/// Tap-BPM zone cycling. Leave the code; flip this to preview rest colors.
+enum HeartRateZoneDebug {
+  static let cyclingEnabled = false
+}
+
 enum HeartRateZone: Int, CaseIterable, Identifiable {
   case one = 1
   case two
@@ -108,6 +113,37 @@ extension HeartRateZone {
 
   var badgeColor: Color { restColor }
   var badgeForeground: Color { usesDarkForeground ? .black : .white }
+
+  /// Ink on a white fill (Log Set, GO LIFT). Lime/teal fail on white.
+  var onWhiteFill: Color { .black }
+
+  /// Number on a white completed-set square: zone color when it reads on white,
+  /// otherwise black (turquoise / lime).
+  var markOnWhite: Color {
+    Self.contrastOnWhite(restRGB) >= 2.5 ? restColor : .black
+  }
+
+  private var restRGB: (Double, Double, Double) {
+    switch self {
+    case .one: return (0.20, 0.65, 0.96)
+    case .two: return (0.20, 0.84, 0.78)
+    case .three: return (0.68, 0.96, 0.05)
+    case .four: return (1.00, 0.46, 0.08)
+    case .five: return (0.98, 0.04, 0.36)
+    }
+  }
+
+  private static func contrastOnWhite(_ rgb: (Double, Double, Double)) -> Double {
+    let L = relativeLuminance(rgb.0, rgb.1, rgb.2)
+    return 1.05 / (L + 0.05)
+  }
+
+  private static func relativeLuminance(_ r: Double, _ g: Double, _ b: Double) -> Double {
+    func linear(_ c: Double) -> Double {
+      c <= 0.04045 ? c / 12.92 : pow((c + 0.055) / 1.055, 2.4)
+    }
+    return 0.2126 * linear(r) + 0.7152 * linear(g) + 0.0722 * linear(b)
+  }
 }
 
 extension Font {

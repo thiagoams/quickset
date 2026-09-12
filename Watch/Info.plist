@@ -33,6 +33,6 @@
 		<string>workout-processing</string>
 	</array>
 	<key>WKCompanionAppBundleIdentifier</key>
-	<string>app.quickset.new.91009669-db15-4f5d-8a81-4c618cb09501</string>
+	<string>com.thiagoaugusto.gymset</string>
 </dict>
 </plist>

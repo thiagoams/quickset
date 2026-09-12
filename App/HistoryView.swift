@@ -34,7 +34,6 @@ struct HistoryView: View {
     filteredSessions.reduce(0) { $0 + $1.entries.count }
   }
 
-  /// Last-trained routine (or the first one) — drives the automatic monthly set goal.
   private var goalRoutine: WorkoutRoutine? {
     store.routines
       .filter { $0.lastSessionDate != nil }

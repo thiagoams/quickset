@@ -211,10 +211,16 @@ class WorkoutStore {
   }
 
   func deleteAllRoutines() {
-    for id in routines.map(\.id) where !deletedRoutineIDs.contains(id) {
+    removeTestSessions()
+    let keepActiveRoutine = shouldKeepActiveSession
+    if activeSession != nil, !keepActiveRoutine {
+      discardActiveSession()
+    }
+    let keepId = keepActiveRoutine ? activeSession?.routineId : nil
+    for id in routines.map(\.id) where id != keepId && !deletedRoutineIDs.contains(id) {
       deletedRoutineIDs.append(id)
     }
-    routines.removeAll()
+    routines.removeAll { $0.id != keepId }
     save()
   }
 
@@ -279,10 +285,28 @@ class WorkoutStore {
   }
 
   /// Removes past sessions only — routines and an in-progress session stay.
+  /// Keeps workouts that ran 15 minutes or longer (likely real training).
   func clearHistory() {
-    sessions.removeAll()
-    historyGeneration += 1
+    removeTestSessions()
     persistLocally()
+  }
+
+  var hasTestSessions: Bool {
+    sessions.contains(where: \.isTestSession)
+  }
+
+  /// Drops in-app history shorter than 15 minutes. Longer sessions stay.
+  private func removeTestSessions() {
+    let before = sessions.count
+    sessions.removeAll(where: \.isTestSession)
+    if sessions.count != before {
+      historyGeneration += 1
+    }
+  }
+
+  private var shouldKeepActiveSession: Bool {
+    guard let active = activeSession else { return false }
+    return !active.isTestSession
   }
 
   func cloudSnapshot() -> CloudStoreSnapshot {

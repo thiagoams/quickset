@@ -33,5 +33,23 @@ extension View {
     func tileEntrance(delay: Double = 0) -> some View {
         modifier(TileEntranceModifier(delay: delay))
     }
+
+    func reportWorkoutCardFrame(id: UUID) -> some View {
+        background {
+            GeometryReader { geo in
+                Color.clear.preference(
+                    key: WorkoutCardFrameKey.self,
+                    value: [id: geo.frame(in: .global)]
+                )
+            }
+        }
+    }
+}
+
+enum WorkoutCardFrameKey: PreferenceKey {
+    static var defaultValue: [UUID: CGRect] = [:]
+    static func reduce(value: inout [UUID: CGRect], nextValue: () -> [UUID: CGRect]) {
+        value.merge(nextValue(), uniquingKeysWith: { $1 })
+    }
 }
 

@@ -27,6 +27,16 @@ struct WatchHomeView: View {
 
   private var hasAnyRoutine: Bool { !watchStore.routines.isEmpty }
 
+  private var startWorkoutSubtitle: String {
+    if let name = activeSession?.name, !name.isEmpty {
+      return "RESUME: \(name.uppercased())"
+    }
+    if hasAnyRoutine {
+      return "UP NEXT: \(nextRoutine?.name.uppercased() ?? "—")"
+    }
+    return "ADD ON iPHONE"
+  }
+
   var body: some View {
     ScrollView {
       VStack(spacing: 8) {
@@ -125,16 +135,18 @@ struct WatchHomeView: View {
 
   private var startWorkoutButton: some View {
     Button {
-      if let next = nextRoutine { onStart(next) }
+      if activeSession != nil {
+        onResumeSession()
+      } else if let next = nextRoutine {
+        onStart(next)
+      }
     } label: {
       VStack(alignment: .leading, spacing: 4) {
         Image(systemName: "dumbbell.fill")
           .font(.caption.bold())
         Text("START")
           .font(.headline.bold())
-        Text(hasAnyRoutine
-             ? "UP NEXT: \(nextRoutine?.name.uppercased() ?? "—")"
-             : "ADD ON iPHONE")
+        Text(startWorkoutSubtitle)
           .font(.caption2.bold())
           .opacity(0.85)
           .lineLimit(1)

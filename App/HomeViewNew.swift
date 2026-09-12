@@ -13,6 +13,8 @@ struct HomeViewNew: View {
     var onResumeSession: () -> Void = {}
     /// End the in-progress workout after the user confirms.
     var onEndSession: () -> Void = {}
+    var morphingRoutineID: UUID? = nil
+    var morphProgress: CGFloat = 0
     
     // MARK: - State
     @State private var showAddRoutine = false
@@ -20,6 +22,7 @@ struct HomeViewNew: View {
     @State private var showRestTimer = false
     @State private var restTimer = RestTimerManager()
     @State private var confirmEndSession = false
+    @EnvironmentObject private var hkManager: HealthKitManager
     
     // MARK: - Body
     var body: some View {
@@ -75,7 +78,7 @@ struct HomeViewNew: View {
                 RestSheet(
                     timer: restTimer,
                     showsAdjustButtons: true,
-                    zone: nil,
+                    zone: hkManager.heartRateZone,
                     onAdjust: { restTimer.adjust(by: $0) },
                     onSkip: {
                         restTimer.reset()
@@ -88,7 +91,7 @@ struct HomeViewNew: View {
                 .presentationDetents([.height(328)])
                 .presentationDragIndicator(.visible)
                 .presentationBackgroundInteraction(.enabled(upThrough: .height(328)))
-                .presentationBackground(Color.brand)
+                .presentationBackground(hkManager.heartRateZone?.restColor ?? Color.brand)
             }
         }
         .background(Color.black)
@@ -109,6 +112,16 @@ struct HomeViewNew: View {
     }
     
     private var hasAnyRoutine: Bool { !store.routines.isEmpty }
+
+    private var startWorkoutSubtitle: String {
+        if let name = store.activeSession?.routineName, !name.isEmpty {
+            return "RESUME: \(name.uppercased())"
+        }
+        if hasAnyRoutine {
+            return "UP NEXT: \(nextRoutine?.name.uppercased() ?? "—")"
+        }
+        return "ADD A ROUTINE FIRST"
+    }
 
     /// Under 3 routines: always 3 cols (filled + empty placeholders).
     /// 3+: odd → 3/row, even → 2/row.
@@ -185,7 +198,11 @@ struct HomeViewNew: View {
             foreground: .white,
             height: 280,
             action: {
-                if let next = nextRoutine { onStart(next) }
+                if store.activeSession != nil {
+                    onResumeSession()
+                } else if let next = nextRoutine {
+                    onStart(next)
+                }
             }
         ) {
             VStack(alignment: .leading) {
@@ -194,9 +211,7 @@ struct HomeViewNew: View {
                 Spacer()
                 Text("START WORKOUT")
                     .font(.system(size: 32, weight: .black))
-                Text(hasAnyRoutine
-                     ? "UP NEXT: \(nextRoutine?.name.uppercased() ?? "—")"
-                     : "ADD A ROUTINE FIRST")
+                Text(startWorkoutSubtitle)
                     .font(.subheadline.bold())
                     .opacity(0.8)
             }
@@ -228,7 +243,8 @@ struct HomeViewNew: View {
     }
     
     private func filledSlot(routine: WorkoutRoutine) -> some View {
-        TileButton(
+        let hideCard = morphingRoutineID == routine.id && morphProgress < 0.5
+        return TileButton(
             background: Self.slotGreen,
             foreground: .black,
             action: {
@@ -251,6 +267,9 @@ struct HomeViewNew: View {
                 }
             }
         }
+        .reportWorkoutCardFrame(id: routine.id)
+        .opacity(hideCard ? 0 : 1)
+        .allowsHitTesting(!hideCard)
         .contextMenu {
             Button("Edit", systemImage: "square.and.pencil") {
                 editingRoutine = routine
@@ -404,4 +423,5 @@ struct TilePressStyle: ButtonStyle {
         onOpen: { _ in },
         onShowHistory: {}
     )
+    .environmentObject(HealthKitManager())
 }

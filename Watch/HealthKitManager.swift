@@ -15,6 +15,25 @@ class HealthKitManager: NSObject, ObservableObject {
   private var restingHeartRate: Double?
   private var estimatedMaximumHeartRate: Double?
   private var isFinishing = false
+  private var heartRateQuery: HKQuery?
+#if DEBUG
+  // DEBUG ONLY: tap BPM on rest to cycle zones 1...5, then once more for live data.
+  private var debugHeartRateZone: HeartRateZone?
+
+  func cycleDebugHeartRateZone() {
+    guard HeartRateZoneDebug.cyclingEnabled else { return }
+    let nextRaw = (debugHeartRateZone?.rawValue ?? 0) + 1
+    guard let next = HeartRateZone(rawValue: nextRaw) else {
+      debugHeartRateZone = nil
+      heartRateZone = nil
+      heartRate = nil
+      return
+    }
+    debugHeartRateZone = next
+    heartRateZone = next
+    heartRate = [110, 140, 155, 170, 185][next.rawValue - 1]
+  }
+#endif
 
   var isAvailable: Bool { HKHealthStore.isHealthDataAvailable() }
 
@@ -41,6 +60,9 @@ class HealthKitManager: NSObject, ObservableObject {
     guard isAvailable else { return }
     if session != nil {
       isSessionRunning = true
+      if heartRateQuery == nil {
+        startHeartRateQuery(from: workoutStartDate ?? Date())
+      }
       return
     }
 
@@ -60,6 +82,7 @@ class HealthKitManager: NSObject, ObservableObject {
       workoutStartDate = now
       session?.startActivity(with: now)
       builder?.beginCollection(withStart: now) { _, _ in }
+      startHeartRateQuery(from: now)
       isSessionRunning = true
     } catch {
       print("HealthKit workout start failed: \(error)")
@@ -103,6 +126,7 @@ class HealthKitManager: NSObject, ObservableObject {
         self.builder?.delegate = self
         self.workoutStartDate = self.builder?.startDate ?? recovered.startDate
         self.isSessionRunning = recovered.state == .running || recovered.state == .prepared
+        self.startHeartRateQuery(from: self.workoutStartDate ?? Date())
       }
     }
   }
@@ -132,6 +156,10 @@ class HealthKitManager: NSObject, ObservableObject {
   }
 
   private func cleanupSessionState() {
+    if let heartRateQuery {
+      store.stop(heartRateQuery)
+      self.heartRateQuery = nil
+    }
     session = nil
     builder = nil
     isSessionRunning = false
@@ -140,6 +168,46 @@ class HealthKitManager: NSObject, ObservableObject {
     heartRate = nil
     activeCalories = nil
     heartRateZone = nil
+  }
+
+  private func startHeartRateQuery(from start: Date) {
+    if let heartRateQuery {
+      store.stop(heartRateQuery)
+      self.heartRateQuery = nil
+    }
+    let type = HKQuantityType(.heartRate)
+    let predicate = HKQuery.predicateForSamples(
+      withStart: start.addingTimeInterval(-30),
+      end: nil,
+      options: .strictStartDate
+    )
+    let query = HKAnchoredObjectQuery(
+      type: type,
+      predicate: predicate,
+      anchor: nil,
+      limit: HKObjectQueryNoLimit
+    ) { [weak self] _, samples, _, _, _ in
+      self?.applyLatestHeartRate(from: samples)
+    }
+    query.updateHandler = { [weak self] _, samples, _, _, _ in
+      self?.applyLatestHeartRate(from: samples)
+    }
+    heartRateQuery = query
+    store.execute(query)
+  }
+
+  private func applyLatestHeartRate(from samples: [HKSample]?) {
+    let unit = HKUnit.count().unitDivided(by: .minute())
+    guard let sample = (samples as? [HKQuantitySample])?.last else { return }
+    let raw = sample.quantity.doubleValue(for: unit)
+    DispatchQueue.main.async {
+#if DEBUG
+      if self.debugHeartRateZone != nil { return }
+#endif
+      guard let sanitized = Self.sanitize(raw, max: 300) else { return }
+      self.heartRate = sanitized
+      self.updateHeartRateZone()
+    }
   }
 
   private static func defaultConfiguration() -> HKWorkoutConfiguration {
@@ -187,6 +255,12 @@ class HealthKitManager: NSObject, ObservableObject {
   }
 
   private func updateHeartRateZone() {
+#if DEBUG
+    if let debugHeartRateZone {
+      heartRateZone = debugHeartRateZone
+      return
+    }
+#endif
     guard let heartRate,
           let restingHeartRate,
           let estimatedMaximumHeartRate,
@@ -264,7 +338,13 @@ extension HealthKitManager: HKLiveWorkoutBuilderDelegate {
         case HKQuantityType(.heartRate):
           let bpm = HKUnit.count().unitDivided(by: .minute())
           if let raw = stats?.mostRecentQuantity()?.doubleValue(for: bpm) {
+#if DEBUG
+            if self.debugHeartRateZone == nil {
+              self.heartRate = Self.sanitize(raw, max: 300)
+            }
+#else
             self.heartRate = Self.sanitize(raw, max: 300)
+#endif
             self.updateHeartRateZone()
           }
         case HKQuantityType(.activeEnergyBurned):

@@ -35,6 +35,7 @@ struct WatchSessionView: View {
   @State private var isCelebrating = false
   @State private var startSpeechToken = 0
   @State private var speechText = CharacterSpeechLine.start
+  @State private var didAnnounceStart = false
 
   init(
     routine: WorkoutRoutine,
@@ -54,6 +55,7 @@ struct WatchSessionView: View {
   }
 
   var body: some View {
+    ScrollViewReader { proxy in
     ScrollView {
       VStack(alignment: .leading, spacing: 0) {
         if isStarted, characterEnabled {
@@ -105,6 +107,7 @@ struct WatchSessionView: View {
               pushLocalSession()
             }
           )
+          .id(exercise.id)
         }
       }
       .padding(.horizontal, 4)
@@ -170,13 +173,23 @@ struct WatchSessionView: View {
     }
     .onAppear {
       WatchSyncService.shared.activate()
-      if isStarted { beginTrackingClock() }
+      if isStarted {
+        beginTrackingClock()
+        speakStart()
+      }
     }
     .onDisappear { elapsedTimer?.invalidate() }
     .onChange(of: initiallyStarted) { _, started in
       guard started, !isStarted else { return }
       isStarted = true
       beginTrackingClock()
+      speakStart()
+    }
+    .onChange(of: firstIncompleteExerciseId) { oldId, newId in
+      guard isStarted, let newId, oldId != nil else { return }
+      withAnimation(.easeInOut(duration: 0.35)) {
+        proxy.scrollTo(newId, anchor: .center)
+      }
     }
     .onChange(of: scenePhase) { _, phase in
       if phase == .active {
@@ -217,6 +230,7 @@ struct WatchSessionView: View {
       guard isStarted else { return }
       guard let p = note.object as? SessionSyncPayload else { return }
       applyRemote(p)
+    }
     }
   }
 
@@ -298,12 +312,19 @@ struct WatchSessionView: View {
     }
     sessionStartedAt = Date()
     elapsed = 0
-    if characterEnabled {
-      speechText = CharacterSpeechLine.start
-      startSpeechToken += 1
-    }
+    speakStart()
     onBegin()
     beginTrackingClock()
+  }
+
+  private func speakStart() {
+    guard characterEnabled, !didAnnounceStart else { return }
+    didAnnounceStart = true
+    speechText = CharacterSpeechLine.start
+    Task { @MainActor in
+      try? await Task.sleep(for: .milliseconds(180))
+      startSpeechToken += 1
+    }
   }
 
   private func playStartHaptic() {
@@ -341,6 +362,7 @@ struct WatchSessionView: View {
     activeExerciseId = nil
     restSheetExercise = nil
     showFreeRest = false
+    didAnnounceStart = false
     withAnimation(.spring(response: 0.5, dampingFraction: 0.86)) {
       isStarted = false
     }
@@ -379,6 +401,10 @@ struct WatchSessionView: View {
 
   private var allSetsComplete: Bool {
     isStarted && sessionTargetSets > 0 && sessionCompletedSets >= sessionTargetSets
+  }
+
+  private var firstIncompleteExerciseId: UUID? {
+    routine.exercises.first { (completedSets[$0.id] ?? 0) < $0.targetSets }?.id
   }
 
   private func clearRestForCompletion() {

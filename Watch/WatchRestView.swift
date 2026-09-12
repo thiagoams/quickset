@@ -8,7 +8,7 @@ struct WatchRestView: View {
   @Binding var completedSets: [UUID: Int]
   /// Whether the shared rest timer currently belongs to this exercise.
   let isActiveExercise: Bool
-  var restTimer: RestTimerManager
+  @Bindable var restTimer: RestTimerManager
   var sessionCompletedSets: Int
   var sessionTargetSets: Int
   var speechToken: Int = 0
@@ -59,6 +59,14 @@ struct WatchRestView: View {
     hkManager.heartRateZone?.usesDarkForeground == true ? .black : .white
   }
 
+  private var onWhite: Color {
+    hkManager.heartRateZone?.onWhiteFill ?? .black
+  }
+
+  private var completedSetInk: Color {
+    hkManager.heartRateZone?.markOnWhite ?? Color.brand
+  }
+
   private var zoneChromeScheme: ColorScheme {
     hkManager.heartRateZone?.usesDarkForeground == true ? .light : .dark
   }
@@ -85,7 +93,7 @@ struct WatchRestView: View {
             totalSets: sessionTargetSets
           ),
           duration: burstDuration,
-          speechText: speechText == CharacterSpeechLine.logSet ? speechText : nil,
+          speechText: CharacterSpeechLine.logSet,
           speechToken: burstToken,
           onDismiss: finishBurst
         )
@@ -131,6 +139,8 @@ struct WatchRestView: View {
 
   private var restPage: some View {
     VStack(spacing: 4) {
+      bpmRow
+
       setRow
 
       Text(bigNumber)
@@ -146,10 +156,6 @@ struct WatchRestView: View {
         .frame(height: 52)
 
       actionButton
-
-      bpmRow
-        .padding(.top, 2)
-        .padding(.bottom, 4)
     }
     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
     .animation(.easeInOut(duration: 0.2), value: phase)
@@ -182,12 +188,15 @@ struct WatchRestView: View {
         setSquare(index: i)
       }
     }
-    .id(completed)
+    .id("\(completed)-\(phase)")
   }
 
   private func setSquare(index: Int) -> some View {
-    let done = index < completed
-    let isNext = phase == .finished && index == completed
+    // Log Set increments `completed` immediately, then rest runs for that set.
+    // During rest the active square is outlined, not filled; it turns white when rest ends.
+    let restingIndex = (phase == .resting && completed > 0) ? completed - 1 : nil
+    let done = index < completed && index != restingIndex
+    let isRestingSet = index == restingIndex
 
     return Button {
       guard done else { return }
@@ -195,19 +204,19 @@ struct WatchRestView: View {
     } label: {
       Text("\(index + 1)")
         .font(.qsNumber(17))
-        .foregroundStyle(done ? zoneColor : zoneForeground)
+        .foregroundStyle(done ? completedSetInk : zoneForeground)
         .frame(width: 30, height: 30)
-        .background(done ? Color.white : zoneForeground.opacity(isNext ? 0 : 0.25))
+        .background(done ? Color.white : zoneForeground.opacity(0.25))
         .clipShape(RoundedRectangle(cornerRadius: 8))
         .overlay {
-          if isNext {
+          if isRestingSet {
             RoundedRectangle(cornerRadius: 8)
               .strokeBorder(zoneForeground, lineWidth: 2)
           }
         }
     }
     .buttonStyle(.plain)
-    .disabled(!done)
+    .allowsHitTesting(done)
   }
 
   @ViewBuilder
@@ -220,7 +229,7 @@ struct WatchRestView: View {
           Text("Completed")
         }
         .font(.body.bold())
-        .foregroundStyle(zoneColor)
+        .foregroundStyle(onWhite)
         .frame(maxWidth: .infinity)
         .padding(.vertical, 10)
         .background(.white)
@@ -232,7 +241,7 @@ struct WatchRestView: View {
             Text("Log Set")
           }
           .font(.body.bold())
-          .foregroundStyle(zoneColor)
+          .foregroundStyle(onWhite)
           .frame(maxWidth: .infinity)
           .padding(.vertical, 10)
           .background(.white)
@@ -259,7 +268,7 @@ struct WatchRestView: View {
       Text("GO LIFT")
         .font(.title3.weight(.black))
         .fontWidth(.compressed)
-        .foregroundStyle(zoneColor)
+        .foregroundStyle(onWhite)
         .frame(maxWidth: .infinity)
         .padding(.vertical, 8)
         .background(.white)
@@ -279,6 +288,7 @@ struct WatchRestView: View {
         .lineLimit(1)
     }
     .frame(maxWidth: .infinity)
+    .debugHeartRateZoneControl(hkManager)
   }
 
   private var bpmText: String {
@@ -319,6 +329,10 @@ struct WatchFreeRestView: View {
 
   private var zoneForeground: Color {
     hkManager.heartRateZone?.usesDarkForeground == true ? .black : .white
+  }
+
+  private var onWhite: Color {
+    hkManager.heartRateZone?.onWhiteFill ?? .black
   }
 
   private var zoneChromeScheme: ColorScheme {
@@ -436,7 +450,7 @@ struct WatchFreeRestView: View {
         Text("GO LIFT")
           .font(.title3.weight(.black))
           .fontWidth(.compressed)
-          .foregroundStyle(zoneColor)
+          .foregroundStyle(onWhite)
           .frame(maxWidth: .infinity)
           .padding(.vertical, 8)
           .background(.white)
@@ -457,6 +471,7 @@ struct WatchFreeRestView: View {
       }
       .padding(.top, 2)
       .padding(.bottom, 4)
+      .debugHeartRateZoneControl(hkManager)
     }
     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
     .containerBackground(zoneColor, for: .navigation)
@@ -523,24 +538,23 @@ private struct WatchRestBurstOverlay: View {
             .overlay {
               Color.white.opacity(flash)
             }
-            .overlay(alignment: .topTrailing) {
-              if let speechText {
-                CharacterSpeechOverlay(
-                  token: landed ? speechToken : 0,
-                  text: speechText,
-                  compact: true,
-                  holdDuration: duration,
-                  restPoseActive: landed && !launched
-                )
-                .offset(x: 12, y: -10)
-              }
-            }
             .shadow(color: .black.opacity(0.35), radius: 6, y: 3)
         }
         .scaleEffect(x: gifScaleX, y: gifScaleY)
         .rotationEffect(.degrees(gifRotation))
         .offset(y: gifOffsetY)
         .opacity(launched ? 0 : (landed ? 1 : 0))
+      }
+      .overlay(alignment: .top) {
+        CharacterSpeechOverlay(
+          token: landed ? max(speechToken, 1) : 0,
+          text: speechText ?? CharacterSpeechLine.logSet,
+          compact: true,
+          holdDuration: duration,
+          restPoseActive: landed && !launched,
+          popAnchor: .bottom
+        )
+        .padding(.top, 2)
       }
     }
     .frame(maxWidth: .infinity, maxHeight: .infinity)

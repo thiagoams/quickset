@@ -15,6 +15,24 @@ class HealthKitManager: NSObject, ObservableObject {
   private var session: HKWorkoutSession?
   private var builder: HKLiveWorkoutBuilder?
   private var isFinishing = false
+#if DEBUG
+  // DEBUG ONLY: tap BPM / rest timer to cycle zones 1...5, then once more for live data.
+  private var debugHeartRateZone: HeartRateZone?
+
+  func cycleDebugHeartRateZone() {
+    guard HeartRateZoneDebug.cyclingEnabled else { return }
+    let nextRaw = (debugHeartRateZone?.rawValue ?? 0) + 1
+    guard let next = HeartRateZone(rawValue: nextRaw) else {
+      debugHeartRateZone = nil
+      heartRateZone = nil
+      heartRate = nil
+      return
+    }
+    debugHeartRateZone = next
+    heartRateZone = next
+    heartRate = [110, 140, 155, 170, 185][next.rawValue - 1]
+  }
+#endif
 
   var isAvailable: Bool { HKHealthStore.isHealthDataAvailable() }
 
@@ -37,14 +55,27 @@ class HealthKitManager: NSObject, ObservableObject {
     try? await store.requestAuthorization(toShare: share, read: read)
   }
 
+  func resetLiveMetrics() {
+#if DEBUG
+    if debugHeartRateZone != nil { return }
+#endif
+    heartRate = nil
+    heartRateZone = nil
+    activeCalories = nil
+  }
+
   /// Prefer Watch as the HealthKit workout owner. Falls back to a local session
   /// only if `startWatchApp` fails (no Watch / not reachable).
   func startWorkout() {
+    resetLiveMetrics()
     launchWatchAppForWorkout(fallbackToLocal: true)
   }
 
   /// Heart rate mirrored from Watch during a companion workout (no local HK session).
   func applyMirroredHeartRate(_ bpm: Double?) {
+#if DEBUG
+    if debugHeartRateZone != nil { return }
+#endif
     guard let bpm, let sanitized = Self.sanitize(bpm, max: 300) else { return }
     heartRate = sanitized
     heartRateZone = .estimated(from: sanitized)
@@ -471,6 +502,9 @@ extension HealthKitManager: HKLiveWorkoutBuilderDelegate {
         case HKQuantityType(.heartRate):
           let bpm = HKUnit.count().unitDivided(by: .minute())
           if let raw = stats?.mostRecentQuantity()?.doubleValue(for: bpm) {
+#if DEBUG
+            if self.debugHeartRateZone != nil { return }
+#endif
             self.heartRate = Self.sanitize(raw, max: 300)
             if let hr = self.heartRate {
               self.heartRateZone = .estimated(from: hr)

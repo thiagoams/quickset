@@ -107,6 +107,7 @@ struct CharacterProgressCard: View {
   var heroNamespace: Namespace.ID? = nil
   var heroCollapsed: Bool = false
 
+  @EnvironmentObject private var hkManager: HealthKitManager
   @State private var showingRestPose = false
   @State private var shownFraction: Double = 0
   /// Gain effects: bar squash, glowing tip and a shimmer sweep across the fill.
@@ -180,6 +181,18 @@ struct CharacterProgressCard: View {
     }
     .padding(14)
     .background(Color.characterPurple, in: RoundedRectangle(cornerRadius: 4, style: .continuous))
+    .overlay(alignment: .topTrailing) {
+      CharacterSpeechOverlay(
+        token: startSpeechToken,
+        text: speechText,
+        compact: false,
+        holdDuration: speechHoldDuration,
+        restPoseActive: showingRestPose,
+        popAnchor: .bottomLeading
+      )
+      .padding(.top, 22)
+      .padding(.trailing, 14)
+    }
   }
 
   private var watchPage: some View {
@@ -195,6 +208,17 @@ struct CharacterProgressCard: View {
     .padding(.horizontal, 8)
     .padding(.vertical, 8)
     .background(Color.characterPurple, in: RoundedRectangle(cornerRadius: 4, style: .continuous))
+    .overlay(alignment: .topTrailing) {
+      CharacterSpeechOverlay(
+        token: startSpeechToken,
+        text: speechText,
+        compact: true,
+        holdDuration: speechHoldDuration,
+        restPoseActive: showingRestPose,
+        popAnchor: .bottomLeading
+      )
+      .padding(.top, 10)
+    }
   }
 
   private var displayedImageName: String {
@@ -239,20 +263,6 @@ struct CharacterProgressCard: View {
     .overlay {
       Rectangle()
         .strokeBorder(Color.black, lineWidth: 2)
-    }
-    .overlay(alignment: style == .watch ? .bottom : .topTrailing) {
-      CharacterSpeechOverlay(
-        token: startSpeechToken,
-        text: speechText,
-        compact: style == .watch,
-        holdDuration: speechHoldDuration,
-        restPoseActive: showingRestPose,
-        popAnchor: style == .watch ? .top : .bottomLeading
-      )
-      .padding(.top, style == .watch ? 0 : 8)
-      .padding(.trailing, style == .watch ? 6 : 8)
-      .padding(.leading, style == .watch ? 6 : 0)
-      .offset(y: style == .watch ? 20 : 0)
     }
     .accessibilityLabel(showingRestPose ? "Character resting" : "Character, stage \(progress.stageIndex + 1)")
   }
@@ -394,6 +404,7 @@ struct CharacterProgressCard: View {
       fill: fill,
       ink: ink
     )
+    .debugHeartRateZoneControl(hkManager)
   }
 
   private func compactTag(
@@ -441,9 +452,11 @@ struct CharacterProgressCard: View {
   }
 }
 
-/// Mini persistent character while the purple card is scrolled off-screen.
+/// Mini Pokémon-style character card while the purple page card is off-screen
+/// (or while rest is open — it sits on top of the rest panel).
 struct CharacterFloatingBubble: View {
   var progress: CharacterProgress
+  var name: String = CharacterDefaults.name
   var heartRate: Double?
   var zone: HeartRateZone?
   var restStartedAt: Date? = nil
@@ -452,25 +465,57 @@ struct CharacterFloatingBubble: View {
   var startSpeechToken: Int = 0
   var speechText: String = CharacterSpeechLine.start
 
+  @EnvironmentObject private var hkManager: HealthKitManager
   @State private var showingRestPose = false
   @State private var shownFraction: Double = 0
+  @State private var wobble = false
 
-  static let size: CGFloat = 141
+  static let width: CGFloat = 148
+  static let size: CGFloat = width
 
   var body: some View {
-    ZStack(alignment: .bottom) {
+    VStack(alignment: .leading, spacing: 8) {
       art
-      VStack(spacing: 4) {
-        bpmBadge
-        hpRow
+        .frame(maxWidth: .infinity)
+        .frame(height: 118)
+        .characterHero(heroNamespace, isSource: true)
+        .clipped()
+        .overlay {
+          RoundedRectangle(cornerRadius: 4, style: .continuous)
+            .strokeBorder(Color.black, lineWidth: 2)
+        }
+
+      hpRow
+
+      HStack(spacing: 4) {
+        Image(systemName: "heart.fill")
+          .font(.system(size: 11, weight: .bold))
+        Text(bpmText)
+          .font(.qsNumber(13))
+          .monospacedDigit()
+          .lineLimit(1)
+          .minimumScaleFactor(0.7)
       }
-      .padding(.horizontal, 26)
-      .padding(.bottom, 18)
+      .foregroundStyle(.black)
+      .debugHeartRateZoneControl(hkManager)
+
+      Text(name.uppercased())
+        .font(.system(size: 15, weight: .black))
+        .foregroundStyle(.black)
+        .lineLimit(1)
+        .minimumScaleFactor(0.7)
     }
-    .frame(width: Self.size, height: Self.size)
-    .clipShape(Circle())
+    .padding(.horizontal, 10)
+    .padding(.top, 10)
+    .padding(.bottom, 16)
+    .frame(width: Self.width, alignment: .top)
+    .background(Color.brandYellow, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
     .overlay {
-      Circle().strokeBorder(Color.black, lineWidth: 2)
+      RoundedRectangle(cornerRadius: 10, style: .continuous)
+        .strokeBorder(Color.black, lineWidth: 2.5)
+    }
+    .overlay {
+      holographicShine
     }
     .overlay(alignment: .topTrailing) {
       CharacterSpeechOverlay(
@@ -480,16 +525,27 @@ struct CharacterFloatingBubble: View {
         holdDuration: speechHoldDuration,
         restPoseActive: showingRestPose
       )
-      .padding(.top, 6)
-      .padding(.trailing, 2)
+      .padding(.top, 8)
+      .padding(.trailing, 6)
     }
-    .shadow(
-      color: .black.opacity(isLifted ? 0.55 : 0.42),
-      radius: isLifted ? 28 : 14,
-      y: isLifted ? 18 : 8
+    .rotation3DEffect(
+      .degrees(isLifted ? 0 : (wobble ? 7 : -7)),
+      axis: (x: 0.22, y: 1, z: 0.12),
+      perspective: 0.7
     )
-    .contentShape(Circle())
-    .characterHero(heroNamespace, isSource: true)
+    .rotationEffect(.degrees(isLifted ? 0 : (wobble ? 1.8 : -1.8)))
+    .shadow(
+      color: .black.opacity(isLifted ? 0.55 : 0.38),
+      radius: isLifted ? 26 : 16,
+      y: isLifted ? 18 : 10
+    )
+    .contentShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+    .onAppear {
+      shownFraction = progress.fraction
+      withAnimation(.easeInOut(duration: 1.85).repeatForever(autoreverses: true)) {
+        wobble = true
+      }
+    }
     .task(id: restStartedAt) {
       guard let remaining = CharacterArt.restBurstRemaining(since: restStartedAt) else {
         showingRestPose = false
@@ -499,13 +555,28 @@ struct CharacterFloatingBubble: View {
       try? await Task.sleep(for: .seconds(remaining))
       showingRestPose = false
     }
-    .onAppear { shownFraction = progress.fraction }
     .onChange(of: progress.fraction) { _, new in
       withAnimation(.spring(response: 0.55, dampingFraction: 0.7)) { shownFraction = new }
     }
     .accessibilityElement(children: .combine)
     .accessibilityLabel("Character, \(progress.completedSets) of \(progress.totalSets) sets")
     .accessibilityHint("Tap to return to the character card")
+  }
+
+  private var holographicShine: some View {
+    RoundedRectangle(cornerRadius: 10, style: .continuous)
+      .fill(
+        LinearGradient(
+          colors: [
+            .white.opacity(wobble ? 0.22 : 0.02),
+            .clear,
+            .white.opacity(wobble ? 0.04 : 0.18)
+          ],
+          startPoint: wobble ? .topLeading : .bottomTrailing,
+          endPoint: wobble ? .bottomTrailing : .topLeading
+        )
+      )
+      .allowsHitTesting(false)
   }
 
   private var displayedImageName: String {
@@ -531,37 +602,19 @@ struct CharacterFloatingBubble: View {
     }
   }
 
-  private var bpmBadge: some View {
-    let fill = zone?.badgeColor ?? Color.brandYellow
-    let ink = zone?.badgeForeground ?? Color.black
-    return HStack(spacing: 3) {
-      Image(systemName: "heart.fill")
-        .font(.system(size: 9, weight: .bold))
-      Text(bpmText)
-        .font(.qsNumber(11))
-        .monospacedDigit()
-        .lineLimit(1)
-        .minimumScaleFactor(0.65)
-    }
-    .foregroundStyle(ink)
-    .padding(.horizontal, 7)
-    .padding(.vertical, 4)
-    .background(fill, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-  }
-
   private var hpRow: some View {
-    HStack(spacing: 4) {
+    HStack(spacing: 5) {
       Text("HP")
-        .font(.system(size: 8, weight: .black))
+        .font(.system(size: 10, weight: .black))
         .foregroundStyle(.black)
       RoundedRectangle(cornerRadius: 2, style: .continuous)
         .fill(.black)
-        .frame(width: 58, height: 8)
+        .frame(height: 10)
         .overlay(alignment: .leading) {
           GeometryReader { geo in
             RoundedRectangle(cornerRadius: 1.5, style: .continuous)
-              .fill(Color.brandYellow)
-              .frame(width: max(5, geo.size.width * max(0.04, shownFraction)))
+              .fill(Color.white)
+              .frame(width: max(6, geo.size.width * max(0.04, shownFraction)))
               .padding(1)
           }
         }
@@ -574,127 +627,21 @@ struct CharacterFloatingBubble: View {
   }
 }
 
-/// Chat-head style drag: rubber-band edges, flick inertia, lift on grab.
-struct DraggableCharacterBubble: View {
-  var progress: CharacterProgress
-  var heartRate: Double?
-  var zone: HeartRateZone?
-  var restStartedAt: Date?
-  var heroNamespace: Namespace.ID?
-  var containerSize: CGSize
-  var bottomReserve: CGFloat
-  @Binding var offset: CGSize
-  @Binding   var origin: CGSize
-  var onTap: () -> Void
-  var startSpeechToken: Int = 0
-  var speechText: String = CharacterSpeechLine.start
-
-  @State private var isDragging = false
-  @State private var tilt = 0.0
-
-  private let margin: CGFloat = 14
-  private var size: CGFloat { CharacterFloatingBubble.size }
-
-  private var defaultX: CGFloat { containerSize.width - margin - size / 2 }
-  private var defaultY: CGFloat { margin + size / 2 }
-  private var minX: CGFloat { margin + size / 2 }
-  private var maxX: CGFloat { containerSize.width - margin - size / 2 }
-  private var minY: CGFloat { margin + size / 2 }
-  private var maxY: CGFloat { containerSize.height - bottomReserve - size / 2 }
-
-  var body: some View {
-    CharacterFloatingBubble(
-      progress: progress,
-      heartRate: heartRate,
-      zone: zone,
-      restStartedAt: restStartedAt,
-      heroNamespace: heroNamespace,
-      isLifted: isDragging,
-      startSpeechToken: startSpeechToken,
-      speechText: speechText
-    )
-    .position(x: displayX, y: displayY)
-    .scaleEffect(isDragging ? 1.12 : 1)
-    .rotationEffect(.degrees(tilt))
-    .gesture(TapGesture().onEnded(onTap).exclusively(before: drag))
-  }
-
-  private var displayX: CGFloat {
-    rubberband(
-      defaultX + offset.width,
-      limits: minX...max(minX, maxX),
-      dimension: containerSize.width
-    )
-  }
-
-  private var displayY: CGFloat {
-    rubberband(
-      defaultY + offset.height,
-      limits: minY...max(minY, maxY),
-      dimension: containerSize.height
-    )
-  }
-
-  private var drag: some Gesture {
-    DragGesture(minimumDistance: 12)
-      .onChanged { value in
-        var live = Transaction()
-        live.disablesAnimations = true
-        withTransaction(live) {
-          offset = CGSize(
-            width: origin.width + value.translation.width,
-            height: origin.height + value.translation.height
-          )
-          tilt = Double((value.translation.width / 16).clamped(to: -14...14))
-        }
-        if !isDragging {
-          withAnimation(.spring(response: 0.38, dampingFraction: 0.52)) {
-            isDragging = true
-          }
-        }
-      }
-      .onEnded { value in
-        let projected = CGSize(
-          width: origin.width + value.predictedEndTranslation.width,
-          height: origin.height + value.predictedEndTranslation.height
-        )
-        let next = clampedOffset(projected)
-        withAnimation(.spring(response: 0.52, dampingFraction: 0.58)) {
-          offset = next
-          origin = next
-          isDragging = false
-          tilt = 0
-        }
-      }
-  }
-
-  private func clampedOffset(_ proposed: CGSize) -> CGSize {
-    let rawX = defaultX + proposed.width
-    let rawY = defaultY + proposed.height
-    let x = Swift.min(Swift.max(minX, rawX), Swift.max(minX, maxX))
-    let y = Swift.min(Swift.max(minY, rawY), Swift.max(minY, maxY))
-    return CGSize(width: x - defaultX, height: y - defaultY)
-  }
-
-  private func rubberband(_ value: CGFloat, limits: ClosedRange<CGFloat>, dimension: CGFloat) -> CGFloat {
-    let lo = limits.lowerBound
-    let hi = limits.upperBound
-    let dim = Swift.max(dimension, 1)
-    if value < lo {
-      let extra = lo - value
-      return lo - (1 - 1 / (extra * 0.55 / dim + 1)) * dim
+// DEBUG ONLY: remove when zone color preview is done.
+extension View {
+  @ViewBuilder
+  func debugHeartRateZoneControl(_ manager: HealthKitManager) -> some View {
+#if DEBUG
+    if HeartRateZoneDebug.cyclingEnabled {
+      self
+        .contentShape(Rectangle())
+        .onTapGesture { manager.cycleDebugHeartRateZone() }
+    } else {
+      self
     }
-    if value > hi {
-      let extra = value - hi
-      return hi + (1 - 1 / (extra * 0.55 / dim + 1)) * dim
-    }
-    return value
-  }
-}
-
-private extension CGFloat {
-  func clamped(to range: ClosedRange<CGFloat>) -> CGFloat {
-    Swift.min(Swift.max(self, range.lowerBound), range.upperBound)
+#else
+    self
+#endif
   }
 }
 

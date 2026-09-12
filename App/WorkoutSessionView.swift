@@ -4,10 +4,16 @@ import UIKit
 struct WorkoutSessionView: View {
   let routine: WorkoutRoutine
   let initiallyStarted: Bool
+  /// Fresh start from Home / Watch — play LET'S LIFT even though the card appears already live.
+  var announceStart: Bool = false
+  /// False while this screen is kept alive under Home (active session, UI hidden).
+  var isForeground: Bool = true
   var onBegin: () -> Void
   var onEnd: () -> Void
   var onFinish: (_ didStart: Bool) -> Void
   var onComplete: () -> Void
+  var onInteractiveDismissProgress: (CGFloat) -> Void = { _ in }
+  var onInteractiveDismissEnd: (_ shouldDismiss: Bool) -> Void = { _ in }
 
   @Environment(WorkoutStore.self) private var store
   @EnvironmentObject private var hkManager: HealthKitManager
@@ -35,28 +41,37 @@ struct WorkoutSessionView: View {
   @State private var phoneOwnsRest = false
   /// Exercise that owns the rest, whether started here or mirrored from Watch.
   @State private var activeRestExerciseId: UUID?
+  /// Exercise bound to the persistent rest panel (stays after GO LIFT / idle Log Set).
+  @State private var restSheetExerciseId: UUID?
   @State private var isCelebrating = false
   @State private var startSpeechToken = 0
   @State private var speechText = CharacterSpeechLine.start
+  @State private var didAnnounceStart = false
   @Namespace private var characterHero
   @State private var characterCardVisible = true
-  @State private var bubbleOffset: CGSize = .zero
-  @State private var bubbleDragOrigin: CGSize = .zero
 
   init(
     routine: WorkoutRoutine,
     initiallyStarted: Bool,
+    announceStart: Bool = false,
+    isForeground: Bool = true,
     onBegin: @escaping () -> Void,
     onEnd: @escaping () -> Void,
     onFinish: @escaping (_ didStart: Bool) -> Void,
-    onComplete: @escaping () -> Void
+    onComplete: @escaping () -> Void,
+    onInteractiveDismissProgress: @escaping (CGFloat) -> Void = { _ in },
+    onInteractiveDismissEnd: @escaping (_ shouldDismiss: Bool) -> Void = { _ in }
   ) {
     self.routine = routine
     self.initiallyStarted = initiallyStarted
+    self.announceStart = announceStart
+    self.isForeground = isForeground
     self.onBegin = onBegin
     self.onEnd = onEnd
     self.onFinish = onFinish
     self.onComplete = onComplete
+    self.onInteractiveDismissProgress = onInteractiveDismissProgress
+    self.onInteractiveDismissEnd = onInteractiveDismissEnd
     _isStarted = State(initialValue: initiallyStarted)
   }
 
@@ -78,6 +93,11 @@ struct WorkoutSessionView: View {
     return exercise.id == firstIncompleteExerciseId
   }
 
+  private var canEdgePop: Bool {
+    isForeground && !showRestSheet && !isCelebrating && !showRoutineForm
+      && !confirmEndSession && !showStartWorkoutAlert
+  }
+
   var body: some View {
     ZStack {
       sessionStack
@@ -86,6 +106,26 @@ struct WorkoutSessionView: View {
           .ignoresSafeArea()
       }
     }
+    .background {
+      ScreenEdgeBackGesture(
+        isEnabled: canEdgePop,
+        onChanged: { translation, width in
+          let p = min(1, max(0, translation / max(width, 1)))
+          onInteractiveDismissProgress(p)
+        },
+        onEnded: { translation, velocity, width in
+          let shouldPop = translation > width * 0.2 || velocity > 620
+          onInteractiveDismissEnd(shouldPop)
+        },
+        onCancelled: {
+          onInteractiveDismissEnd(false)
+        }
+      )
+    }
+  }
+
+  private func goBack() {
+    onFinish(isStarted)
   }
 
   private var sessionStack: some View {
@@ -117,7 +157,7 @@ struct WorkoutSessionView: View {
                   speechText: speechText,
                   onEnd: allSetsComplete ? nil : { confirmEndSession = true },
                   heroNamespace: characterHero,
-                  heroCollapsed: !characterCardVisible
+                  heroCollapsed: !characterCardVisible || showRestSheet
                 )
                 .id("sessionCharacterCard")
                 .onScrollVisibilityChange(threshold: 0.2) { visible in
@@ -159,34 +199,38 @@ struct WorkoutSessionView: View {
           }
         }
         .padding(.horizontal, 16)
-        .padding(.bottom, showRestSheet ? 280 : 40)
+        .padding(.bottom, showRestSheet ? 220 : 40)
         .animation(.spring(response: 0.58, dampingFraction: 0.76), value: isStarted)
       }
-      .overlay {
-        GeometryReader { geo in
-          if showCharacterBubble {
-            DraggableCharacterBubble(
-              progress: sessionCharacterProgress,
-              heartRate: hkManager.heartRate,
-              zone: hkManager.heartRateZone,
-              restStartedAt: restTimer.isActive ? restTimer.startedAt : nil,
-              heroNamespace: characterHero,
-              containerSize: geo.size,
-              bottomReserve: showRestSheet ? 292 : 20,
-              offset: $bubbleOffset,
-              origin: $bubbleDragOrigin,
-              onTap: {
-                withAnimation(characterBubbleSpring) {
-                  proxy.scrollTo("sessionCharacterCard", anchor: .top)
-                }
-              },
-              startSpeechToken: startSpeechToken,
-              speechText: speechText
-            )
+      .overlay(alignment: .bottom) {
+        if showRestSheet {
+          restPanel
+            .transition(.move(edge: .bottom).combined(with: .opacity))
+        }
+      }
+      .overlay(alignment: .bottomLeading) {
+        if showCharacterBubble {
+          CharacterFloatingBubble(
+            progress: sessionCharacterProgress,
+            name: characterName,
+            heartRate: hkManager.heartRate,
+            zone: hkManager.heartRateZone,
+            restStartedAt: restTimer.isActive ? restTimer.startedAt : nil,
+            heroNamespace: characterHero,
+            startSpeechToken: startSpeechToken,
+            speechText: speechText
+          )
+          .padding(.leading, 12)
+          .padding(.bottom, 22)
+          .offset(y: 20)
+          .onTapGesture {
+            withAnimation(characterBubbleSpring) {
+              proxy.scrollTo("sessionCharacterCard", anchor: .top)
+            }
           }
         }
-        .allowsHitTesting(showCharacterBubble)
       }
+      .animation(.spring(response: 0.42, dampingFraction: 0.86), value: showRestSheet)
       .scrollDismissesKeyboard(.interactively)
       .background(Color.black.ignoresSafeArea())
       .navigationTitle(currentRoutine.name)
@@ -195,7 +239,7 @@ struct WorkoutSessionView: View {
       .toolbar {
         ToolbarItem(placement: .topBarLeading) {
           Button {
-            onFinish(isStarted)
+            goBack()
           } label: {
             Image(systemName: "chevron.left")
           }
@@ -215,30 +259,13 @@ struct WorkoutSessionView: View {
       RoutineFormView(editing: currentRoutine)
         .environment(store)
     }
-    .sheet(isPresented: $showRestSheet, onDismiss: dismissRestSheet) {
-      RestSheet(
-        timer: restTimer,
-        showsAdjustButtons: false,
-        zone: hkManager.heartRateZone,
-        onSkip: {
-          endPhoneOwnedRest()
-          showRestSheet = false
-        },
-        onClose: {
-          showRestSheet = false
-        }
-      )
-      .presentationDetents([.height(268)])
-      .presentationDragIndicator(.visible)
-      .presentationBackgroundInteraction(.enabled(upThrough: .height(268)))
-      .presentationBackground(hkManager.heartRateZone?.restColor ?? Color.brand)
-    }
     .onAppear {
       PhoneSyncService.shared.activate()
       if isStarted {
         beginTrackingClock()
         catchUpLiveStartRestIfNeeded()
         publishLiveActivity()
+        if announceStart { speakStart() }
       }
     }
     .onChange(of: scenePhase) { _, phase in
@@ -253,6 +280,11 @@ struct WorkoutSessionView: View {
       if finished {
         pushLocalSession()
         publishLiveActivity()
+        Task { @MainActor in
+          try? await Task.sleep(for: .seconds(1.5))
+          guard restTimer.isFinished else { return }
+          finishRestFlash()
+        }
       }
     }
     .alert("Start workout?", isPresented: $showStartWorkoutAlert) {
@@ -296,8 +328,6 @@ struct WorkoutSessionView: View {
     .onChange(of: isStarted) { _, started in
       if !started {
         characterCardVisible = true
-        bubbleOffset = .zero
-        bubbleDragOrigin = .zero
       }
     }
       }
@@ -340,12 +370,23 @@ struct WorkoutSessionView: View {
     sessionStartedAt = Date()
     elapsed = 0
     if characterEnabled {
-      speechText = CharacterSpeechLine.start
-      startSpeechToken += 1
+      speakStart()
     }
     onBegin()
     beginTrackingClock()
     publishLiveActivity()
+  }
+
+  private func speakStart() {
+    guard characterEnabled, !didAnnounceStart else { return }
+    didAnnounceStart = true
+    speechText = CharacterSpeechLine.start
+    Task { @MainActor in
+      // Card is inserted in the same turn as START; wait until it's on screen
+      // so CharacterSpeechOverlay's task(id:) actually plays.
+      try? await Task.sleep(for: .milliseconds(180))
+      startSpeechToken += 1
+    }
   }
 
   private func speakLogSet() {
@@ -370,7 +411,9 @@ struct WorkoutSessionView: View {
     restTimer.reset()
     phoneOwnsRest = false
     activeRestExerciseId = nil
+    restSheetExerciseId = nil
     showRestSheet = false
+    didAnnounceStart = false
     withAnimation(.spring(response: 0.5, dampingFraction: 0.86)) {
       isStarted = false
     }
@@ -392,9 +435,12 @@ struct WorkoutSessionView: View {
   }
 
   private func requestRest(for exercise: ExerciseTemplate, reps: Int, weightKg: Double) {
-    if ownsRest(exercise) {
+    if ownsRest(exercise), restTimer.isActive {
       presentRestSheet()
       return
+    }
+    if ownsRest(exercise), restTimer.isFinished {
+      finishRestFlash()
     }
     if isStarted {
       startRest(exercise: exercise, reps: reps, weightKg: weightKg)
@@ -421,13 +467,7 @@ struct WorkoutSessionView: View {
   }
 
   private func presentRestSheet() {
-    // Interactive dismiss can swallow a same-turn `isPresented = true`.
-    if showRestSheet {
-      showRestSheet = false
-    }
-    DispatchQueue.main.async {
-      showRestSheet = true
-    }
+    showRestSheet = true
   }
 
   private func confirmStartAndRest() {
@@ -526,19 +566,12 @@ struct WorkoutSessionView: View {
     restGeneration += 1
     phoneOwnsRest = true
     activeRestExerciseId = exercise.id
+    restSheetExerciseId = exercise.id
     let rest = min(max(exercise.restSeconds, 1), 3600)
     restTimer.start(duration: TimeInterval(rest))
     if presentSheet { showRestSheet = true }
     pushLocalSession()
     publishLiveActivity()
-  }
-
-  private func dismissRestSheet() {
-    // Swiping the sheet away keeps the countdown on the exercise button.
-    // Only a finished rest is cleared so the next set can start.
-    if restTimer.isFinished {
-      endPhoneOwnedRest()
-    }
   }
 
   private var isRestRunning: Bool { restTimer.isActive || restTimer.isFinished }
@@ -594,18 +627,72 @@ struct WorkoutSessionView: View {
   }
 
   private var showCharacterBubble: Bool {
-    isStarted && characterEnabled && !characterCardVisible && !isCelebrating
+    isStarted && characterEnabled && !isCelebrating
+      && (!characterCardVisible || showRestSheet)
   }
 
   private var characterBubbleSpring: Animation {
     .spring(response: 0.5, dampingFraction: 0.74)
   }
 
+  private var restPanelExercise: ExerciseTemplate? {
+    if let id = restSheetExerciseId {
+      return currentRoutine.exercises.first { $0.id == id }
+    }
+    return currentRoutine.exercises.first { store.completedSets(for: $0) < $0.targetSets }
+  }
+
+  private var restPanel: some View {
+    RestSheet(
+      timer: restTimer,
+      showsAdjustButtons: false,
+      compact: true,
+      zone: hkManager.heartRateZone,
+      leadingReserve: characterEnabled ? CharacterFloatingBubble.width + 4 : 0,
+      restSeconds: restPanelExercise?.restSeconds ?? 0,
+      allSetsDone: restPanelExercise.map { store.completedSets(for: $0) >= $0.targetSets } ?? false,
+      onSkip: {
+        restTimer.skip()
+        pushLocalSession()
+        publishLiveActivity()
+      },
+      onLogSet: logSetFromRestPanel,
+      onGoLift: finishRestFlash,
+      onClose: {
+        showRestSheet = false
+      }
+    )
+    .padding(.horizontal, 10)
+    .padding(.bottom, 8)
+    .safeAreaPadding(.bottom)
+    .offset(y: 20)
+  }
+
   private func clearRestForCompletion() {
     restTimer.reset()
     phoneOwnsRest = false
     activeRestExerciseId = nil
+    restSheetExerciseId = nil
     showRestSheet = false
+  }
+
+  private func finishRestFlash() {
+    restTimer.reset()
+    phoneOwnsRest = false
+    activeRestExerciseId = nil
+    if let ex = restPanelExercise, store.completedSets(for: ex) >= ex.targetSets {
+      restSheetExerciseId = firstIncompleteExerciseId
+    }
+    if firstIncompleteExerciseId == nil {
+      showRestSheet = false
+    }
+    pushLocalSession()
+    publishLiveActivity()
+  }
+
+  private func logSetFromRestPanel() {
+    guard let exercise = restPanelExercise else { return }
+    startRest(exercise: exercise)
   }
 
   private func celebrateCompletion() {
@@ -688,15 +775,16 @@ struct WorkoutSessionView: View {
       lastAppliedRestGeneration = max(lastAppliedRestGeneration, remoteGen)
       phoneOwnsRest = false
       activeRestExerciseId = p.restExerciseId
+      restSheetExerciseId = p.restExerciseId ?? restSheetExerciseId
       restTimer.start(duration: min(max(rem, 1), 3600))
       showRestSheet = true
     } else if restTimer.isActive, sentAt < localRestStartedAt {
       return
-    } else if restTimer.isActive || restTimer.isFinished {
-      restTimer.reset()
+    } else if restTimer.isActive {
+      restTimer.skip()
       phoneOwnsRest = false
-      activeRestExerciseId = nil
-      showRestSheet = false
+    } else if restTimer.isFinished {
+      // Watch already at GO LIFT / idle — keep the panel.
     }
     publishLiveActivity()
   }
@@ -828,11 +916,8 @@ struct ExerciseCard: View {
     .onChange(of: exercise.targetSets) { _, _ in syncDrafts() }
     .onChange(of: loggedEntries) { _, _ in syncDrafts(preservingEdits: true) }
     .onChange(of: startsExpanded) { _, shouldExpand in
-      if shouldExpand {
-        withAnimation(cardSpring) { isExpandedOverride = true }
-      } else if allDone {
-        withAnimation(cardSpring) { isExpandedOverride = false }
-      }
+      guard !shouldExpand, allDone else { return }
+      withAnimation(cardSpring) { isExpandedOverride = false }
     }
     .sheet(isPresented: $showRestPicker) {
       RestDurationPickerSheet(seconds: exercise.restSeconds) { value in
@@ -932,10 +1017,9 @@ struct ExerciseCard: View {
   private var collapsedActionButton: some View {
     if allDone && !ownsRest {
       collapsedPill(title: "Completed", enabled: false)
-    } else if isRestCounting || (ownsRest && restCountdown == "DONE") {
+    } else if isRestCounting {
       Button {
-        let entry = values(at: activeSetIndex)
-        onLogSet(entry.reps, entry.weightKg)
+        logFromCollapsed()
       } label: {
         Text(restCountdown ?? "DONE")
           .font(.qsNumber(15))
@@ -949,8 +1033,7 @@ struct ExerciseCard: View {
       .buttonStyle(.plain)
     } else {
       Button {
-        let entry = values(at: activeSetIndex)
-        onLogSet(entry.reps, entry.weightKg)
+        logFromCollapsed()
       } label: {
         Text("Log Set")
           .font(.body.weight(.heavy))
@@ -963,6 +1046,12 @@ struct ExerciseCard: View {
       .buttonStyle(.plain)
       .disabled(!canLog)
     }
+  }
+
+  private func logFromCollapsed() {
+    isExpandedOverride = false
+    let entry = values(at: activeSetIndex)
+    onLogSet(entry.reps, entry.weightKg)
   }
 
   private func collapsedPill(title: String, enabled: Bool) -> some View {
@@ -1172,7 +1261,7 @@ struct ExerciseCard: View {
   private var bottomAction: some View {
     if allDone && !ownsRest {
       completedBadge
-    } else if isRestCounting || (ownsRest && restCountdown == "DONE") {
+    } else if isRestCounting {
       restActionButton
     } else {
       logSetButton
@@ -1459,27 +1548,78 @@ struct RestDurationPickerSheet: View {
   }
 }
 
-/// Native rest `.sheet` content.
-/// - Home (yellow tile): `showsAdjustButtons == true` → ±30 between countdown and Skip.
-/// - Workout exercise rest: no ±30, tighter stack.
+/// Native rest sheet (Home) / compact in-session panel.
 /// Background follows heart-rate zone when available (same palette as Watch rest).
 struct RestSheet: View {
   @Bindable var timer: RestTimerManager
   var showsAdjustButtons: Bool = false
+  var compact: Bool = false
   var zone: HeartRateZone? = nil
+  /// Shoves labels/timer/skip to the right so a Pokémon card can sit on the left.
+  var leadingReserve: CGFloat = 0
+  var restSeconds: Int = 0
+  var allSetsDone: Bool = false
   var onAdjust: (TimeInterval) -> Void = { _ in }
   var onSkip: () -> Void
+  var onLogSet: () -> Void = {}
+  var onGoLift: () -> Void = {}
   var onClose: () -> Void
 
-  private var fill: Color { zone?.restColor ?? .brand }
-  private var ink: Color { zone?.usesDarkForeground == true ? .black : .white }
+  @EnvironmentObject private var hkManager: HealthKitManager
+  @State private var grabberDrag: CGFloat = 0
+
+  private var resolvedZone: HeartRateZone? { hkManager.heartRateZone ?? zone }
+  private var fill: Color { resolvedZone?.restColor ?? .brand }
+  private var ink: Color { resolvedZone?.usesDarkForeground == true ? .black : .white }
+  private var onWhite: Color { resolvedZone?.onWhiteFill ?? .black }
+
+  private enum Phase: Equatable {
+    case idle, resting, finished
+  }
+
+  private var phase: Phase {
+    if timer.isActive { return .resting }
+    if timer.isFinished { return .finished }
+    return .idle
+  }
+
+  private var statusLabel: String {
+    switch phase {
+    case .idle: return compact ? "REST" : "RESTING"
+    case .resting: return "RESTING"
+    case .finished: return "DONE"
+    }
+  }
+
+  private var timeLabel: String {
+    switch phase {
+    case .idle:
+      let total = max(0, restSeconds)
+      return String(format: "%d:%02d", total / 60, total % 60)
+    case .resting:
+      return timer.formattedTime
+    case .finished:
+      return "0:00"
+    }
+  }
 
   var body: some View {
     VStack(spacing: 0) {
+      if compact {
+        Capsule()
+          .fill(ink.opacity(0.35))
+          .frame(width: 36, height: 5)
+          .padding(.top, 8)
+          .padding(.bottom, 2)
+          .frame(maxWidth: .infinity)
+          .contentShape(Rectangle())
+          .gesture(grabberDismiss)
+      }
+
       HStack {
         Spacer()
-        Text(timer.isFinished ? "DONE" : "RESTING")
-          .font(.subheadline.weight(.heavy))
+        Text(statusLabel)
+          .font(compact ? .caption.weight(.heavy) : .subheadline.weight(.heavy))
           .tracking(1.5)
           .foregroundStyle(ink)
         Spacer()
@@ -1487,28 +1627,30 @@ struct RestSheet: View {
       .overlay(alignment: .trailing) {
         Button(action: onClose) {
           Image(systemName: "xmark")
-            .font(.body.bold())
+            .font(compact ? .caption.bold() : .body.bold())
             .foregroundStyle(ink)
-            .frame(width: 36, height: 36)
+            .frame(width: compact ? 30 : 36, height: compact ? 30 : 36)
             .background(ink.opacity(0.16))
             .clipShape(Circle())
         }
         .buttonStyle(.plain)
         .accessibilityLabel("Close")
       }
-      .padding(.top, 8)
-      .padding(.bottom, 4)
+      .padding(.top, compact ? 2 : 8)
+      .padding(.bottom, compact ? 0 : 4)
 
-      Text(timer.formattedTime)
-        .font(.qsNumber(88))
+      Text(timeLabel)
+        .font(.qsNumber(compact ? 56 : 88, weight: .black))
+        .fontWidth(.compressed)
         .monospacedDigit()
         .foregroundStyle(ink)
         .contentTransition(.numericText(countsDown: true))
-        .animation(.linear(duration: 0.1), value: timer.formattedTime)
+        .animation(.linear(duration: 0.1), value: timeLabel)
         .minimumScaleFactor(0.5)
         .lineLimit(1)
         .frame(maxWidth: .infinity)
-        .padding(.bottom, showsAdjustButtons ? 14 : 16)
+        .padding(.bottom, compact ? 10 : (showsAdjustButtons ? 14 : 16))
+        .debugHeartRateZoneControl(hkManager)
 
       if showsAdjustButtons {
         HStack(spacing: 12) {
@@ -1518,27 +1660,102 @@ struct RestSheet: View {
         .padding(.bottom, 16)
       }
 
-      Button(action: onSkip) {
-        HStack(alignment: .center, spacing: 8) {
-          Image(systemName: "forward.fill")
-          Text("Skip Rest")
+      if compact {
+        compactAction
+      } else {
+        Button(action: onSkip) {
+          HStack(alignment: .center, spacing: 8) {
+            Image(systemName: "forward.fill")
+            Text("Skip Rest")
+          }
+          .font(.headline.bold())
+          .foregroundStyle(fill)
+          .frame(maxWidth: .infinity)
+          .padding(.vertical, 16)
+          .background((resolvedZone?.usesDarkForeground == true) ? Color.black : Color.white)
+          .clipShape(RoundedRectangle(cornerRadius: 14))
         }
-        .font(.headline.bold())
-        .foregroundStyle(fill)
-        .frame(maxWidth: .infinity)
-        .padding(.vertical, 16)
-        .background((zone?.usesDarkForeground == true) ? Color.black : Color.white)
-        .clipShape(RoundedRectangle(cornerRadius: 14))
+        .buttonStyle(.plain)
+      }
+    }
+    .padding(.leading, 16 + leadingReserve)
+    .padding(.trailing, 16)
+    .padding(.top, compact ? 0 : 4)
+    .padding(.bottom, compact ? 14 : 8)
+    .safeAreaPadding(.bottom, compact ? 0 : 4)
+    .frame(maxWidth: .infinity)
+    .background(fill, in: RoundedRectangle(cornerRadius: compact ? 28 : 0, style: .continuous))
+    .offset(y: max(0, grabberDrag))
+    .animation(.easeInOut(duration: 0.25), value: zone)
+    .animation(.easeInOut(duration: 0.2), value: phase)
+    .task(id: timer.isFinished) {
+      guard compact, timer.isFinished else { return }
+      try? await Task.sleep(for: .seconds(1.5))
+      guard timer.isFinished else { return }
+      onGoLift()
+    }
+  }
+
+  @ViewBuilder
+  private var compactAction: some View {
+    switch phase {
+    case .idle:
+      if allSetsDone {
+        compactFilledLabel("Completed", systemImage: "checkmark")
+      } else {
+        Button(action: onLogSet) {
+          compactFilledLabel("Log Set", systemImage: "dumbbell.fill")
+        }
+        .buttonStyle(.plain)
+      }
+    case .resting:
+      Button(action: onSkip) {
+        Text("Skip Rest")
+          .font(.subheadline.bold())
+          .foregroundStyle(ink)
+          .frame(maxWidth: .infinity)
+          .padding(.vertical, 12)
+          .overlay {
+            RoundedRectangle(cornerRadius: 12)
+              .strokeBorder(ink, lineWidth: 1.5)
+          }
+      }
+      .buttonStyle(.plain)
+    case .finished:
+      Button(action: onGoLift) {
+        compactFilledLabel("GO LIFT")
+          .fontWidth(.compressed)
       }
       .buttonStyle(.plain)
     }
-    .padding(.horizontal, 20)
-    .padding(.top, 4)
-    .padding(.bottom, 8)
-    .safeAreaPadding(.bottom, 4)
+  }
+
+  private func compactFilledLabel(_ title: String, systemImage: String? = nil) -> some View {
+    HStack(alignment: .center, spacing: 8) {
+      if let systemImage {
+        Image(systemName: systemImage)
+      }
+      Text(title)
+    }
+    .font(.subheadline.weight(.black))
+    .foregroundStyle(onWhite)
     .frame(maxWidth: .infinity)
-    .background(fill)
-    .animation(.easeInOut(duration: 0.25), value: zone)
+    .padding(.vertical, 12)
+    .background(.white)
+    .clipShape(RoundedRectangle(cornerRadius: 12))
+  }
+
+  private var grabberDismiss: some Gesture {
+    DragGesture(minimumDistance: 8)
+      .onChanged { grabberDrag = max(0, $0.translation.height) }
+      .onEnded { value in
+        let shouldClose = value.translation.height > 56
+          || value.predictedEndTranslation.height > 140
+        withAnimation(.spring(response: 0.42, dampingFraction: 0.86)) {
+          grabberDrag = 0
+        }
+        if shouldClose { onClose() }
+      }
   }
 
   private func adjustButton(title: String, delta: TimeInterval) -> some View {
@@ -1558,5 +1775,110 @@ struct RestSheet: View {
     .buttonStyle(.plain)
     .disabled(!timer.isActive)
     .opacity(timer.isActive ? 1 : 0.4)
+  }
+}
+
+/// Interactive pop from the leading edge. The workout screen is an overlay (not a
+/// pushed NavigationStack page), so UIKit's `UIScreenEdgePanGestureRecognizer`
+/// is what actually gives the system back-swipe.
+private struct ScreenEdgeBackGesture: UIViewRepresentable {
+  var isEnabled: Bool
+  var onChanged: (CGFloat, CGFloat) -> Void
+  var onEnded: (_ translation: CGFloat, _ velocity: CGFloat, _ pageWidth: CGFloat) -> Void
+  var onCancelled: () -> Void
+
+  func makeCoordinator() -> Coordinator {
+    Coordinator(
+      isEnabled: isEnabled,
+      onChanged: onChanged,
+      onEnded: onEnded,
+      onCancelled: onCancelled
+    )
+  }
+
+  func makeUIView(context: Context) -> UIView {
+    let view = UIView()
+    view.isUserInteractionEnabled = false
+    view.backgroundColor = .clear
+    return view
+  }
+
+  func updateUIView(_ uiView: UIView, context: Context) {
+    context.coordinator.isEnabled = isEnabled
+    context.coordinator.onChanged = onChanged
+    context.coordinator.onEnded = onEnded
+    context.coordinator.onCancelled = onCancelled
+    DispatchQueue.main.async {
+      context.coordinator.install(from: uiView)
+    }
+  }
+
+  static func dismantleUIView(_ uiView: UIView, coordinator: Coordinator) {
+    coordinator.uninstall()
+  }
+
+  final class Coordinator: NSObject, UIGestureRecognizerDelegate {
+    var isEnabled: Bool
+    var onChanged: (CGFloat, CGFloat) -> Void
+    var onEnded: (CGFloat, CGFloat, CGFloat) -> Void
+    var onCancelled: () -> Void
+    private weak var host: UIView?
+    private var recognizer: UIScreenEdgePanGestureRecognizer?
+
+    init(
+      isEnabled: Bool,
+      onChanged: @escaping (CGFloat, CGFloat) -> Void,
+      onEnded: @escaping (CGFloat, CGFloat, CGFloat) -> Void,
+      onCancelled: @escaping () -> Void
+    ) {
+      self.isEnabled = isEnabled
+      self.onChanged = onChanged
+      self.onEnded = onEnded
+      self.onCancelled = onCancelled
+    }
+
+    func install(from probe: UIView) {
+      guard isEnabled else {
+        uninstall()
+        return
+      }
+      guard let window = probe.window else { return }
+      if host !== window {
+        uninstall()
+        let pan = UIScreenEdgePanGestureRecognizer(target: self, action: #selector(handle))
+        pan.edges = .left
+        pan.delegate = self
+        window.addGestureRecognizer(pan)
+        recognizer = pan
+        host = window
+      }
+      recognizer?.isEnabled = true
+    }
+
+    func uninstall() {
+      if let recognizer, let host {
+        host.removeGestureRecognizer(recognizer)
+      }
+      recognizer = nil
+      host = nil
+    }
+
+    @objc func handle(_ gesture: UIScreenEdgePanGestureRecognizer) {
+      let translation = max(0, gesture.translation(in: gesture.view).x)
+      let velocity = gesture.velocity(in: gesture.view).x
+      let width = gesture.view?.bounds.width ?? 390
+      switch gesture.state {
+      case .began, .changed:
+        onChanged(translation, width)
+      case .ended:
+        onEnded(translation, velocity, width)
+      default:
+        onCancelled()
+      }
+    }
+
+    func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
+      isEnabled
+    }
   }
 }

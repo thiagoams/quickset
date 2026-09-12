@@ -19,6 +19,7 @@ struct SettingsView: View {
   @State private var importError: String?
   @State private var isImportingHealth = false
   @State private var confirmClearHistory = false
+  @State private var confirmDeleteRoutines = false
 
   private var measurementSystem: MeasurementSystem {
     MeasurementSystem(rawValue: measurementSystemRaw) ?? .metric
@@ -137,17 +138,22 @@ struct SettingsView: View {
           Button("Clear workout history", role: .destructive) {
             confirmClearHistory = true
           }
-          .disabled(store.sessions.isEmpty)
+          .disabled(!store.hasTestSessions)
         } header: {
           Text("History")
         } footer: {
-          Text("Import Traditional Strength Training workouts from Apple Health into History. Clearing history removes past sessions only — your routines stay.")
+          Text("Import Traditional Strength Training workouts from Apple Health into History. Clearing history only removes sessions under 15 minutes (test runs). Workouts 15 minutes or longer stay.")
         }
 
-        Section("Data") {
+        Section {
           Button("Delete all routines", role: .destructive) {
-            store.deleteAllRoutines()
+            confirmDeleteRoutines = true
           }
+          .disabled(store.routines.isEmpty && !store.hasTestSessions)
+        } header: {
+          Text("Data")
+        } footer: {
+          Text("Deletes every routine and test sessions under 15 minutes. Workouts 15 minutes or longer stay in History.")
         }
 
         Section("About") {
@@ -202,7 +208,15 @@ struct SettingsView: View {
         }
         Button("Cancel", role: .cancel) {}
       } message: {
-        Text("This removes past sessions from History. Your routines are not deleted.")
+        Text("This removes sessions shorter than 15 minutes. Workouts that lasted 15 minutes or more stay in History.")
+      }
+      .alert("Delete all routines?", isPresented: $confirmDeleteRoutines) {
+        Button("Delete", role: .destructive) {
+          store.deleteAllRoutines()
+        }
+        Button("Cancel", role: .cancel) {}
+      } message: {
+        Text("This deletes every routine and any session shorter than 15 minutes. Workouts that lasted 15 minutes or more stay in History.")
       }
     }
   }

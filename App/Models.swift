@@ -40,6 +40,14 @@ struct WorkoutSession: Codable, Identifiable, Equatable {
   var activeCalories: Double? = nil
   /// Apple Health workout UUID — used to dedupe imports.
   var healthKitUUID: UUID? = nil
+
+  /// Wall-clock length. Unfinished sessions count up to now.
+  var duration: TimeInterval {
+    (endDate ?? Date()).timeIntervalSince(startDate)
+  }
+
+  /// Short enough to treat as a QA/test run, not a real workout.
+  var isTestSession: Bool { duration < 15 * 60 }
 }
 
 struct SetEntry: Codable, Identifiable, Equatable {

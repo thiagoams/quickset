@@ -89,26 +89,14 @@ struct WatchSessionView: View {
             .padding(.bottom, 16)
         }
 
-        ForEach(routine.exercises) { exercise in
+        ForEach(routine.exercises.supersetRows, id: \.first!.id) { row in
           sectionDivider
 
-          WatchExerciseCard(
-            exercise: exercise,
-            completedSets: completedSets[exercise.id] ?? 0,
-            isActiveRest: restTimer.isActive && activeExerciseId == exercise.id,
-            timeDisplay: timeDisplay(for: exercise),
-            onOpen: {
-              guard isStarted else { return }
-              restSheetExercise = exercise
-            },
-            onRest: { requestRest(for: exercise) },
-            onSkip: {
-              restTimer.skip()
-              activeExerciseId = nil
-              pushLocalSession()
-            }
-          )
-          .id(exercise.id)
+          if row.count == 2 {
+            supersetGroup(row[0], row[1])
+          } else {
+            exerciseCard(row[0])
+          }
         }
       }
       .padding(.horizontal, 4)
@@ -147,7 +135,12 @@ struct WatchSessionView: View {
           restTimer.reset()
           activeExerciseId = nil
           pushLocalSession()
-          if (completedSets[exercise.id] ?? 0) >= exercise.targetSets {
+          // Superset: rest ran after the second half of the round — swing back to the partner.
+          if let partner = routine.supersetPartner(of: exercise),
+            (completedSets[partner.id] ?? 0) < partner.targetSets
+          {
+            restSheetExercise = partner
+          } else if (completedSets[exercise.id] ?? 0) >= exercise.targetSets {
             restSheetExercise = nil
           }
         },
@@ -336,8 +329,9 @@ struct WatchSessionView: View {
 
   private func requestRest(for exercise: ExerciseTemplate) {
     if isStarted {
-      startRest(exercise: exercise)
+      // Set navigation first — startRest may redirect it to the superset partner.
       restSheetExercise = exercise
+      startRest(exercise: exercise)
     } else {
       pendingRestExercise = exercise
       showStartWorkoutAlert = true
@@ -349,8 +343,8 @@ struct WatchSessionView: View {
     pendingRestExercise = nil
     beginSession()
     if let exercise {
-      startRest(exercise: exercise)
       restSheetExercise = exercise
+      startRest(exercise: exercise)
     }
   }
 
@@ -431,6 +425,58 @@ struct WatchSessionView: View {
       .frame(height: 1)
   }
 
+  private func exerciseCard(_ exercise: ExerciseTemplate) -> some View {
+    WatchExerciseCard(
+      exercise: exercise,
+      completedSets: completedSets[exercise.id] ?? 0,
+      isActiveRest: restTimer.isActive && activeExerciseId == exercise.id,
+      timeDisplay: timeDisplay(for: exercise),
+      onOpen: {
+        guard isStarted else { return }
+        restSheetExercise = exercise
+      },
+      onRest: { requestRest(for: exercise) },
+      onSkip: {
+        restTimer.skip()
+        activeExerciseId = nil
+        pushLocalSession()
+      }
+    )
+    .id(exercise.id)
+  }
+
+  private func supersetGroup(_ first: ExerciseTemplate, _ second: ExerciseTemplate) -> some View {
+    VStack(alignment: .leading, spacing: 0) {
+      HStack(spacing: 4) {
+        Image(systemName: "link")
+          .font(.system(size: 10, weight: .black))
+        Text("SUPERSET")
+          .font(.system(size: 11, weight: .bold))
+          .tracking(1)
+      }
+      .foregroundStyle(Color.brand)
+      .padding(.top, 10)
+
+      exerciseCard(first)
+
+      Rectangle()
+        .fill(Color.brand.opacity(0.35))
+        .frame(height: 1)
+
+      exerciseCard(second)
+    }
+    .padding(.horizontal, 8)
+    .background(
+      Color.brand.opacity(0.08),
+      in: RoundedRectangle(cornerRadius: 14, style: .continuous)
+    )
+    .overlay(
+      RoundedRectangle(cornerRadius: 14, style: .continuous)
+        .strokeBorder(Color.brand.opacity(0.45), lineWidth: 1)
+    )
+    .padding(.vertical, 6)
+  }
+
   // MARK: - Session logic (unchanged)
 
   private func makeSessionPayload() -> SessionSyncPayload {
@@ -472,6 +518,21 @@ struct WatchSessionView: View {
     }
     if allSetsComplete {
       clearRestForCompletion()
+      pushLocalSession()
+      return
+    }
+    // Superset: first half of the round goes straight to the partner — no rest yet.
+    if let partner = routine.supersetPartner(of: exercise),
+      (completedSets[partner.id] ?? 0) < partner.targetSets,
+      (completedSets[exercise.id] ?? 0) > (completedSets[partner.id] ?? 0)
+    {
+      restTimer.reset()
+      activeExerciseId = nil
+      let hapticsOn = UserDefaults.standard.object(forKey: AppPreferenceKey.hapticsEnabled) as? Bool ?? true
+      if hapticsOn { WKInterfaceDevice.current().play(.directionUp) }
+      if restSheetExercise != nil {
+        restSheetExercise = partner
+      }
       pushLocalSession()
       return
     }

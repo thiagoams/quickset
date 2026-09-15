@@ -70,26 +70,60 @@ struct RoutinePreviewView: View {
 
     private var exerciseList: some View {
         VStack(spacing: 8) {
-            ForEach(currentRoutine.exercises) { exercise in
-                ExerciseCard(
-                    exercise: exercise,
-                    completedSets: 0,
-                    loggedEntries: [],
-                    ownsRest: false,
-                    restCountdown: nil,
-                    isOtherRestActive: false,
-                    startsExpanded: false,
-                    showsLogActions: false,
-                    onLogSet: { _, _ in },
-                    onToggleSet: { _, _, _ in },
-                    onRemoveSet: { _ in removeTemplateSet(exercise) },
-                    onApplyToAllSets: { reps, kg in
-                        saveExercise(exercise, reps: reps, weightKg: kg)
-                    },
-                    onSave: { saveExercise($0) }
-                )
+            ForEach(currentRoutine.exercises.supersetRows, id: \.first!.id) { row in
+                if row.count == 2 {
+                    supersetGroup(row[0], row[1])
+                } else {
+                    previewCard(row[0])
+                }
             }
         }
+    }
+
+    private func supersetGroup(_ first: ExerciseTemplate, _ second: ExerciseTemplate) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 6) {
+                Image(systemName: "link")
+                    .font(.caption.weight(.black))
+                Text("SUPERSET")
+                    .font(.caption.bold())
+                    .tracking(1.2)
+            }
+            .foregroundStyle(Color.brand)
+            .padding(.horizontal, 4)
+
+            previewCard(first)
+            previewCard(second)
+        }
+        .padding(8)
+        .background(
+            Color.brand.opacity(0.07),
+            in: RoundedRectangle(cornerRadius: 22, style: .continuous)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 22, style: .continuous)
+                .strokeBorder(Color.brand.opacity(0.5), lineWidth: 1.5)
+        )
+    }
+
+    private func previewCard(_ exercise: ExerciseTemplate) -> some View {
+        ExerciseCard(
+            exercise: exercise,
+            completedSets: 0,
+            loggedEntries: [],
+            ownsRest: false,
+            restCountdown: nil,
+            isOtherRestActive: false,
+            startsExpanded: false,
+            showsLogActions: false,
+            onLogSet: { _, _ in },
+            onToggleSet: { _, _, _ in },
+            onRemoveSet: { _ in removeTemplateSet(exercise) },
+            onApplyToAllSets: { reps, kg in
+                saveExercise(exercise, reps: reps, weightKg: kg)
+            },
+            onSave: { saveExercise($0) }
+        )
     }
 
     private func saveExercise(_ updated: ExerciseTemplate) {

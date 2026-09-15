@@ -98,21 +98,21 @@ struct RoutineFormView: View {
         .font(.system(size: 28, weight: .bold))
         .foregroundStyle(.white)
 
-      ForEach($exercises) { $exercise in
-        ExerciseEditorCard(
-          exercise: $exercise,
-          onDelete: {
-            withAnimation {
-              exercises.removeAll { $0.id == exercise.id }
-            }
-          },
-          onMoveFrom: { draggedId in
-            moveExercise(id: draggedId, to: exercise.id)
-          },
-          onNameFocused: {
-            scrollTo("exercise-suggest-\(exercise.id.uuidString)")
-          }
-        )
+      let rows = exerciseRows
+      ForEach(Array(rows.enumerated()), id: \.element) { item in
+        let row = item.element
+        if row.count == 2 {
+          supersetBracket(first: row[0], second: row[1], scrollTo: scrollTo)
+        } else {
+          editorCard(for: row[0], scrollTo: scrollTo)
+        }
+
+        if item.offset < rows.count - 1,
+          row.count == 1,
+          rows[item.offset + 1].count == 1
+        {
+          supersetLinkButton(rows[item.offset + 1][0], with: row[0])
+        }
       }
 
       QSGlassButton(
@@ -128,6 +128,150 @@ struct RoutineFormView: View {
     }
   }
 
+  /// Display rows: singles as `[id]`, superset pairs as `[firstId, secondId]`.
+  private var exerciseRows: [[UUID]] {
+    var rows: [[UUID]] = []
+    var index = 0
+    while index < exercises.count {
+      let exercise = exercises[index]
+      if let group = exercise.supersetGroupId,
+        index + 1 < exercises.count,
+        exercises[index + 1].supersetGroupId == group
+      {
+        rows.append([exercise.id, exercises[index + 1].id])
+        index += 2
+      } else {
+        rows.append([exercise.id])
+        index += 1
+      }
+    }
+    return rows
+  }
+
+  private func binding(for id: UUID) -> Binding<ExerciseTemplate> {
+    Binding(
+      get: { exercises.first(where: { $0.id == id }) ?? ExerciseTemplate(name: "") },
+      set: { newValue in
+        guard let index = exercises.firstIndex(where: { $0.id == id }) else { return }
+        exercises[index] = newValue
+      }
+    )
+  }
+
+  private func editorCard(for id: UUID, scrollTo: @escaping (String) -> Void) -> some View {
+    ExerciseEditorCard(
+      exercise: binding(for: id),
+      onDelete: {
+        withAnimation {
+          exercises.removeAll { $0.id == id }
+          exercises.normalizeSupersets()
+        }
+      },
+      onMoveFrom: { draggedId in
+        moveExercise(id: draggedId, to: id)
+      },
+      onNameFocused: {
+        scrollTo("exercise-suggest-\(id.uuidString)")
+      }
+    )
+  }
+
+  private func supersetBracket(
+    first: UUID,
+    second: UUID,
+    scrollTo: @escaping (String) -> Void
+  ) -> some View {
+    VStack(alignment: .leading, spacing: 10) {
+      HStack {
+        HStack(spacing: 6) {
+          Image(systemName: "link")
+            .font(.caption.weight(.black))
+          Text("SUPERSET")
+            .font(.caption.bold())
+            .tracking(1.2)
+        }
+        .foregroundStyle(Color.brand)
+
+        Spacer()
+
+        Button {
+          withAnimation(.easeInOut(duration: 0.25)) {
+            unlinkSuperset(containing: first)
+          }
+        } label: {
+          HStack(spacing: 4) {
+            Image(systemName: "scissors")
+              .font(.caption.weight(.bold))
+            Text("Unlink")
+              .font(.caption.bold())
+          }
+          .foregroundStyle(.white.opacity(0.75))
+          .padding(.horizontal, 10)
+          .padding(.vertical, 6)
+          .background(Color(white: 0.2), in: Capsule())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Unlink superset")
+      }
+      .padding(.horizontal, 4)
+
+      editorCard(for: first, scrollTo: scrollTo)
+      editorCard(for: second, scrollTo: scrollTo)
+    }
+    .padding(10)
+    .background(
+      Color.brand.opacity(0.07),
+      in: RoundedRectangle(cornerRadius: 22, style: .continuous)
+    )
+    .overlay(
+      RoundedRectangle(cornerRadius: 22, style: .continuous)
+        .strokeBorder(Color.brand.opacity(0.5), lineWidth: 1.5)
+    )
+  }
+
+  private func supersetLinkButton(_ a: UUID, with b: UUID) -> some View {
+    HStack {
+      Spacer()
+      Button {
+        withAnimation(.easeInOut(duration: 0.25)) {
+          linkSuperset(a, b)
+        }
+      } label: {
+        HStack(spacing: 6) {
+          Image(systemName: "link")
+            .font(.caption.weight(.bold))
+            .foregroundStyle(Color.brand)
+          Text("Superset")
+            .font(.caption.bold())
+            .foregroundStyle(.white)
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 8)
+        .background(Color(white: 0.17), in: Capsule())
+      }
+      .buttonStyle(.plain)
+      .accessibilityLabel("Link as superset")
+      Spacer()
+    }
+    .padding(.vertical, -6)
+  }
+
+  private func linkSuperset(_ a: UUID, _ b: UUID) {
+    let group = UUID()
+    for id in [a, b] {
+      guard let index = exercises.firstIndex(where: { $0.id == id }) else { return }
+      exercises[index].supersetGroupId = group
+    }
+    exercises.normalizeSupersets()
+  }
+
+  private func unlinkSuperset(containing id: UUID) {
+    guard let group = exercises.first(where: { $0.id == id })?.supersetGroupId else { return }
+    for index in exercises.indices where exercises[index].supersetGroupId == group {
+      exercises[index].supersetGroupId = nil
+    }
+  }
+
   private func moveExercise(id dragged: String, to target: UUID) {
     guard let from = exercises.firstIndex(where: { $0.id.uuidString == dragged }),
           let to = exercises.firstIndex(where: { $0.id == target }),
@@ -135,6 +279,7 @@ struct RoutineFormView: View {
     else { return }
     withAnimation(.easeInOut(duration: 0.2)) {
       exercises.move(fromOffsets: IndexSet(integer: from), toOffset: from < to ? to + 1 : to)
+      exercises.normalizeSupersets()
     }
   }
 
@@ -165,9 +310,10 @@ struct RoutineFormView: View {
   private func save() {
     let trimmed = name.trimmingCharacters(in: .whitespaces)
     guard !trimmed.isEmpty else { return }
-    let validExercises = exercises.filter {
+    var validExercises = exercises.filter {
       !$0.name.trimmingCharacters(in: .whitespaces).isEmpty
     }
+    validExercises.normalizeSupersets()
     if var r = editing {
       r.name = trimmed
       r.exercises = validExercises

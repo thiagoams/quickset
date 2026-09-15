@@ -21,11 +21,96 @@ struct ExerciseTemplate: Codable, Identifiable, Hashable {
   var targetReps: Int = 12
   var targetWeightKg: Double = 16
   var restSeconds: Int = 60
+  /// Two exercises sharing the same id form a superset pair (always exactly 2).
+  /// Optional so old persisted/synced JSON keeps decoding.
+  var supersetGroupId: UUID? = nil
 }
 
 extension WorkoutRoutine {
   var targetSetsPerSession: Int {
     exercises.reduce(0) { $0 + max(0, $1.targetSets) }
+  }
+}
+
+// MARK: - Superset helpers (pairs of exercises trained back-to-back)
+
+extension WorkoutRoutine {
+  /// The other member of `exercise`'s superset pair, if any.
+  func supersetPartner(of exercise: ExerciseTemplate) -> ExerciseTemplate? {
+    guard let group = exercise.supersetGroupId else { return nil }
+    return exercises.first { $0.id != exercise.id && $0.supersetGroupId == group }
+  }
+
+  /// True when `exercise` comes before its partner in routine order.
+  func isFirstOfPair(_ exercise: ExerciseTemplate) -> Bool {
+    guard let partner = supersetPartner(of: exercise),
+      let myIndex = exercises.firstIndex(where: { $0.id == exercise.id }),
+      let partnerIndex = exercises.firstIndex(where: { $0.id == partner.id })
+    else { return false }
+    return myIndex < partnerIndex
+  }
+
+  /// Cleans up superset state so invariants hold. See `Array.normalizeSupersets`.
+  mutating func normalizeSupersets() {
+    exercises.normalizeSupersets()
+  }
+}
+
+extension Array where Element == ExerciseTemplate {
+  /// Display rows preserving order: singles as `[exercise]`, superset pairs as `[first, second]`.
+  /// Assumes pairs are adjacent (see `normalizeSupersets`).
+  var supersetRows: [[ExerciseTemplate]] {
+    var rows: [[ExerciseTemplate]] = []
+    var index = 0
+    while index < count {
+      let exercise = self[index]
+      if let group = exercise.supersetGroupId,
+        index + 1 < count,
+        self[index + 1].supersetGroupId == group
+      {
+        rows.append([exercise, self[index + 1]])
+        index += 2
+      } else {
+        rows.append([exercise])
+        index += 1
+      }
+    }
+    return rows
+  }
+
+  /// Cleans up superset state so invariants hold:
+  /// - groups always have exactly 2 members (orphans are unlinked)
+  /// - pair members sit adjacent in the list (partner is pulled up next to the first member)
+  mutating func normalizeSupersets() {
+    var counts: [UUID: Int] = [:]
+    for exercise in self {
+      if let group = exercise.supersetGroupId {
+        counts[group, default: 0] += 1
+      }
+    }
+    // Unlink orphans / over-full groups.
+    for index in indices {
+      if let group = self[index].supersetGroupId, counts[group] != 2 {
+        self[index].supersetGroupId = nil
+      }
+    }
+    // Make pairs adjacent, preserving the first member's position.
+    var index = 0
+    while index < count {
+      let exercise = self[index]
+      if let group = exercise.supersetGroupId,
+        let partnerIndex = firstIndex(where: {
+          $0.id != exercise.id && $0.supersetGroupId == group
+        }),
+        partnerIndex != index + 1, partnerIndex > index
+      {
+        let partner = remove(at: partnerIndex)
+        insert(partner, at: index + 1)
+        index += 2
+      } else {
+        index += 1
+      }
+    }
   }
 }
 

@@ -351,6 +351,7 @@ struct WorkoutSessionView: View {
           hidesBottomLogButton: true,
           largeExerciseTitle: true,
           locksExpanded: true,
+          supersetLabel: supersetBadgeText(for: exercise),
           onLogSet: { reps, kg in requestRest(for: exercise, reps: reps, weightKg: kg) },
           onToggleSet: { setIndex, reps, kg in
             toggleSet(exercise: exercise, index: setIndex, reps: reps, weightKg: kg)
@@ -377,6 +378,12 @@ struct WorkoutSessionView: View {
     } else {
       Color.clear
     }
+  }
+
+  private func supersetBadgeText(for exercise: ExerciseTemplate) -> String? {
+    guard let partner = currentRoutine.supersetPartner(of: exercise) else { return nil }
+    let position = currentRoutine.isFirstOfPair(exercise) ? "1/2" : "2/2"
+    return "SUPERSET \(position) · \(partner.name.uppercased())"
   }
 
   private func moveExercise(by delta: Int) {
@@ -627,6 +634,14 @@ struct WorkoutSessionView: View {
       publishLiveActivity()
       return
     }
+    // Superset: first half of the round goes straight to the partner — no rest yet.
+    if let partner = currentRoutine.supersetPartner(of: exercise),
+      store.completedSets(for: partner) < partner.targetSets,
+      store.completedSets(for: exercise) > store.completedSets(for: partner)
+    {
+      advanceToSupersetPartner(partner)
+      return
+    }
     restTimer.reset()
     localRestStartedAt = Date()
     restGeneration += 1
@@ -636,6 +651,27 @@ struct WorkoutSessionView: View {
     let rest = min(max(exercise.restSeconds, 1), 3600)
     restTimer.start(duration: TimeInterval(rest))
     if presentSheet { showRestSheet = true }
+    pushLocalSession()
+    publishLiveActivity()
+  }
+
+  /// Set logged on the first half of a superset — skip rest and swing the pager to the partner.
+  private func advanceToSupersetPartner(_ partner: ExerciseTemplate) {
+    restTimer.reset()
+    phoneOwnsRest = false
+    activeRestExerciseId = nil
+    restSheetExerciseId = partner.id
+    let hapticsOn = UserDefaults.standard.object(forKey: AppPreferenceKey.hapticsEnabled) as? Bool ?? true
+    if hapticsOn {
+      let impact = UIImpactFeedbackGenerator(style: .medium)
+      impact.prepare()
+      impact.impactOccurred(intensity: 0.9)
+    }
+    if let idx = pagedExercises.firstIndex(where: { $0.id == partner.id }) {
+      withAnimation(FocusedWorkoutChrome.pagerSpring) {
+        exercisePageIndex = idx
+      }
+    }
     pushLocalSession()
     publishLiveActivity()
   }
@@ -743,6 +779,7 @@ struct WorkoutSessionView: View {
   }
 
   private func finishRestFlash() {
+    let restOwnerId = activeRestExerciseId ?? restSheetExerciseId
     restTimer.reset()
     phoneOwnsRest = false
     activeRestExerciseId = nil
@@ -751,6 +788,19 @@ struct WorkoutSessionView: View {
     }
     if firstIncompleteExerciseId == nil {
       showRestSheet = false
+    }
+    // Superset: rest ran after the second half of the round — swing back to the partner.
+    if let ownerId = restOwnerId,
+      let owner = currentRoutine.exercises.first(where: { $0.id == ownerId }),
+      let partner = currentRoutine.supersetPartner(of: owner),
+      store.completedSets(for: partner) < partner.targetSets
+    {
+      restSheetExerciseId = partner.id
+      if let idx = pagedExercises.firstIndex(where: { $0.id == partner.id }) {
+        withAnimation(FocusedWorkoutChrome.pagerSpring) {
+          exercisePageIndex = idx
+        }
+      }
     }
     pushLocalSession()
     publishLiveActivity()
@@ -918,6 +968,8 @@ struct ExerciseCard: View {
   var largeExerciseTitle: Bool = false
   /// Focused session: table stays open, no expand chevron.
   var locksExpanded: Bool = false
+  /// Non-nil when this exercise is half of a superset pair — shows a pill above the title.
+  var supersetLabel: String? = nil
   var onLogSet: (_ reps: Int, _ weightKg: Double) -> Void
   var onToggleSet: (_ index: Int, _ reps: Int, _ weightKg: Double) -> Void
   var onRemoveSet: (_ index: Int) -> Void = { _ in }
@@ -1041,13 +1093,30 @@ struct ExerciseCard: View {
   @ViewBuilder
   private var headerRow: some View {
     if locksExpanded {
-      Text(exercise.name)
-        .font(exerciseTitleFont)
-        .foregroundStyle(.white)
-        .lineLimit(2)
-        .multilineTextAlignment(.leading)
-        .fixedSize(horizontal: false, vertical: true)
-        .frame(maxWidth: .infinity, alignment: .leading)
+      VStack(alignment: .leading, spacing: 8) {
+        if let supersetLabel {
+          HStack(spacing: 5) {
+            Image(systemName: "link")
+              .font(.caption2.weight(.black))
+            Text(supersetLabel)
+              .font(.caption.bold())
+              .tracking(0.8)
+              .lineLimit(1)
+              .minimumScaleFactor(0.8)
+          }
+          .foregroundStyle(Color.brand)
+          .padding(.horizontal, 10)
+          .padding(.vertical, 5)
+          .background(Color.brand.opacity(0.14), in: Capsule())
+        }
+        Text(exercise.name)
+          .font(exerciseTitleFont)
+          .foregroundStyle(.white)
+          .lineLimit(2)
+          .multilineTextAlignment(.leading)
+          .fixedSize(horizontal: false, vertical: true)
+          .frame(maxWidth: .infinity, alignment: .leading)
+      }
     } else {
       VStack(alignment: .leading, spacing: 10) {
         HStack(alignment: .center, spacing: 10) {

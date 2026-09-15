@@ -44,11 +44,16 @@ struct WorkoutSessionView: View {
   /// Exercise bound to the persistent rest panel (stays after GO LIFT / idle Log Set).
   @State private var restSheetExerciseId: UUID?
   @State private var isCelebrating = false
+  @State private var finishStats: WorkoutFinishStats?
   @State private var startSpeechToken = 0
   @State private var speechText = CharacterSpeechLine.start
   @State private var didAnnounceStart = false
+  @State private var exercisePageIndex = 0
+  @State private var dockReps = 0
+  @State private var dockWeightKg = 0.0
   @Namespace private var characterHero
   @State private var characterCardVisible = true
+  @State private var hasWatch = PhoneSyncService.isWatchAvailable
 
   init(
     routine: WorkoutRoutine,
@@ -93,17 +98,52 @@ struct WorkoutSessionView: View {
     return exercise.id == firstIncompleteExerciseId
   }
 
-  private var canEdgePop: Bool {
-    isForeground && !showRestSheet && !isCelebrating && !showRoutineForm
-      && !confirmEndSession && !showStartWorkoutAlert
+  private var canEdgePop: Bool { false }
+
+  private var pagedExercises: [ExerciseTemplate] { currentRoutine.exercises }
+
+  private var currentPagedExercise: ExerciseTemplate? {
+    guard pagedExercises.indices.contains(exercisePageIndex) else {
+      return pagedExercises.first
+    }
+    return pagedExercises[exercisePageIndex]
+  }
+
+  private var currentExerciseComplete: Bool {
+    guard let exercise = currentPagedExercise else { return false }
+    return store.completedSets(for: exercise) >= exercise.targetSets
+  }
+
+  private var currentExerciseCanLog: Bool {
+    guard !isRestRunning, !allSetsComplete, !currentExerciseComplete else { return false }
+    return currentPagedExercise != nil
+  }
+
+  private var dockElapsed: String {
+    let total = max(0, Int(elapsed))
+    return String(format: "%d:%02d", total / 60, total % 60)
+  }
+
+  private var dockBPM: String {
+    guard let bpm = hkManager.heartRate, bpm > 0 else { return "—" }
+    return "\(Int(bpm.rounded()))"
+  }
+
+  private var dockKCAL: String {
+    guard let kcal = hkManager.activeCalories, kcal > 0 else { return "0" }
+    return "\(Int(kcal.rounded()))"
+  }
+
+  private var dockRestLabel: String {
+    restTimer.isFinished ? "0:00" : restTimer.formattedTime
   }
 
   var body: some View {
     ZStack {
       sessionStack
-      if isCelebrating {
-        WorkoutCelebrationOverlay()
-          .ignoresSafeArea()
+      if isCelebrating, let finishStats {
+        WorkoutFinishCelebrationView(stats: finishStats, onDone: onComplete)
+          .transition(.opacity)
       }
     }
     .background {
@@ -129,236 +169,271 @@ struct WorkoutSessionView: View {
   }
 
   private var sessionStack: some View {
-    NavigationStack {
-      ScrollViewReader { proxy in
-      ScrollView {
-        VStack(alignment: .leading, spacing: 0) {
+    focusedSession
+      .preferredColorScheme(.dark)
+      .sheet(isPresented: $showRoutineForm) {
+        RoutineFormView(editing: currentRoutine)
+          .environment(store)
+      }
+      .onAppear {
+        PhoneSyncService.shared.activate()
+        hasWatch = PhoneSyncService.isWatchAvailable
+        jumpToFirstIncompleteExercise()
+        seedDockValues()
+        if isStarted {
+          beginTrackingClock()
+          catchUpLiveStartRestIfNeeded()
+          publishLiveActivity()
+          if announceStart { speakStart() }
+        }
+      }
+      .onChange(of: scenePhase) { _, phase in
+        if phase == .active {
+          hasWatch = PhoneSyncService.isWatchAvailable
           if isStarted {
-            VStack(alignment: .leading, spacing: 0) {
-              if !characterEnabled {
-                Text(formattedElapsed)
-                  .font(.qsNumber(12))
-                  .monospacedDigit()
-                  .foregroundStyle(.secondary)
-                  .padding(.bottom, 12)
-              }
-
-              if characterEnabled {
-                CharacterProgressCard(
-                  name: characterName,
-                  progress: sessionCharacterProgress,
-                  heartRate: hkManager.heartRate,
-                  zone: hkManager.heartRateZone,
-                  style: .phone,
-                  elapsed: elapsed,
-                  activeCalories: hkManager.activeCalories,
-                  restStartedAt: restTimer.isActive ? restTimer.startedAt : nil,
-                  startSpeechToken: startSpeechToken,
-                  speechText: speechText,
-                  onEnd: allSetsComplete ? nil : { confirmEndSession = true },
-                  heroNamespace: characterHero,
-                  heroCollapsed: !characterCardVisible || showRestSheet
-                )
-                .id("sessionCharacterCard")
-                .onScrollVisibilityChange(threshold: 0.2) { visible in
-                  guard characterCardVisible != visible else { return }
-                  withAnimation(characterBubbleSpring) {
-                    characterCardVisible = visible
-                  }
-                }
-                .padding(.bottom, 12)
-              }
-            }
-            .transition(.push(from: .top))
-          }
-
-          if !allSetsComplete, !isStarted || !characterEnabled {
-            sessionControlButton
-              .padding(.bottom, 12)
-          }
-
-          ForEach(currentRoutine.exercises) { exercise in
-            ExerciseCard(
-              exercise: exercise,
-              completedSets: store.completedSets(for: exercise),
-              loggedEntries: store.setEntries(for: exercise),
-              ownsRest: ownsRest(exercise),
-              restCountdown: restCountdown(for: exercise),
-              isOtherRestActive: isRestRunning && activeRestExerciseId != exercise.id,
-              startsExpanded: cardStartsExpanded(exercise),
-              onLogSet: { reps, kg in requestRest(for: exercise, reps: reps, weightKg: kg) },
-              onToggleSet: { index, reps, kg in
-                toggleSet(exercise: exercise, index: index, reps: reps, weightKg: kg)
-              },
-              onRemoveSet: { index in removeSet(exercise: exercise, at: index) },
-              onApplyToAllSets: { reps, kg in
-                store.applySetValues(for: exercise, reps: reps, weightKg: kg)
-              },
-              onSave: { updated in saveExercise(updated) }
-            )
+            refreshElapsed()
+            catchUpLiveStartRestIfNeeded()
+            publishLiveActivity()
           }
         }
-        .padding(.horizontal, 16)
-        .padding(.bottom, showRestSheet ? 220 : 40)
-        .animation(.spring(response: 0.58, dampingFraction: 0.76), value: isStarted)
       }
+      .onReceive(NotificationCenter.default.publisher(for: .quickSetWatchAvailability)) { _ in
+        hasWatch = PhoneSyncService.isWatchAvailable
+      }
+      .onDisappear { elapsedTimer?.invalidate() }
+      .onChange(of: restTimer.isFinished) { _, finished in
+        if finished {
+          pushLocalSession()
+          publishLiveActivity()
+          Task { @MainActor in
+            try? await Task.sleep(for: .seconds(1.5))
+            guard restTimer.isFinished else { return }
+            finishRestFlash()
+          }
+        }
+      }
+      .alert("Start workout?", isPresented: $showStartWorkoutAlert) {
+        Button("Start") { confirmStartAndRest() }
+        Button("Cancel", role: .cancel) {
+          pendingRestExercise = nil
+          pendingRestReps = nil
+          pendingRestWeightKg = nil
+        }
+      }
+      .alert("End workout?", isPresented: $confirmEndSession) {
+        Button("End", role: .destructive) { endSession() }
+        Button("Cancel", role: .cancel) {}
+      } message: {
+        Text("This finishes the session that’s in progress.")
+      }
+      .onReceive(NotificationCenter.default.publisher(for: .quickSetInboundSession)) { note in
+        guard isStarted else { return }
+        guard let p = note.object as? SessionSyncPayload else { return }
+        applyRemote(p)
+      }
+      .onReceive(NotificationCenter.default.publisher(for: .quickSetLiveStartRest)) { _ in
+        handleLiveStartRest()
+      }
+      .onReceive(NotificationCenter.default.publisher(for: .quickSetLiveSkipRest)) { _ in
+        handleLiveSkipRest()
+      }
+      .onChange(of: allSetsComplete) { _, done in
+        if done { clearRestForCompletion() }
+      }
+      .onChange(of: pagedExercises.count) { _, count in
+        if exercisePageIndex >= count {
+          exercisePageIndex = max(count - 1, 0)
+        }
+      }
+      .onChange(of: exercisePageIndex) { _, _ in
+        seedDockValues()
+      }
+      .allowsHitTesting(!isCelebrating)
+      .onChange(of: isStarted) { _, started in
+        if !started {
+          characterCardVisible = true
+        }
+      }
+  }
+
+  private var focusedSession: some View {
+    NavigationStack {
+      ZStack(alignment: .top) {
+        FocusedExercisePager(count: max(pagedExercises.count, 1), index: $exercisePageIndex) { i in
+          focusedExercisePage(exercise: pagedExercises.indices.contains(i) ? pagedExercises[i] : nil)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+
+        FocusedWorkoutTopChrome(
+          title: currentRoutine.name,
+          index: exercisePageIndex,
+          count: max(pagedExercises.count, 1),
+          showsEndSession: !allSetsComplete,
+          onEndSession: { confirmEndSession = true },
+          onPrevious: { moveExercise(by: -1) },
+          onNext: { moveExercise(by: 1) }
+        )
+      }
+      .frame(maxWidth: .infinity, maxHeight: .infinity)
+      .background(FocusedWorkoutChrome.screenBackground.ignoresSafeArea())
       .overlay(alignment: .bottom) {
-        if showRestSheet {
-          restPanel
+        if !allSetsComplete {
+          focusedDockOverlay(bottomBleed: FocusedWorkoutChrome.homeIndicatorHeight)
+            .allowsHitTesting(true)
             .transition(.move(edge: .bottom).combined(with: .opacity))
         }
       }
-      .overlay(alignment: .bottomLeading) {
-        if showCharacterBubble {
-          CharacterFloatingBubble(
-            progress: sessionCharacterProgress,
-            name: characterName,
-            heartRate: hkManager.heartRate,
-            zone: hkManager.heartRateZone,
-            restStartedAt: restTimer.isActive ? restTimer.startedAt : nil,
-            heroNamespace: characterHero,
-            startSpeechToken: startSpeechToken,
-            speechText: speechText
-          )
-          .padding(.leading, 12)
-          .padding(.bottom, 22)
-          .offset(y: 20)
-          .onTapGesture {
-            withAnimation(characterBubbleSpring) {
-              proxy.scrollTo("sessionCharacterCard", anchor: .top)
-            }
-          }
+      .ignoresSafeArea(edges: .bottom)
+      .safeAreaInset(edge: .bottom) {
+        if allSetsComplete, !isCelebrating {
+          FinishItButton(action: celebrateCompletion)
+            .padding(.horizontal, 20)
+            .padding(.top, 8)
+            .padding(.bottom, 10)
+            .background(FocusedWorkoutChrome.screenBackground)
         }
       }
-      .animation(.spring(response: 0.42, dampingFraction: 0.86), value: showRestSheet)
-      .scrollDismissesKeyboard(.interactively)
-      .background(Color.black.ignoresSafeArea())
-      .navigationTitle(currentRoutine.name)
-      .qsLargeTitle()
-      .navigationBarBackButtonHidden(true)
-      .toolbar {
-        ToolbarItem(placement: .topBarLeading) {
-          Button {
-            goBack()
-          } label: {
-            Image(systemName: "chevron.left")
-          }
-          .accessibilityLabel("Back")
-        }
-        ToolbarItem(placement: .topBarTrailing) {
-          Button {
-            showRoutineForm = true
-          } label: {
-            Image(systemName: "pencil")
-          }
-          .accessibilityLabel("Edit routine")
-        }
-      }
-      .preferredColorScheme(.dark)
-    .sheet(isPresented: $showRoutineForm) {
-      RoutineFormView(editing: currentRoutine)
-        .environment(store)
+      .toolbar(.hidden, for: .navigationBar)
     }
-    .onAppear {
-      PhoneSyncService.shared.activate()
-      if isStarted {
-        beginTrackingClock()
-        catchUpLiveStartRestIfNeeded()
-        publishLiveActivity()
-        if announceStart { speakStart() }
-      }
-    }
-    .onChange(of: scenePhase) { _, phase in
-      if phase == .active, isStarted {
-        refreshElapsed()
-        catchUpLiveStartRestIfNeeded()
-        publishLiveActivity()
-      }
-    }
-    .onDisappear { elapsedTimer?.invalidate() }
-    .onChange(of: restTimer.isFinished) { _, finished in
-      if finished {
-        pushLocalSession()
-        publishLiveActivity()
-        Task { @MainActor in
-          try? await Task.sleep(for: .seconds(1.5))
-          guard restTimer.isFinished else { return }
-          finishRestFlash()
-        }
-      }
-    }
-    .alert("Start workout?", isPresented: $showStartWorkoutAlert) {
-      Button("Start") { confirmStartAndRest() }
-      Button("Cancel", role: .cancel) {
-        pendingRestExercise = nil
-        pendingRestReps = nil
-        pendingRestWeightKg = nil
-      }
-    }
-    .alert("End workout?", isPresented: $confirmEndSession) {
-      Button("End", role: .destructive) { endSession() }
-      Button("Cancel", role: .cancel) {}
-    } message: {
-      Text("This finishes the session that’s in progress.")
-    }
-    .onReceive(NotificationCenter.default.publisher(for: .quickSetInboundSession)) { note in
-      guard isStarted else { return }
-      guard let p = note.object as? SessionSyncPayload else { return }
-      applyRemote(p)
-    }
-    .onReceive(NotificationCenter.default.publisher(for: .quickSetLiveStartRest)) { _ in
-      handleLiveStartRest()
-    }
-    .onReceive(NotificationCenter.default.publisher(for: .quickSetLiveSkipRest)) { _ in
-      handleLiveSkipRest()
-    }
-    .onChange(of: allSetsComplete) { _, done in
-      if done { clearRestForCompletion() }
-    }
-    .safeAreaInset(edge: .bottom) {
-      if allSetsComplete, !isCelebrating {
-        URockButton(action: celebrateCompletion)
-          .padding(.horizontal, 20)
-          .padding(.top, 8)
-          .padding(.bottom, 10)
-          .background(Color.black)
-      }
-    }
-    .allowsHitTesting(!isCelebrating)
-    .onChange(of: isStarted) { _, started in
-      if !started {
-        characterCardVisible = true
-      }
-    }
+    .scrollDismissesKeyboard(.interactively)
+    .animation(.spring(response: 0.46, dampingFraction: 0.86), value: isRestRunning)
+    .animation(.spring(response: 0.46, dampingFraction: 0.86), value: allSetsComplete)
+  }
+
+  private func focusedDockOverlay(bottomBleed: CGFloat) -> some View {
+    FocusedWorkoutDock(
+      elapsed: dockElapsed,
+      bpm: dockBPM,
+      kcal: dockKCAL,
+      isResting: isRestRunning,
+      isExerciseComplete: currentExerciseComplete,
+      restLabel: dockRestLabel,
+      restEpoch: restGeneration,
+      canLog: currentExerciseCanLog,
+      showsCharacter: characterEnabled,
+      hasWatch: hasWatch,
+      zone: hkManager.heartRateZone,
+      bottomBleed: bottomBleed,
+      onLogSet: logCurrentSetFromDock,
+      onSkipRest: skipRestFromDock,
+      onAdvance: advanceFromDone
+    ) {
+      if characterEnabled {
+        CharacterFloatingBubble(
+          progress: sessionCharacterProgress,
+          name: characterName,
+          heartRate: hkManager.heartRate,
+          zone: hkManager.heartRateZone,
+          restStartedAt: restTimer.isActive ? restTimer.startedAt : nil,
+          heroNamespace: characterHero,
+          startSpeechToken: startSpeechToken,
+          speechText: speechText
+        )
+        .rotationEffect(.degrees(-4.6))
+        .offset(x: 12, y: -8 - bottomBleed)
+        .allowsHitTesting(false)
       }
     }
   }
 
-  private var sessionControlButton: some View {
-    Button(action: isStarted ? { confirmEndSession = true } : beginSession) {
-      HStack(spacing: 8) {
-        if isStarted {
-          Image(systemName: "xmark")
-            .font(.system(size: 16, weight: .black))
-          Text("END")
-        } else {
-          Text("START WORKOUT")
-          Image(systemName: "chevron.forward.2")
-            .font(.system(size: 16, weight: .black))
-        }
+  @ViewBuilder
+  private func focusedExercisePage(exercise: ExerciseTemplate?) -> some View {
+    if let exercise {
+      ScrollView {
+        ExerciseCard(
+          exercise: exercise,
+          completedSets: store.completedSets(for: exercise),
+          loggedEntries: store.setEntries(for: exercise),
+          ownsRest: ownsRest(exercise),
+          restCountdown: restCountdown(for: exercise),
+          isOtherRestActive: isRestRunning && activeRestExerciseId != exercise.id,
+          startsExpanded: true,
+          hidesBottomLogButton: true,
+          largeExerciseTitle: true,
+          locksExpanded: true,
+          onLogSet: { reps, kg in requestRest(for: exercise, reps: reps, weightKg: kg) },
+          onToggleSet: { setIndex, reps, kg in
+            toggleSet(exercise: exercise, index: setIndex, reps: reps, weightKg: kg)
+          },
+          onRemoveSet: { setIndex in removeSet(exercise: exercise, at: setIndex) },
+          onApplyToAllSets: { reps, kg in
+            store.applySetValues(for: exercise, reps: reps, weightKg: kg)
+          },
+          onSave: { updated in saveExercise(updated) },
+          onDraftValues: { reps, kg in
+            guard exercise.id == currentPagedExercise?.id else { return }
+            dockReps = reps
+            dockWeightKg = kg
+          }
+        )
+        .padding(.horizontal, 16)
+        .padding(.top, FocusedWorkoutChrome.headerHeight)
+        .padding(.bottom, FocusedWorkoutChrome.dockHeight + 56)
       }
-      .font(.system(size: 20, weight: .black))
-      .foregroundStyle(.black)
-      .frame(maxWidth: .infinity)
-      .frame(height: 56)
-      .background(isStarted ? Color.red : Color.routineGreen)
-      .overlay(alignment: .bottom) {
-        Color.black.opacity(0.25)
-          .frame(height: 6)
-      }
-      .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+      .scrollIndicators(.hidden)
+      .scrollEdgeEffectStyle(.soft, for: .top)
+      .scrollEdgeEffectStyle(.soft, for: .bottom)
+      .scrollDismissesKeyboard(.interactively)
+    } else {
+      Color.clear
     }
-    .buttonStyle(.plain)
+  }
+
+  private func moveExercise(by delta: Int) {
+    let next = min(max(exercisePageIndex + delta, 0), max(pagedExercises.count - 1, 0))
+    withAnimation(FocusedWorkoutChrome.pagerSpring) {
+      exercisePageIndex = next
+    }
+  }
+
+  private func jumpToFirstIncompleteExercise() {
+    if let idx = pagedExercises.firstIndex(where: { store.completedSets(for: $0) < $0.targetSets }) {
+      exercisePageIndex = idx
+    }
+  }
+
+  private func seedDockValues() {
+    guard let exercise = currentPagedExercise else { return }
+    if let logged = store.setEntries(for: exercise).last {
+      dockReps = logged.reps
+      dockWeightKg = logged.weightKg
+    } else {
+      dockReps = exercise.targetReps
+      dockWeightKg = exercise.targetWeightKg
+    }
+  }
+
+  private func logCurrentSetFromDock() {
+    guard let exercise = currentPagedExercise else { return }
+    requestRest(
+      for: exercise,
+      reps: max(1, dockReps),
+      weightKg: max(0, dockWeightKg)
+    )
+  }
+
+  private func skipRestFromDock() {
+    finishRestFlash()
+  }
+
+  private func advanceFromDone() {
+    guard exercisePageIndex < pagedExercises.count - 1 else { return }
+    moveExercise(by: 1)
+  }
+
+  private var sessionControlButton: some View {
+    QSGlassButton(
+      title: isStarted ? "END" : "START WORKOUT",
+      systemImage: isStarted ? "xmark" : "chevron.forward.2",
+      tint: isStarted ? Color.red : Color.routineGreen,
+      ink: .black
+    ) {
+      if isStarted {
+        confirmEndSession = true
+      } else {
+        beginSession()
+      }
+    }
   }
 
   private func beginSession() {
@@ -380,13 +455,6 @@ struct WorkoutSessionView: View {
   private func speakStart() {
     guard characterEnabled, !didAnnounceStart else { return }
     didAnnounceStart = true
-    speechText = CharacterSpeechLine.start
-    Task { @MainActor in
-      // Card is inserted in the same turn as START; wait until it's on screen
-      // so CharacterSpeechOverlay's task(id:) actually plays.
-      try? await Task.sleep(for: .milliseconds(180))
-      startSpeechToken += 1
-    }
   }
 
   private func speakLogSet() {
@@ -414,10 +482,8 @@ struct WorkoutSessionView: View {
     restSheetExerciseId = nil
     showRestSheet = false
     didAnnounceStart = false
-    withAnimation(.spring(response: 0.5, dampingFraction: 0.86)) {
-      isStarted = false
-    }
     onEnd()
+    onFinish(false)
   }
 
   private func removeSet(exercise: ExerciseTemplate, at index: Int) {
@@ -543,7 +609,7 @@ struct WorkoutSessionView: View {
     exercise: ExerciseTemplate,
     reps: Int? = nil,
     weightKg: Double? = nil,
-    presentSheet: Bool = true
+    presentSheet: Bool = false
   ) {
     guard isStarted, !isApplyingRemote else { return }
     let already = store.completedSets(for: exercise)
@@ -697,11 +763,13 @@ struct WorkoutSessionView: View {
 
   private func celebrateCompletion() {
     guard allSetsComplete, !isCelebrating else { return }
-    isCelebrating = true
-    WorkoutCelebration.playFeedback()
-    Task { @MainActor in
-      try? await Task.sleep(for: .seconds(WorkoutCelebration.overlayDuration))
-      onComplete()
+    finishStats = WorkoutFinishStats(
+      duration: elapsed,
+      activeCalories: hkManager.activeCalories,
+      averageHeartRate: hkManager.heartRate
+    )
+    withAnimation(.easeOut(duration: 0.12)) {
+      isCelebrating = true
     }
   }
 
@@ -843,11 +911,19 @@ struct ExerciseCard: View {
   var restCountdown: String?
   var isOtherRestActive: Bool
   var startsExpanded: Bool = false
+  /// Preview (Home push): expand/edit only — no Log Set / complete-set taps.
+  var showsLogActions: Bool = true
+  /// Focused session: set table stays, Log Set lives on the glass dock.
+  var hidesBottomLogButton: Bool = false
+  var largeExerciseTitle: Bool = false
+  /// Focused session: table stays open, no expand chevron.
+  var locksExpanded: Bool = false
   var onLogSet: (_ reps: Int, _ weightKg: Double) -> Void
   var onToggleSet: (_ index: Int, _ reps: Int, _ weightKg: Double) -> Void
   var onRemoveSet: (_ index: Int) -> Void = { _ in }
   var onApplyToAllSets: (_ reps: Int, _ weightKg: Double) -> Void = { _, _ in }
   var onSave: (ExerciseTemplate) -> Void
+  var onDraftValues: ((_ reps: Int, _ weightKg: Double) -> Void)? = nil
 
   @AppStorage(AppPreferenceKey.measurementSystem) private var measurementSystemRaw = MeasurementSystem.metric.rawValue
   @State private var repsBySet: [Int] = []
@@ -856,6 +932,8 @@ struct ExerciseCard: View {
   @State private var showRestPicker = false
   @State private var applySourceSet: Int?
   @State private var isExpandedOverride: Bool?
+  @State private var nameDraft = ""
+  @FocusState private var nameFocused: Bool
 
   private var measurementSystem: MeasurementSystem {
     MeasurementSystem(rawValue: measurementSystemRaw) ?? .metric
@@ -867,7 +945,13 @@ struct ExerciseCard: View {
   }
   private var activeSetIndex: Int { min(completedSets, max(exercise.targetSets - 1, 0)) }
   private var fieldFill: Color { Color(white: 0.2) }
-  private var isExpanded: Bool { isExpandedOverride ?? startsExpanded }
+  private var isExpanded: Bool { locksExpanded || (isExpandedOverride ?? startsExpanded) }
+  private var exerciseTitleFont: Font {
+    if largeExerciseTitle { return .system(size: 48, weight: .heavy) }
+    if !showsLogActions { return .system(size: 32, weight: .bold) }
+    return .title3.bold()
+  }
+  private var allowsNameEdit: Bool { !showsLogActions && !locksExpanded }
 
   /// After rest ends (or is skipped), a logged set shows a check instead of its number.
   /// While that set is still counting down, keep the number.
@@ -911,8 +995,16 @@ struct ExerciseCard: View {
     }
     .padding(16)
     .background(Color(white: 0.12), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-    .padding(.vertical, 8)
-    .onAppear { syncDrafts() }
+    .padding(.vertical, locksExpanded ? 0 : 8)
+    .onAppear {
+      syncDrafts()
+      emitDraft()
+      nameDraft = exercise.name
+    }
+    .onChange(of: exercise.name) { _, name in
+      guard !nameFocused else { return }
+      nameDraft = name
+    }
     .onChange(of: exercise.targetSets) { _, _ in syncDrafts() }
     .onChange(of: loggedEntries) { _, _ in syncDrafts(preservingEdits: true) }
     .onChange(of: startsExpanded) { _, shouldExpand in
@@ -946,32 +1038,146 @@ struct ExerciseCard: View {
     )
   }
 
+  @ViewBuilder
   private var headerRow: some View {
-    Button(action: toggleExpanded) {
-      HStack(alignment: .top, spacing: 10) {
-        Text(exercise.name)
-          .font(.title3.bold())
-          .foregroundStyle(.white)
-          .lineLimit(2)
-          .multilineTextAlignment(.leading)
-          .fixedSize(horizontal: false, vertical: true)
-          .frame(maxWidth: .infinity, alignment: .leading)
+    if locksExpanded {
+      Text(exercise.name)
+        .font(exerciseTitleFont)
+        .foregroundStyle(.white)
+        .lineLimit(2)
+        .multilineTextAlignment(.leading)
+        .fixedSize(horizontal: false, vertical: true)
+        .frame(maxWidth: .infinity, alignment: .leading)
+    } else {
+      VStack(alignment: .leading, spacing: 10) {
+        HStack(alignment: .center, spacing: 10) {
+          exerciseTitle
 
-        if !isExpanded {
-          collapsedSetsIndicator
-            .transition(.opacity.combined(with: .scale(scale: 0.92, anchor: .trailing)))
+          Button(action: toggleExpanded) {
+            HStack(alignment: .center, spacing: 10) {
+              if !isExpanded {
+                collapsedSetsIndicator
+                  .transition(.opacity.combined(with: .scale(scale: 0.92, anchor: .trailing)))
+              }
+
+              Image(systemName: "chevron.down")
+                .font(.body.weight(.semibold))
+                .foregroundStyle(.white)
+                .rotationEffect(.degrees(isExpanded ? 180 : 0))
+            }
+            .contentShape(Rectangle())
+          }
+          .buttonStyle(.plain)
+          .accessibilityLabel(isExpanded ? "Collapse \(exercise.name)" : "Expand \(exercise.name)")
         }
 
-        Image(systemName: "chevron.down")
-          .font(.body.weight(.semibold))
-          .foregroundStyle(.white)
-          .rotationEffect(.degrees(isExpanded ? 180 : 0))
-          .padding(.top, 4)
+        if allowsNameEdit, nameFocused, !nameSuggestions.isEmpty {
+          nameSuggestionList
+            .frame(maxHeight: nameSuggestionPeekHeight, alignment: .top)
+            .clipped()
+        }
       }
-      .contentShape(Rectangle())
     }
-    .buttonStyle(.plain)
-    .accessibilityLabel(isExpanded ? "Collapse \(exercise.name)" : "Expand \(exercise.name)")
+  }
+
+  @ViewBuilder
+  private var exerciseTitle: some View {
+    if allowsNameEdit {
+      TextField("Exercise name", text: $nameDraft)
+        .font(exerciseTitleFont)
+        .foregroundStyle(.white)
+        .padding(.horizontal, nameFocused ? 12 : 0)
+        .padding(.vertical, nameFocused ? 8 : 0)
+        .background {
+          if nameFocused {
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+              .fill(Color(white: 0.22))
+          }
+        }
+        .focused($nameFocused)
+        .textInputAutocapitalization(.words)
+        .autocorrectionDisabled()
+        .submitLabel(.done)
+        .onSubmit { commitName() }
+        .onChange(of: nameFocused) { _, focused in
+          if !focused { commitName() }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    } else {
+      Text(exercise.name)
+        .font(exerciseTitleFont)
+        .foregroundStyle(.white)
+        .lineLimit(2)
+        .multilineTextAlignment(.leading)
+        .fixedSize(horizontal: false, vertical: true)
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+  }
+
+  private var nameSuggestions: [String] {
+    ExerciseCatalog.suggestions(for: nameDraft)
+  }
+
+  private var isNameSuggestionPeek: Bool {
+    nameDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+  }
+
+  private var nameSuggestionPeekHeight: CGFloat {
+    isNameSuggestionPeek ? 56 : 280
+  }
+
+  private var nameSuggestionList: some View {
+    VStack(alignment: .leading, spacing: 0) {
+      ForEach(nameSuggestions, id: \.self) { name in
+        Button {
+          nameDraft = name
+          commitName()
+          nameFocused = false
+        } label: {
+          Text(name)
+            .font(.body.weight(.medium))
+            .foregroundStyle(.white)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 10)
+        }
+        .buttonStyle(.plain)
+
+        if name != nameSuggestions.last {
+          Divider().background(Color.white.opacity(0.08))
+        }
+      }
+    }
+    .background(Color(white: 0.18), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+    .overlay(alignment: .bottom) {
+      if isNameSuggestionPeek {
+        LinearGradient(
+          colors: [.clear, Color(white: 0.18)],
+          startPoint: .top,
+          endPoint: .bottom
+        )
+        .frame(height: 18)
+        .clipShape(
+          UnevenRoundedRectangle(
+            bottomLeadingRadius: 10,
+            bottomTrailingRadius: 10
+          )
+        )
+        .allowsHitTesting(false)
+      }
+    }
+  }
+
+  private func commitName() {
+    let trimmed = nameDraft.trimmingCharacters(in: .whitespacesAndNewlines)
+    if trimmed.isEmpty {
+      nameDraft = exercise.name
+      return
+    }
+    guard trimmed != exercise.name else { return }
+    var updated = exercise
+    updated.name = trimmed
+    onSave(updated)
   }
 
   private var expandedBody: some View {
@@ -980,8 +1186,10 @@ struct ExerciseCard: View {
       addSetButton
       restTimerRow
         .padding(.top, 8)
-      bottomAction
-        .padding(.top, 24)
+      if showsLogActions && !hidesBottomLogButton {
+        bottomAction
+          .padding(.top, 24)
+      }
     }
   }
 
@@ -1005,7 +1213,9 @@ struct ExerciseCard: View {
 
   private var collapsedBottomRow: some View {
     HStack(alignment: .center, spacing: 12) {
-      collapsedActionButton
+      if showsLogActions {
+        collapsedActionButton
+      }
       Spacer(minLength: 8)
       collapsedMetrics
         .contentShape(Rectangle())
@@ -1086,6 +1296,13 @@ struct ExerciseCard: View {
   }
 
   private func toggleExpanded() {
+    if isExpanded && !showsLogActions {
+      let values = values(at: 0)
+      var updated = exercise
+      updated.targetReps = values.reps
+      updated.targetWeightKg = values.weightKg
+      onSave(updated)
+    }
     withAnimation(cardSpring) {
       isExpandedOverride = !isExpanded
     }
@@ -1172,20 +1389,31 @@ struct ExerciseCard: View {
     let done = index < completedSets
     let isActive = !allDone && index == activeSetIndex
     return HStack(spacing: 8) {
-      Button {
-        let values = values(at: index)
-        onToggleSet(index, values.reps, values.weightKg)
-      } label: {
-        setMark(index: index, numberSize: 14, collapsed: false)
-          .frame(width: 44, height: 44)
-          .background(done ? Color.brand : fieldFill)
-          .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
-          .overlay {
-            RoundedRectangle(cornerRadius: 8, style: .continuous)
-              .strokeBorder(isActive ? Color.white : Color.clear, lineWidth: 1.5)
+      Group {
+        if showsLogActions {
+          Button {
+            let values = values(at: index)
+            onToggleSet(index, values.reps, values.weightKg)
+          } label: {
+            setMark(index: index, numberSize: 14, collapsed: false)
+              .frame(width: 44, height: 44)
+              .background(done ? Color.brand : fieldFill)
+              .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+              .overlay {
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                  .strokeBorder(isActive ? Color.white : Color.clear, lineWidth: 1.5)
+              }
           }
+          .buttonStyle(.plain)
+        } else {
+          Text("\(index + 1)")
+            .font(.qsNumber(14))
+            .foregroundStyle(.white)
+            .frame(width: 44, height: 44)
+            .background(fieldFill)
+            .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+        }
       }
-      .buttonStyle(.plain)
       .accessibilityLabel(done ? "Set \(index + 1) completed" : "Set \(index + 1)")
 
       numberField(
@@ -1210,22 +1438,14 @@ struct ExerciseCard: View {
     HStack(spacing: 8) {
       Color.clear.frame(width: 44, height: 1)
       Color.clear.frame(maxWidth: .infinity)
-      Button(action: addSet) {
-        HStack(spacing: 4) {
-          Image(systemName: "plus")
-            .font(.body.weight(.bold))
-            .foregroundStyle(Color.brand)
-          Text("Add Set")
-            .font(.body.bold())
-            .foregroundStyle(.white)
-            .lineLimit(1)
-            .minimumScaleFactor(0.75)
-        }
-        .frame(maxWidth: .infinity)
-        .padding(.vertical, 12)
-        .background(fieldFill, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+      QSGlassButton(
+        title: "Add Set",
+        systemImage: "plus",
+        tint: fieldFill,
+        ink: .white
+      ) {
+        addSet()
       }
-      .buttonStyle(.plain)
       .disabled(exercise.targetSets >= 20)
     }
   }
@@ -1269,53 +1489,28 @@ struct ExerciseCard: View {
   }
 
   private var logSetButton: some View {
-    Button {
+    QSGlassButton(
+      title: "Log Set",
+      systemImage: "play.fill",
+      tint: .white,
+      ink: canLog ? Color.brand : Color.brand.opacity(0.35)
+    ) {
       let values = values(at: activeSetIndex)
       onLogSet(values.reps, values.weightKg)
-    } label: {
-      HStack(alignment: .center, spacing: 8) {
-        Image(systemName: "dumbbell.fill")
-        Text("Log Set")
-      }
-      .font(.system(size: 20, weight: .black))
-      .foregroundStyle(.white)
-      .frame(maxWidth: .infinity)
-      .frame(height: 56)
-      .background(Color.brand.opacity(canLog ? 1 : 0.35))
-      .overlay(alignment: .bottom) {
-        Color.black.opacity(0.25)
-          .frame(height: 6)
-      }
-      .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
     }
-    .buttonStyle(.plain)
     .disabled(!canLog)
   }
 
   private var restActionButton: some View {
-    Button {
+    QSGlassButton(
+      title: restCountdown ?? "DONE",
+      systemImage: "timer",
+      tint: Color.brand,
+      ink: .white
+    ) {
       let values = values(at: activeSetIndex)
       onLogSet(values.reps, values.weightKg)
-    } label: {
-      HStack(alignment: .center, spacing: 8) {
-        Image(systemName: "timer")
-        Text(restCountdown ?? "DONE")
-          .monospacedDigit()
-          .contentTransition(.numericText(countsDown: true))
-          .animation(.linear(duration: 0.1), value: restCountdown)
-      }
-      .font(.system(size: 20, weight: .black))
-      .foregroundStyle(.white)
-      .frame(maxWidth: .infinity)
-      .frame(height: 56)
-      .background(Color.brand)
-      .overlay(alignment: .bottom) {
-        Color.black.opacity(0.25)
-          .frame(height: 6)
-      }
-      .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
     }
-    .buttonStyle(.plain)
   }
 
   private var completedBadge: some View {
@@ -1431,6 +1626,7 @@ struct ExerciseCard: View {
     onSave(updated)
     onApplyToAllSets(source.reps, source.weightKg)
     applySourceSet = nil
+    emitDraft()
   }
 
   private func values(at index: Int) -> (reps: Int, weightKg: Double) {
@@ -1452,6 +1648,7 @@ struct ExerciseCard: View {
           repsBySet[index] = min(999, max(0, parsed))
         }
         noteEditedSet(index)
+        emitDraft()
       }
     )
   }
@@ -1478,8 +1675,14 @@ struct ExerciseCard: View {
           )
         }
         noteEditedSet(index)
+        emitDraft()
       }
     )
+  }
+
+  private func emitDraft() {
+    let value = values(at: activeSetIndex)
+    onDraftValues?(value.reps, value.weightKg)
   }
 
   private func ensureDraftCapacity() {
@@ -1664,18 +1867,16 @@ struct RestSheet: View {
         compactAction
       } else {
         Button(action: onSkip) {
-          HStack(alignment: .center, spacing: 8) {
-            Image(systemName: "forward.fill")
-            Text("Skip Rest")
-          }
-          .font(.headline.bold())
-          .foregroundStyle(fill)
-          .frame(maxWidth: .infinity)
-          .padding(.vertical, 16)
-          .background((resolvedZone?.usesDarkForeground == true) ? Color.black : Color.white)
-          .clipShape(RoundedRectangle(cornerRadius: 14))
+          Label("Skip Rest", systemImage: "forward.fill")
+            .font(.headline.weight(.bold))
+            .frame(maxWidth: .infinity)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.glassProminent)
+        .buttonBorderShape(.roundedRectangle(radius: 20))
+        .buttonSizing(.flexible)
+        .controlSize(.large)
+        .tint((resolvedZone?.usesDarkForeground == true) ? Color.black : Color.white)
+        .foregroundStyle(fill)
       }
     }
     .padding(.leading, 16 + leadingReserve)

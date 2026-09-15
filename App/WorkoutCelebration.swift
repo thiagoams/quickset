@@ -10,6 +10,7 @@ struct URockButton: View {
   var action: () -> Void
 
   var body: some View {
+    #if os(watchOS)
     Button(action: action) {
       HStack(spacing: compact ? 6 : 10) {
         Image(systemName: "checkmark")
@@ -25,6 +26,16 @@ struct URockButton: View {
     }
     .buttonStyle(.plain)
     .accessibilityLabel("You rock. Finish workout.")
+    #else
+    QSGlassButton(
+      title: "U ROCK",
+      systemImage: "checkmark",
+      tint: Color.routineGreen,
+      ink: .black,
+      action: action
+    )
+    .accessibilityLabel("You rock. Finish workout.")
+    #endif
   }
 }
 
@@ -122,6 +133,8 @@ private struct ConfettiTuning {
   var width: ClosedRange<Double>
   var height: ClosedRange<Double>
   var count: Int
+  /// Pieces fade out over this many final seconds of their life.
+  var fadeTail: Double = 0.6
 
   static let phone = ConfettiTuning(
     gravity: 1500,
@@ -138,7 +151,30 @@ private struct ConfettiTuning {
     speed: 150...330,
     width: 3...5,
     height: 5...10,
-    count: 18
+    count: 18,
+    fadeTail: 0.53
+  )
+
+  /// Finish celebration: bigger burst, organic 150ms stagger, 300ms fade tail.
+  static let finish = ConfettiTuning(
+    gravity: 1450,
+    life: 1.6,
+    speed: 400...880,
+    width: 5...10,
+    height: 9...17,
+    count: 74,
+    fadeTail: 0.3
+  )
+
+  /// Smaller secondary pop when the monthly compound crosses a stage.
+  static let stageUp = ConfettiTuning(
+    gravity: 1300,
+    life: 1.1,
+    speed: 260...520,
+    width: 4...8,
+    height: 7...13,
+    count: 22,
+    fadeTail: 0.3
   )
 }
 
@@ -151,14 +187,46 @@ private struct ConfettiPiece {
   var spin: Double
   var delay: Double
   var isRound: Bool
+  /// Larger 4-point star that rotates slowly.
+  var isSparkle: Bool = false
+
+  private static let palette: [Color] = [
+    .brandYellow, .routineGreen, .characterPurple, .characterOrange, .brand, .white,
+  ]
 
   static func burst(compact: Bool) -> [ConfettiPiece] {
-    let tuning: ConfettiTuning = compact ? .watch : .phone
-    let palette: [Color] = [
-      .brandYellow, .routineGreen, .characterPurple, .characterOrange, .brand, .white,
-    ]
+    pieces(tuning: compact ? .watch : .phone, delaySpread: 0.12)
+  }
 
-    return (0..<tuning.count).map { index in
+  /// Phase 2 of the finish celebration: dense confetti plus slow sparkles.
+  static func finishBurst() -> [ConfettiPiece] {
+    var all = pieces(tuning: .finish, delaySpread: 0.15)
+    for index in 0..<10 {
+      let angle = Double.random(in: (-0.9 * Double.pi)...(-0.1 * Double.pi))
+      let speed = Double.random(in: 240...460)
+      let diameter = Double.random(in: 14...20)
+      all.append(
+        ConfettiPiece(
+          vx: cos(angle) * speed,
+          vy: sin(angle) * speed,
+          size: CGSize(width: diameter, height: diameter),
+          color: palette[index % palette.count],
+          spin: Double.random(in: -140...140),
+          delay: Double.random(in: 0...0.15),
+          isRound: false,
+          isSparkle: true
+        )
+      )
+    }
+    return all
+  }
+
+  static func stageUpBurst() -> [ConfettiPiece] {
+    pieces(tuning: .stageUp, delaySpread: 0.1)
+  }
+
+  private static func pieces(tuning: ConfettiTuning, delaySpread: Double) -> [ConfettiPiece] {
+    (0..<tuning.count).map { index in
       // Upward fan so gravity can arc every piece back down.
       let angle = Double.random(in: (-0.94 * Double.pi)...(-0.06 * Double.pi))
       let speed = Double.random(in: tuning.speed)
@@ -171,7 +239,7 @@ private struct ConfettiPiece {
         ),
         color: palette[index % palette.count],
         spin: Double.random(in: -540...540),
-        delay: Double.random(in: 0...0.12),
+        delay: Double.random(in: 0...delaySpread),
         isRound: index % 5 == 0
       )
     }
@@ -196,7 +264,7 @@ private struct ConfettiCanvas: View {
 
           let x = origin.x + piece.vx * t
           let y = origin.y + piece.vy * t + 0.5 * tuning.gravity * t * t
-          let fadeStart = tuning.life * 0.62
+          let fadeStart = max(0, tuning.life - tuning.fadeTail)
           let opacity = t < fadeStart ? 1 : max(0, 1 - (t - fadeStart) / (tuning.life - fadeStart))
 
           var layer = context
@@ -204,19 +272,37 @@ private struct ConfettiCanvas: View {
           layer.translateBy(x: x, y: y)
           layer.rotate(by: .degrees(piece.spin * t))
 
-          let rect = CGRect(
-            x: -piece.size.width / 2,
-            y: -piece.size.height / 2,
-            width: piece.size.width,
-            height: piece.size.height
-          )
-          let path = piece.isRound
-            ? Path(ellipseIn: rect)
-            : Path(roundedRect: rect, cornerRadius: 1.5)
+          let path: Path
+          if piece.isSparkle {
+            path = Self.sparklePath(radius: piece.size.height / 2)
+          } else {
+            let rect = CGRect(
+              x: -piece.size.width / 2,
+              y: -piece.size.height / 2,
+              width: piece.size.width,
+              height: piece.size.height
+            )
+            path = piece.isRound
+              ? Path(ellipseIn: rect)
+              : Path(roundedRect: rect, cornerRadius: 1.5)
+          }
           layer.fill(path, with: .color(piece.color))
         }
       }
     }
+  }
+
+  /// Concave 4-point star centered on the origin.
+  static func sparklePath(radius r: CGFloat) -> Path {
+    var path = Path()
+    let pinch = r * 0.2
+    path.move(to: CGPoint(x: 0, y: -r))
+    path.addQuadCurve(to: CGPoint(x: r, y: 0), control: CGPoint(x: pinch, y: -pinch))
+    path.addQuadCurve(to: CGPoint(x: 0, y: r), control: CGPoint(x: pinch, y: pinch))
+    path.addQuadCurve(to: CGPoint(x: -r, y: 0), control: CGPoint(x: -pinch, y: pinch))
+    path.addQuadCurve(to: CGPoint(x: 0, y: -r), control: CGPoint(x: -pinch, y: -pinch))
+    path.closeSubpath()
+    return path
   }
 }
 
@@ -249,4 +335,571 @@ enum WorkoutCelebration {
     }
     #endif
   }
+
+  #if os(iOS)
+  /// "Boom-tss": strong impact, then a lighter one 80ms later.
+  static func playFinishImpact() {
+    let hapticsOn = UserDefaults.standard.object(forKey: AppPreferenceKey.hapticsEnabled) as? Bool ?? true
+    guard hapticsOn else { return }
+    let heavy = UIImpactFeedbackGenerator(style: .heavy)
+    heavy.prepare()
+    heavy.impactOccurred(intensity: 1)
+    Task { @MainActor in
+      try? await Task.sleep(for: .milliseconds(80))
+      UIImpactFeedbackGenerator(style: .light).impactOccurred()
+    }
+  }
+
+  static func playStageUpFeedback() {
+    let hapticsOn = UserDefaults.standard.object(forKey: AppPreferenceKey.hapticsEnabled) as? Bool ?? true
+    guard hapticsOn else { return }
+    UINotificationFeedbackGenerator().notificationOccurred(.success)
+  }
+  #endif
+
+  #if os(watchOS)
+  static func playFinishImpact() {
+    WKInterfaceDevice.current().play(.success)
+    Task { @MainActor in
+      try? await Task.sleep(for: .milliseconds(80))
+      WKInterfaceDevice.current().play(.click)
+    }
+  }
+  #endif
 }
+
+/// Numbers captured at FINISH IT time, before the session is committed to history.
+struct WorkoutFinishStats {
+  var duration: TimeInterval
+  var activeCalories: Double?
+  var averageHeartRate: Double?
+
+  static func durationText(seconds: Double) -> String {
+    let total = max(0, Int(seconds.rounded(.towardZero)))
+    let h = total / 3600
+    let m = (total % 3600) / 60
+    let s = total % 60
+    return h > 0 ? String(format: "%d:%02d:%02d", h, m, s) : String(format: "%d:%02d", m, s)
+  }
+}
+
+/// Photo + white receipt with a perforated tear — fiscal-note coupon.
+struct WorkoutFinishFiscalNote: View {
+  var stats: WorkoutFinishStats
+  var compact: Bool = false
+  var countStart: Date?
+  var settled: Bool
+
+  private var ink: Color { Color(red: 10 / 255, green: 11 / 255, blue: 14 / 255) }
+
+  var body: some View {
+    VStack(spacing: 0) {
+      CharacterGIFArt(name: CharacterArt.celebrateAsset)
+        .frame(maxWidth: .infinity)
+        .frame(height: compact ? 76 : 210)
+        .clipped()
+        .overlay {
+          Rectangle()
+            .strokeBorder(Color.black, lineWidth: compact ? 1.2 : 1.6)
+        }
+        .zIndex(1)
+        .accessibilityLabel("Character celebrating")
+
+      VStack(spacing: compact ? 8 : 16) {
+        receiptRow(label: "Total time") {
+          CountUpText(
+            target: stats.duration,
+            start: countStart,
+            settled: settled
+          ) { WorkoutFinishStats.durationText(seconds: $0) }
+        }
+        receiptRow(label: compact ? "Calories" : "Active calories") {
+          optionalCount(stats.activeCalories) { "\(Int($0.rounded())) kcal" }
+        }
+        receiptRow(label: compact ? "Avg HR" : "Avg heart rate") {
+          optionalCount(stats.averageHeartRate) { "\(Int($0.rounded())) bpm" }
+        }
+      }
+      .padding(.horizontal, compact ? 8 : 24)
+      .padding(.top, compact ? 12 : 32)
+      .padding(.bottom, compact ? 10 : 28)
+      .frame(maxWidth: .infinity, alignment: .leading)
+      .background(Color.white)
+      .padding(.top, compact ? -10 : -22)
+
+      ReceiptTearShape(teeth: compact ? 14 : 22)
+        .fill(Color.white)
+        .frame(height: compact ? 8 : 14)
+        .padding(.horizontal, 1)
+        .allowsHitTesting(false)
+    }
+  }
+
+  private func receiptRow(label: String, @ViewBuilder value: () -> some View) -> some View {
+    HStack(alignment: .firstTextBaseline) {
+      Text(label)
+        .font(compact ? .system(size: 12, weight: .semibold) : .title3.weight(.semibold))
+        .foregroundStyle(ink)
+        .lineLimit(1)
+        .minimumScaleFactor(0.7)
+      Spacer(minLength: 4)
+      value()
+        .font(.qsNumber(compact ? 13 : 23, weight: .black))
+        .monospacedDigit()
+        .foregroundStyle(ink)
+        .lineLimit(1)
+        .minimumScaleFactor(0.7)
+    }
+    .tracking(compact ? 0.4 : 1.2)
+  }
+
+  @ViewBuilder
+  private func optionalCount(_ value: Double?, format: @escaping (Double) -> String) -> some View {
+    if let value, value.isFinite, value > 0 {
+      CountUpText(target: value, start: countStart, settled: settled, format: format)
+    } else {
+      Text("—")
+    }
+  }
+}
+
+/// Sawtooth tear at the bottom of a receipt / fiscal note.
+private struct ReceiptTearShape: Shape {
+  var teeth: Int = 22
+
+  func path(in rect: CGRect) -> Path {
+    var path = Path()
+    let count = max(teeth, 2)
+    let width = rect.width / CGFloat(count)
+    path.move(to: CGPoint(x: 0, y: 0))
+    for index in 0..<count {
+      let leading = CGFloat(index) * width
+      path.addLine(to: CGPoint(x: leading + width * 0.5, y: rect.height))
+      path.addLine(to: CGPoint(x: leading + width, y: 0))
+    }
+    path.closeSubpath()
+    return path
+  }
+}
+
+/// Ease-out count-up driven by TimelineView; renders the final value once done.
+private struct CountUpText: View {
+  var target: Double
+  var start: Date?
+  var settled: Bool
+  var duration: Double = 0.7
+  var format: (Double) -> String
+
+  @State private var finished = false
+
+  var body: some View {
+    Group {
+      if finished || settled {
+        Text(format(target))
+      } else if let start {
+        TimelineView(.animation) { timeline in
+          let raw = min(1, max(0, timeline.date.timeIntervalSince(start) / duration))
+          let eased = 1 - pow(1 - raw, 3)
+          Text(format(target * eased))
+        }
+      } else {
+        Text(format(0))
+      }
+    }
+    .contentTransition(.identity)
+    .task(id: start) {
+      guard start != nil else { return }
+      try? await Task.sleep(for: .seconds(duration + 0.05))
+      finished = true
+    }
+  }
+}
+
+#if os(iOS)
+
+/// Phase 0 — anticipation. Breathing pulse + glow while the last set is logged,
+/// squash-and-overshoot on tap before handing off to the overlay.
+struct FinishItButton: View {
+  var action: () -> Void
+
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
+  @State private var breathing = false
+  @State private var pressScale: CGFloat = 1
+  @State private var firing = false
+
+  var body: some View {
+    QSGlassButton(
+      title: "FINISH IT",
+      systemImage: "checkmark",
+      tint: Color.routineGreen,
+      ink: .black,
+      action: fire
+    )
+    .scaleEffect(pressScale * (breathing ? 1.03 : 1))
+    .shadow(
+      color: Color.routineGreen.opacity(breathing ? 0.5 : 0.22),
+      radius: breathing ? 18 : 10
+    )
+    .onAppear {
+      guard !reduceMotion else { return }
+      withAnimation(.easeInOut(duration: 0.6).repeatForever(autoreverses: true)) {
+        breathing = true
+      }
+    }
+    .accessibilityLabel("Finish workout")
+  }
+
+  private func fire() {
+    guard !firing else { return }
+    firing = true
+    guard !reduceMotion else {
+      action()
+      return
+    }
+    // Phase 1 impact: squash 0.92 → overshoot 1.15, then the overlay takes over.
+    withAnimation(.easeIn(duration: 0.06)) { pressScale = 0.92 }
+    Task { @MainActor in
+      try? await Task.sleep(for: .milliseconds(60))
+      withAnimation(.easeOut(duration: 0.09)) { pressScale = 1.15 }
+      try? await Task.sleep(for: .milliseconds(90))
+      action()
+    }
+  }
+}
+
+/// Full-screen finish celebration. Timeline (ms):
+/// 0 impact · 100–900 particles · 250 coupon · 400 text · 800 count-up · 1400 rest.
+/// Any tap skips straight to the rest state. No auto-dismiss.
+struct WorkoutFinishCelebrationView: View {
+  var stats: WorkoutFinishStats
+  var onDone: () -> Void
+
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+  @State private var flashOpacity: Double = 0
+  @State private var shockwave = false
+  @State private var confetti: [ConfettiPiece] = []
+  @State private var confettiLaunchedAt: Date?
+  @State private var confettiPaused = false
+  @State private var couponIn = false
+  @State private var shakeX: CGFloat = 0
+  @State private var headlineIn = false
+  @State private var kickerIn = false
+  @State private var countStart: Date?
+  @State private var restState = false
+  @State private var settledJump = false
+  @State private var runTask: Task<Void, Never>?
+
+  private static let headlineLine1 = "YOU DID"
+  private static let headlineLine2 = "THE THING."
+
+  var body: some View {
+    ZStack {
+      FocusedWorkoutChrome.screenBackground
+        .ignoresSafeArea()
+        .onTapGesture { skipToRest() }
+
+      if let confettiLaunchedAt {
+        ConfettiCanvas(
+          pieces: confetti,
+          launchedAt: confettiLaunchedAt,
+          tuning: .finish,
+          paused: confettiPaused
+        )
+        .ignoresSafeArea()
+        .allowsHitTesting(false)
+      }
+
+      shockwaveRing
+
+      content
+        .offset(x: shakeX)
+
+      Color.white
+        .opacity(flashOpacity * 0.25)
+        .ignoresSafeArea()
+        .allowsHitTesting(false)
+    }
+    .onAppear {
+      WorkoutCelebration.playFinishImpact()
+      runTask = Task { @MainActor in await run() }
+    }
+    .onDisappear { runTask?.cancel() }
+  }
+
+  private var shockwaveRing: some View {
+    Circle()
+      .strokeBorder(Color.white, lineWidth: 2)
+      .frame(width: 96, height: 96)
+      .scaleEffect(shockwave ? 3.5 : 0.01)
+      .opacity(shockwave ? 0 : 1)
+      .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+      .padding(.bottom, 52)
+      .allowsHitTesting(false)
+  }
+
+  private var content: some View {
+    VStack(spacing: 0) {
+      VStack(spacing: 40) {
+        headlineBlock
+        WorkoutFinishFiscalNote(
+          stats: stats,
+          countStart: countStart,
+          settled: settledJump
+        )
+          .opacity(couponIn ? 1 : 0)
+          .offset(y: couponIn ? 0 : 360)
+      }
+      .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+      .contentShape(Rectangle())
+      .onTapGesture { skipToRest() }
+
+      if restState {
+        QSGlassButton(
+          title: "Done, well done",
+          systemImage: "flame.fill",
+          tint: Color.brand,
+          ink: .white,
+          action: onDone
+        )
+        .transition(.opacity)
+      }
+    }
+    .padding(.horizontal, 24)
+    .padding(.top, 8)
+    .padding(.bottom, 8)
+  }
+
+  private var headlineBlock: some View {
+    VStack(spacing: 12) {
+      Text("WORKOUT COMPLETE!")
+        .font(.title3.weight(.semibold))
+        .tracking(1)
+        .foregroundStyle(.white)
+        .opacity(kickerIn ? 1 : 0)
+
+      VStack(spacing: 0) {
+        ViewThatFits(in: .horizontal) {
+          headlineRow(Self.headlineLine1, size: 62, extraDelay: 0)
+          headlineRow(Self.headlineLine1, size: 46, extraDelay: 0)
+        }
+        ViewThatFits(in: .horizontal) {
+          headlineRow(Self.headlineLine2, size: 62, extraDelay: 0.12)
+          headlineRow(Self.headlineLine2, size: 46, extraDelay: 0.12)
+        }
+      }
+      .accessibilityElement(children: .ignore)
+      .accessibilityLabel("YOU DID THE THING.")
+    }
+    .multilineTextAlignment(.center)
+    .frame(maxWidth: .infinity)
+    .textCase(.uppercase)
+  }
+
+  private func headlineRow(_ text: String, size: CGFloat, extraDelay: Double) -> some View {
+    HStack(spacing: 0) {
+      ForEach(Array(text.enumerated()), id: \.offset) { index, char in
+        Text(String(char))
+          .font(.qsNumber(size, weight: .black))
+          .foregroundStyle(.white)
+          .opacity(headlineIn ? 1 : 0)
+          .offset(y: headlineIn ? 0 : -20)
+          .animation(characterDropAnimation(index: index, extraDelay: extraDelay), value: headlineIn)
+      }
+    }
+    .fixedSize(horizontal: true, vertical: false)
+    .frame(maxWidth: .infinity)
+  }
+
+  private func characterDropAnimation(index: Int, extraDelay: Double) -> Animation? {
+    if settledJump { return nil }
+    if reduceMotion { return .easeOut(duration: 0.25) }
+    return .spring(response: 0.32, dampingFraction: 0.58)
+      .delay(extraDelay + Double(index) * 0.04)
+  }
+
+  @MainActor
+  private func run() async {
+    withAnimation(.easeIn(duration: 0.06)) { flashOpacity = 1 }
+    if !reduceMotion {
+      withAnimation(.easeOut(duration: 0.35)) { shockwave = true }
+      confetti = ConfettiPiece.finishBurst()
+      confettiLaunchedAt = Date()
+    }
+    try? await Task.sleep(for: .milliseconds(60))
+    guard !Task.isCancelled else { return }
+    withAnimation(.easeOut(duration: 0.2)) { flashOpacity = 0 }
+
+    try? await Task.sleep(for: .milliseconds(190))
+    guard !Task.isCancelled else { return }
+    if reduceMotion {
+      withAnimation(.easeOut(duration: 0.3)) { couponIn = true }
+    } else {
+      withAnimation(.spring(response: 0.4, dampingFraction: 0.6)) { couponIn = true }
+    }
+
+    try? await Task.sleep(for: .milliseconds(150))
+    guard !Task.isCancelled else { return }
+    headlineIn = true
+    withAnimation(.easeOut(duration: 0.25)) { kickerIn = true }
+
+    if !reduceMotion {
+      try? await Task.sleep(for: .milliseconds(30))
+      guard !Task.isCancelled else { return }
+      for x in [3.0, -3.0, 2.0, 0.0] {
+        withAnimation(.linear(duration: 0.045)) { shakeX = x }
+        try? await Task.sleep(for: .milliseconds(45))
+        guard !Task.isCancelled else { return }
+      }
+    }
+
+    try? await Task.sleep(for: .milliseconds(reduceMotion ? 370 : 220))
+    guard !Task.isCancelled else { return }
+    countStart = Date()
+
+    try? await Task.sleep(for: .milliseconds(600))
+    guard !Task.isCancelled else { return }
+    withAnimation(.easeOut(duration: 0.25)) { restState = true }
+
+    try? await Task.sleep(for: .milliseconds(900))
+    guard !Task.isCancelled else { return }
+    confettiPaused = true
+  }
+
+  private func skipToRest() {
+    guard !restState else { return }
+    runTask?.cancel()
+    settledJump = true
+    flashOpacity = 0
+    shockwave = true
+    confettiLaunchedAt = nil
+    shakeX = 0
+    couponIn = true
+    headlineIn = true
+    kickerIn = true
+    countStart = nil
+    restState = true
+  }
+}
+
+#endif
+
+#if os(watchOS)
+
+struct FinishItButton: View {
+  var action: () -> Void
+
+  var body: some View {
+    Button(action: action) {
+      HStack(spacing: 6) {
+        Image(systemName: "checkmark")
+          .font(.system(size: 14, weight: .black))
+        Text("FINISH IT")
+          .font(.system(size: 15, weight: .black))
+      }
+      .foregroundStyle(.black)
+      .frame(maxWidth: .infinity)
+      .padding(.vertical, 12)
+      .background(Color.routineGreen, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+    }
+    .buttonStyle(.plain)
+    .accessibilityLabel("Finish workout")
+  }
+}
+
+/// Compact scroll page — same coupon as iPhone, sized for the Watch.
+struct WorkoutFinishCelebrationView: View {
+  var stats: WorkoutFinishStats
+  var onDone: () -> Void
+
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
+  @State private var appeared = false
+  @State private var countStart: Date?
+  @State private var confetti: [ConfettiPiece] = []
+  @State private var confettiLaunchedAt: Date?
+  @State private var confettiPaused = false
+
+  var body: some View {
+    ZStack {
+      Color.black.ignoresSafeArea()
+
+      if let confettiLaunchedAt {
+        ConfettiCanvas(
+          pieces: confetti,
+          launchedAt: confettiLaunchedAt,
+          tuning: .watch,
+          paused: confettiPaused
+        )
+        .allowsHitTesting(false)
+      }
+
+      ScrollView {
+        VStack(spacing: 10) {
+          Text("WORKOUT COMPLETE!")
+            .font(.system(size: 11, weight: .semibold))
+            .tracking(0.8)
+            .foregroundStyle(.white)
+            .multilineTextAlignment(.center)
+            .textCase(.uppercase)
+            .opacity(appeared ? 1 : 0)
+
+          VStack(spacing: -2) {
+            Text("YOU DID")
+            Text("THE THING.")
+          }
+          .font(.qsNumber(22, weight: .black))
+          .foregroundStyle(.white)
+          .multilineTextAlignment(.center)
+          .minimumScaleFactor(0.7)
+          .textCase(.uppercase)
+          .opacity(appeared ? 1 : 0)
+
+          WorkoutFinishFiscalNote(
+            stats: stats,
+            compact: true,
+            countStart: countStart,
+            settled: false
+          )
+          .opacity(appeared ? 1 : 0)
+          .offset(y: appeared ? 0 : 24)
+
+          Button(action: onDone) {
+            HStack(spacing: 4) {
+              Image(systemName: "flame.fill")
+                .font(.system(size: 12, weight: .bold))
+              Text("Done, well done")
+                .font(.system(size: 13, weight: .bold))
+            }
+            .foregroundStyle(.white)
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 10)
+            .background(Color.brand, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+          }
+          .buttonStyle(.plain)
+          .padding(.top, 6)
+        }
+        .padding(.horizontal, 4)
+        .padding(.bottom, 8)
+      }
+    }
+    .navigationBarBackButtonHidden(true)
+    .onAppear {
+      WorkoutCelebration.playFinishImpact()
+      if !reduceMotion {
+        confetti = ConfettiPiece.burst(compact: true)
+        confettiLaunchedAt = Date()
+      }
+      withAnimation(reduceMotion ? .easeOut(duration: 0.25) : .spring(response: 0.42, dampingFraction: 0.78)) {
+        appeared = true
+      }
+      Task { @MainActor in
+        try? await Task.sleep(for: .milliseconds(350))
+        countStart = Date()
+        try? await Task.sleep(for: .seconds(1.6))
+        confettiPaused = true
+      }
+    }
+  }
+}
+
+#endif

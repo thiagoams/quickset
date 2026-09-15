@@ -3,66 +3,66 @@ import SwiftUI
 struct HomeViewNew: View {
     // MARK: - Deps
     @Bindable var store: WorkoutStore
-    /// Blue "START WORKOUT" tile — starts the next routine immediately.
+    /// Play on a routine card — starts that routine immediately.
     var onStart: (WorkoutRoutine) -> Void
-    /// Green routine card — opens the workout screen without starting yet.
-    var onOpen: (WorkoutRoutine) -> Void
-    /// Red sessions tile — switches to the History tab.
+    /// Character week card — switches to the History tab.
     var onShowHistory: () -> Void
-    /// Reopen the in-progress workout screen.
-    var onResumeSession: () -> Void = {}
-    /// End the in-progress workout after the user confirms.
-    var onEndSession: () -> Void = {}
     var morphingRoutineID: UUID? = nil
     var morphProgress: CGFloat = 0
-    
+
     // MARK: - State
+    @State private var previewRoutine: WorkoutRoutine?
+    @State private var showButtonLab = false
     @State private var showAddRoutine = false
+    @State private var showCharacterEditor = false
     @State private var editingRoutine: WorkoutRoutine?
-    @State private var showRestTimer = false
-    @State private var restTimer = RestTimerManager()
-    @State private var confirmEndSession = false
-    @EnvironmentObject private var hkManager: HealthKitManager
-    
+    @AppStorage(AppPreferenceKey.characterName) private var characterName = CharacterDefaults.name
+    @AppStorage(AppPreferenceKey.characterCatchphrase) private var characterCatchphrase = CharacterDefaults.catchphrase
+    @AppStorage(AppPreferenceKey.characterCategory) private var characterCategory = CharacterDefaults.category
+    @AppStorage(AppPreferenceKey.characterMonthlySetGoal) private var monthlySetGoalOverride = 0
+
+    private static let screenBackground = Color(red: 10 / 255, green: 11 / 255, blue: 14 / 255)
+    private static let characterCard = Color(red: 33 / 255, green: 34 / 255, blue: 36 / 255)
+    private static let weekMark = Color(red: 20 / 255, green: 235 / 255, blue: 156 / 255)
+    private static let weeklyGoal = 3
+    private static let emptyPhrases = ["CHOOSE YOUR PAIN", "SHOW UP", "KEEP ON TRUCKIN'"]
+    private static let cardRadius: CGFloat = 26
+
     // MARK: - Body
     var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(spacing: 12) {
-                    if store.activeSession != nil {
-                        activeSessionTile
-                            .tileEntrance(delay: 0.02)
-                    }
+                VStack(spacing: 24) {
+                    HomeTitleMark(onTitleTap: { showButtonLab = true })
+                        .padding(.top, 16)
+                        .padding(.bottom, 8)
+                        .tileEntrance(delay: 0.04)
 
-                    startWorkoutTile
-                        .tileEntrance(delay: 0.05)
-                    
-                    routinesGrid
-                    
-                    HStack(spacing: 12) {
-                        restTile
-                            .tileEntrance(delay: 0.35)
-                        sessionsTile
-                            .tileEntrance(delay: 0.40)
-                    }
+                    characterWeekCard
+                        .tileEntrance(delay: 0.08)
+
+                    routinesList
+
+                    addRoutineBubble
+                        .padding(.top, 8)
+                        .tileEntrance(delay: 0.28)
                 }
-                .padding(.horizontal, 16)
-                .padding(.bottom, showRestTimer ? 340 : 24)
+                .padding(.horizontal, 24)
+                .padding(.bottom, 32)
             }
-            .background(Color.black)
+            .background(Self.screenBackground)
             .foregroundStyle(.white)
-            .navigationTitle("QuickSet")
-            .qsLargeTitle()
-            .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button {
-                        UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                        showAddRoutine = true
-                    } label: {
-                        Image(systemName: "plus")
-                    }
-                    .accessibilityLabel("Add routine")
+            .navigationTitle("")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar(showButtonLab ? .visible : .hidden, for: .navigationBar)
+            .navigationDestination(item: $previewRoutine) { routine in
+                RoutinePreviewView(routine: routine) {
+                    let live = store.routines.first(where: { $0.id == routine.id }) ?? routine
+                    onStart(live)
                 }
+            }
+            .navigationDestination(isPresented: $showButtonLab) {
+                ButtonCatalogView()
             }
             .sheet(isPresented: $showAddRoutine) {
                 RoutineFormView()
@@ -70,203 +70,204 @@ struct HomeViewNew: View {
             .sheet(item: $editingRoutine) { routine in
                 RoutineFormView(editing: routine)
             }
-            .sheet(isPresented: $showRestTimer, onDismiss: {
-                if restTimer.isFinished {
-                    restTimer.reset()
-                }
-            }) {
-                RestSheet(
-                    timer: restTimer,
-                    showsAdjustButtons: true,
-                    zone: hkManager.heartRateZone,
-                    onAdjust: { restTimer.adjust(by: $0) },
-                    onSkip: {
-                        restTimer.reset()
-                        showRestTimer = false
-                    },
-                    onClose: {
-                        showRestTimer = false
-                    }
+            .sheet(isPresented: $showCharacterEditor) {
+                CharacterEditSheet(
+                    name: $characterName,
+                    catchphrase: $characterCatchphrase,
+                    category: $characterCategory,
+                    monthlySetGoalOverride: $monthlySetGoalOverride,
+                    suggestedGoal: suggestedMonthlySetGoal,
+                    suggestedRoutineName: goalRoutine?.name,
+                    suggestedSetsPerSession: goalRoutine?.targetSetsPerSession ?? 0
                 )
-                .presentationDetents([.height(328)])
-                .presentationDragIndicator(.visible)
-                .presentationBackgroundInteraction(.enabled(upThrough: .height(328)))
-                .presentationBackground(hkManager.heartRateZone?.restColor ?? Color.brand)
             }
         }
-        .background(Color.black)
+        .background(Self.screenBackground)
         .preferredColorScheme(.dark)
-        .alert("End workout?", isPresented: $confirmEndSession) {
-            Button("End", role: .destructive) { onEndSession() }
-            Button("Cancel", role: .cancel) {}
-        } message: {
-            Text("This finishes the session that’s in progress.")
-        }
     }
-    
+
     // MARK: - Lógica
-    
-    /// Próxima rotina na ordem da lista (round-robin após o último treino iniciado).
-    private var nextRoutine: WorkoutRoutine? {
-        WorkoutStore.nextRoutine(in: store.routines)
-    }
-    
-    private var hasAnyRoutine: Bool { !store.routines.isEmpty }
 
-    private var startWorkoutSubtitle: String {
-        if let name = store.activeSession?.routineName, !name.isEmpty {
-            return "RESUME: \(name.uppercased())"
-        }
-        if hasAnyRoutine {
-            return "UP NEXT: \(nextRoutine?.name.uppercased() ?? "—")"
-        }
-        return "ADD A ROUTINE FIRST"
+    /// Blue “up next” only after someone already trained — otherwise every card stays green.
+    private var suggestedNext: WorkoutRoutine? {
+        guard store.routines.contains(where: { $0.lastSessionDate != nil }) else { return nil }
+        return WorkoutStore.nextRoutine(in: store.routines)
     }
 
-    /// Under 3 routines: always 3 cols (filled + empty placeholders).
-    /// 3+: odd → 3/row, even → 2/row.
-    private var routineGridColumnCount: Int {
-      let count = store.routines.count
-      if count < 3 { return 3 }
-      return count.isMultiple(of: 2) ? 2 : 3
+    /// Suggested next first when it exists; otherwise keep list order.
+    private var listedRoutines: [WorkoutRoutine] {
+        guard let next = suggestedNext else { return store.routines }
+        return [next] + store.routines.filter { $0.id != next.id }
     }
 
-    /// Slot indexes shown in the grid (0-based). Under 3 routines, pad to 3.
-    private var routineSlotIndexes: [Int] {
-      let count = store.routines.count
-      let total = max(count, 3)
-      return Array(0..<total)
+    private var emptySlotCount: Int {
+        max(0, Self.weeklyGoal - store.routines.count)
     }
-    
+
+    private var goalRoutine: WorkoutRoutine? {
+        store.routines
+            .filter { $0.lastSessionDate != nil }
+            .max(by: { ($0.lastSessionDate ?? .distantPast) < ($1.lastSessionDate ?? .distantPast) })
+            ?? store.routines.first
+    }
+
+    private var suggestedMonthlySetGoal: Int {
+        CharacterDefaults.suggestedMonthlySetGoal(setsPerSession: goalRoutine?.targetSetsPerSession ?? 0)
+    }
+
     private var sessionsThisWeek: Int {
         let start = Calendar.current.dateInterval(of: .weekOfYear, for: Date())?.start ?? Date()
         return store.sessions.filter { ($0.endDate ?? $0.startDate) >= start }.count
     }
-    
-    private var sessionsLabel: String {
-        sessionsThisWeek == 1 ? "1 SESSION" : "\(sessionsThisWeek) SESSIONS"
+
+    private var displayCharacterName: String {
+        let trimmed = characterName.trimmingCharacters(in: .whitespacesAndNewlines)
+        return (trimmed.isEmpty ? CharacterDefaults.name : trimmed).uppercased()
     }
-    
-    // MARK: - Start Workout
-    private var activeSessionTile: some View {
-        HStack(spacing: 10) {
-            Button(action: onResumeSession) {
-                HStack(spacing: 12) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("SESSION OPEN")
-                            .font(.caption.bold())
-                            .opacity(0.85)
-                        Text(store.activeSession?.routineName.uppercased() ?? "WORKOUT")
-                            .font(.system(size: 20, weight: .black))
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.7)
+
+    // MARK: - Title + character
+
+    private var isCharacterEmpty: Bool { store.routines.isEmpty }
+
+    private var characterWeekCard: some View {
+        Button {
+            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+            if isCharacterEmpty {
+                showCharacterEditor = true
+            } else {
+                onShowHistory()
+            }
+        } label: {
+            HStack(spacing: 24) {
+                characterAvatar
+                VStack(alignment: .leading, spacing: 8) {
+                    Text(isCharacterEmpty ? "SET NAME HERE" : displayCharacterName)
+                        .font(.system(size: 18, weight: .heavy))
+                        .tracking(1)
+                        .foregroundStyle(.white)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.7)
+                    if isCharacterEmpty {
+                        Text("SET YOUR WEEKLY GOAL")
+                            .font(.system(size: 14, weight: .bold, design: .rounded))
+                            .tracking(1.2)
+                            .foregroundStyle(.white.opacity(0.6))
+                    } else {
+                        HStack(spacing: 8) {
+                            Text("\(min(sessionsThisWeek, Self.weeklyGoal)) / \(Self.weeklyGoal)")
+                                .font(.qsNumber(20, weight: .black))
+                                .foregroundStyle(Color.routineGreen)
+                            Text("THIS WEEK")
+                                .font(.system(size: 14, weight: .bold, design: .rounded))
+                                .tracking(1.2)
+                                .foregroundStyle(.white.opacity(0.6))
+                        }
                     }
+                }
+                if isCharacterEmpty {
                     Spacer(minLength: 0)
-                }
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-
-            Button {
-                UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                confirmEndSession = true
-            } label: {
-                Image(systemName: "xmark")
-                    .font(.body.bold())
-                    .foregroundStyle(.black)
-                    .frame(width: 36, height: 36)
-                    .background(Color.black.opacity(0.12))
-                    .clipShape(Circle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("End workout")
-        }
-        .foregroundStyle(.black)
-        .padding(.horizontal, 16)
-        .padding(.vertical, 14)
-        .background(Color.yellow)
-        .overlay(alignment: .bottom) {
-            Color.black.opacity(0.25)
-                .frame(height: 5)
-        }
-        .clipShape(RoundedRectangle(cornerRadius: 4))
-    }
-
-    private var startWorkoutTile: some View {
-        TileButton(
-            background: hasAnyRoutine ? .brand : .brand.opacity(0.3),
-            foreground: .white,
-            height: 280,
-            action: {
-                if store.activeSession != nil {
-                    onResumeSession()
-                } else if let next = nextRoutine {
-                    onStart(next)
+                    Image(systemName: "pencil")
+                        .font(.system(size: 16, weight: .semibold))
+                        .foregroundStyle(.white.opacity(0.85))
+                        .frame(width: 28, height: 28)
+                } else {
+                    weekMarks
                 }
             }
-        ) {
-            VStack(alignment: .leading) {
-                Image(systemName: "dumbbell.fill")
-                    .font(.title)
-                Spacer()
-                Text("START WORKOUT")
-                    .font(.system(size: 32, weight: .black))
-                Text(startWorkoutSubtitle)
-                    .font(.subheadline.bold())
-                    .opacity(0.8)
+            .padding(17)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Self.characterCard)
+            .overlay {
+                RoundedRectangle(cornerRadius: 6, style: .continuous)
+                    .strokeBorder(Color.black.opacity(0.6), lineWidth: 1)
             }
+            .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
         }
-        .disabled(!hasAnyRoutine)
-    }
-    
-    // MARK: - Routines grid
-    private var routinesGrid: some View {
-        let columns = Array(
-            repeating: GridItem(.flexible(), spacing: 12),
-            count: routineGridColumnCount
+        .buttonStyle(.plain)
+        .accessibilityLabel(
+            isCharacterEmpty
+                ? "Set character name and weekly goal"
+                : "\(displayCharacterName), \(sessionsThisWeek) of \(Self.weeklyGoal) this week"
         )
-        return LazyVGrid(columns: columns, spacing: 12) {
-            ForEach(routineSlotIndexes, id: \.self) { index in
-                slotAt(index: index)
-                    .tileEntrance(delay: 0.15 + Double(index) * 0.05)
+    }
+
+    private var characterAvatar: some View {
+        Color.clear
+            .frame(width: 64, height: 64)
+            .overlay {
+                CharacterGIFArt(name: "CharacterSession0")
+                    .frame(width: 120, height: 120)
+                    .offset(y: 10)
+            }
+            .background(Color.white.opacity(0.1))
+            .clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
+            .overlay {
+                RoundedRectangle(cornerRadius: 4, style: .continuous)
+                    .strokeBorder(Color.black, lineWidth: 1)
+            }
+    }
+
+    private var weekMarks: some View {
+        HStack(spacing: 12) {
+            ForEach(0..<Self.weeklyGoal, id: \.self) { index in
+                RoundedRectangle(cornerRadius: 2, style: .continuous)
+                    .fill(index < sessionsThisWeek ? Self.weekMark : Color.white.opacity(0.2))
+                    .frame(height: 28)
+            }
+        }
+        .padding(.horizontal, 8)
+        .padding(.vertical, 16)
+        .frame(maxWidth: .infinity)
+    }
+
+    // MARK: - Routines
+    private var routinesList: some View {
+        VStack(spacing: 16) {
+            ForEach(Array(listedRoutines.enumerated()), id: \.element.id) { index, routine in
+                routineCard(routine, isNext: suggestedNext?.id == routine.id)
+                    .tileEntrance(delay: 0.14 + Double(index) * 0.05)
+            }
+            ForEach(0..<emptySlotCount, id: \.self) { slot in
+                emptyRoutineCard(phrase: Self.emptyPhrases[min(store.routines.count + slot, Self.emptyPhrases.count - 1)])
+                    .tileEntrance(delay: 0.16 + Double(store.routines.count + slot) * 0.05)
             }
         }
     }
 
-    @ViewBuilder
-    private func slotAt(index: Int) -> some View {
-        if index < store.routines.count {
-            filledSlot(routine: store.routines[index])
-        } else {
-            emptySlot(number: index + 1)
+    private var addRoutineBubble: some View {
+        Button {
+            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+            showAddRoutine = true
+        } label: {
+            Image(systemName: "plus")
+                .font(.title2.weight(.semibold))
+                .foregroundStyle(Color.routineGreen)
+                .frame(minWidth: 56, minHeight: 56)
         }
+        .buttonStyle(.glassProminent)
+        .buttonBorderShape(.circle)
+        .tint(Color.routineGreen.opacity(0.35))
+        .frame(maxWidth: .infinity)
+        .accessibilityLabel("Add routine")
     }
-    
-    private func filledSlot(routine: WorkoutRoutine) -> some View {
+
+    private func routineCard(_ routine: WorkoutRoutine, isNext: Bool) -> some View {
         let hideCard = morphingRoutineID == routine.id && morphProgress < 0.5
-        return TileButton(
-            background: Self.slotGreen,
-            foreground: .black,
-            action: {
-                onOpen(routine)
+        return HomeRoutineCardLabel(
+            title: routine.name,
+            dateText: dateLabel(routine.lastSessionDate),
+            showsDateIcon: routine.lastSessionDate != nil,
+            symbol: routineSymbol(isNext: isNext, index: listedRoutines.firstIndex(where: { $0.id == routine.id }) ?? 0),
+            style: isNext ? .upNext : .queued,
+            onOpen: {
+                UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                previewRoutine = store.routines.first(where: { $0.id == routine.id }) ?? routine
+            },
+            onStart: {
+                UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                onStart(routine)
             }
-        ) {
-            VStack(alignment: .leading) {
-                Image(systemName: "list.bullet")
-                    .font(.title3)
-                Spacer()
-                Text(routine.name.uppercased())
-                    .font(.system(size: 22, weight: .black))
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.7)
-                HStack(spacing: 4) {
-                    Image(systemName: "clock.fill")
-                        .font(.caption2)
-                    Text(dateLabel(routine.lastSessionDate))
-                        .font(.caption.bold())
-                }
-            }
-        }
+        )
         .reportWorkoutCardFrame(id: routine.id)
         .opacity(hideCard ? 0 : 1)
         .allowsHitTesting(!hideCard)
@@ -276,104 +277,198 @@ struct HomeViewNew: View {
             }
         }
     }
-    
-    private static let slotGreen = Color(red: 0/255, green: 215/255, blue: 136/255)
 
-    private func emptySlot(number: Int) -> some View {
+    private func emptyRoutineCard(phrase: String) -> some View {
         Button {
             UIImpactFeedbackGenerator(style: .light).impactOccurred()
             showAddRoutine = true
         } label: {
-            VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 24) {
                 Image(systemName: "plus")
-                    .font(.title2.bold())
-                Spacer()
-                Text("ADD")
-                    .font(.system(size: 22, weight: .black))
-                Text("ROUTINE")
-                    .font(.caption.bold())
-                    .opacity(0.7)
+                    .font(.system(size: 30, weight: .heavy))
+                    .foregroundStyle(Color.routineGreen)
+                    .frame(width: 64, height: 64)
+                Text(phrase)
+                    .font(.system(size: 20, weight: .bold, design: .rounded))
+                    .tracking(1.2)
+                    .foregroundStyle(Color.routineGreen)
+                    .frame(maxWidth: .infinity, alignment: .leading)
             }
-            .foregroundStyle(Self.slotGreen.opacity(0.6))
+            .padding(18)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .frame(height: 140)
-            .padding(16)
-            .background(Color.white.opacity(0.04))
+            .frame(height: 100)
+            .background(Color.routineGreen.opacity(0.15))
             .overlay {
-                RoundedRectangle(cornerRadius: 4)
-                    .strokeBorder(Self.slotGreen.opacity(0.35), style: StrokeStyle(lineWidth: 2, dash: [6, 4]))
+                RoundedRectangle(cornerRadius: Self.cardRadius, style: .continuous)
+                    .strokeBorder(Color.routineGreen, style: StrokeStyle(lineWidth: 2, dash: [7, 5]))
             }
-            .overlay(alignment: .topTrailing) {
-                Text("\(number)")
-                    .font(.caption2.bold())
-                    .foregroundStyle(Self.slotGreen.opacity(0.45))
-                    .padding(8)
-            }
+            .clipShape(RoundedRectangle(cornerRadius: Self.cardRadius, style: .continuous))
         }
         .buttonStyle(TilePressStyle())
+        .accessibilityLabel(phrase)
     }
-    
+
+    private func routineSymbol(isNext: Bool, index: Int) -> String {
+        if isNext { return "dumbbell.fill" }
+        let alts = ["dumbbell.fill", "figure.strengthtraining.functional", "figure.strengthtraining.traditional"]
+        return alts[index % alts.count]
+    }
+
     private func dateLabel(_ date: Date?) -> String {
-        guard let date = date else { return "NEW" }
+        guard let date else { return "NEW" }
         let df = DateFormatter()
-        df.dateFormat = "EEE dd-MM"
+        df.locale = Locale(identifier: "en_US_POSIX")
+        df.dateFormat = "EEE, d MMM"
         return df.string(from: date).uppercased()
     }
-    
-    // MARK: - REST tile
-    private var restTile: some View {
-        TileButton(
-            background: .yellow,
-            foreground: .black,
-            action: {
-                if restTimer.isActive || restTimer.isFinished {
-                    showRestTimer = true
-                } else {
-                    restTimer.start(duration: 60)
-                    showRestTimer = true
-                }
+}
+
+// MARK: - Title SVG (wordmark + ribbon)
+
+private struct HomeTitleMark: View {
+    var onTitleTap: () -> Void
+
+    var body: some View {
+        VStack(spacing: 0) {
+            Button(action: onTitleTap) {
+                Image("HomeWordmark")
+                    .resizable()
+                    .scaledToFit()
+                    .frame(maxWidth: .infinity)
             }
-        ) {
-            VStack(alignment: .leading) {
-                Image(systemName: "stopwatch")
-                    .font(.title2)
-                Spacer()
-                if restTimer.isActive || restTimer.isFinished {
-                    Text(restTimer.isFinished ? "DONE" : restTimer.formattedTime)
-                        .font(.system(size: 26, weight: .black))
-                        .monospacedDigit()
-                        .contentTransition(.numericText(countsDown: true))
-                        .animation(.linear(duration: 0.1), value: restTimer.formattedTime)
-                } else {
-                    Text("REST")
-                        .font(.system(size: 26, weight: .black))
-                }
-            }
-        }
-    }
-    
-    // MARK: - SESSIONS tile → abre histórico
-    private var sessionsTile: some View {
-        TileButton(
-            background: .red,
-            foreground: .white,
-            action: {
-                onShowHistory()
-            }
-        ) {
-            VStack(alignment: .leading) {
-                Image(systemName: "flame.fill")
-                    .font(.title2)
-                Spacer()
-                Text("THIS WEEK")
-                    .font(.caption.bold())
-                    .opacity(0.9)
-                Text(sessionsLabel)
-                    .font(.system(size: 22, weight: .black))
-            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("QuickSet")
+            .accessibilityHint("Opens the button lab")
+            Image("HomeRoutineBanner")
+                .resizable()
+                .scaledToFit()
+                .padding(.horizontal, 40)
+                .accessibilityLabel("Select your routine")
         }
     }
 }
+
+// MARK: - Routine card
+
+private enum HomeRoutineStyle {
+    case upNext
+    case queued
+}
+
+private struct HomeRoutineCardLabel: View {
+    let title: String
+    let dateText: String
+    var showsDateIcon = true
+    let symbol: String
+    let style: HomeRoutineStyle
+    var onOpen: () -> Void
+    var onStart: () -> Void
+
+    @ScaledMetric(relativeTo: .title2) private var iconBox: CGFloat = 64
+    @ScaledMetric(relativeTo: .title) private var figureSize: CGFloat = 30
+    @ScaledMetric(relativeTo: .largeTitle) private var playSize: CGFloat = 40
+    @ScaledMetric(relativeTo: .body) private var tileMinHeight: CGFloat = 108
+    @ScaledMetric(relativeTo: .body) private var inset: CGFloat = 16
+    @ScaledMetric(relativeTo: .body) private var playHit: CGFloat = 72
+
+    private let radius: CGFloat = 26
+    private var shape: RoundedRectangle {
+        RoundedRectangle(cornerRadius: radius, style: .continuous)
+    }
+
+    var body: some View {
+        ZStack(alignment: .trailing) {
+            Button(action: onOpen) {
+                HStack(spacing: 16) {
+                    routineIconBox(symbol: symbol, foreground: foreground, size: iconBox, figureSize: figureSize)
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text(title.uppercased())
+                            .font(.title2.weight(.black))
+                            .foregroundStyle(foreground)
+                            .lineLimit(2)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                        HStack(spacing: 8) {
+                            if showsDateIcon {
+                                Image(systemName: "clock.arrow.trianglehead.counterclockwise.rotate.90")
+                                    .font(.caption.weight(.bold))
+                            }
+                            Text(dateText)
+                                .font(.caption.weight(.bold))
+                                .fontDesign(.rounded)
+                                .tracking(1.2)
+                                .lineLimit(1)
+                                .fixedSize(horizontal: true, vertical: false)
+                        }
+                        .foregroundStyle(foreground.opacity(0.7))
+                    }
+                    Spacer(minLength: 0)
+                    Color.clear
+                        .frame(width: playHit)
+                }
+                .foregroundStyle(foreground)
+                .padding(inset)
+                .frame(maxWidth: .infinity, minHeight: tileMinHeight, alignment: .leading)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.glassProminent)
+            .buttonBorderShape(.roundedRectangle(radius: radius))
+            .buttonSizing(.flexible)
+            .controlSize(.small)
+            .tint(background)
+            .foregroundStyle(foreground)
+            .accessibilityLabel(title)
+
+            Button(action: onStart) {
+                VStack(spacing: 2) {
+                    Image(systemName: "play.circle.fill")
+                        .font(.system(size: playSize, weight: .regular))
+                        .symbolRenderingMode(.palette)
+                        .foregroundStyle(foreground, foreground.opacity(0.10))
+                    if style == .upNext {
+                        Text("UP NEXT")
+                            .font(.caption.weight(.bold))
+                            .fontDesign(.rounded)
+                            .foregroundStyle(foreground.opacity(0.7))
+                    }
+                }
+                .frame(minWidth: playHit)
+                .padding(.vertical, 8)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(TilePressStyle())
+            .padding(.trailing, inset)
+            .zIndex(1)
+            .accessibilityLabel("Start \(title)")
+        }
+        .overlay {
+            shape
+                .strokeBorder(border, lineWidth: 3)
+                .allowsHitTesting(false)
+        }
+        .clipShape(shape)
+    }
+
+    private var background: Color {
+        style == .upNext ? Color.brand : Color.routineGreen
+    }
+
+    private var foreground: Color {
+        style == .upNext ? .white : .black
+    }
+
+    private var border: Color {
+        style == .upNext ? Color.white.opacity(0.5) : Color.black.opacity(0.25)
+    }
+}
+
+private func routineIconBox(symbol: String, foreground: Color, size: CGFloat = 64, figureSize: CGFloat = 30) -> some View {
+    Image(systemName: symbol)
+        .font(.system(size: figureSize, weight: .heavy))
+        .foregroundStyle(foreground)
+        .frame(width: size, height: size)
+        .background(Color.black.opacity(0.1), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+}
+
 // MARK: - TileButton (reutilizável)
 
 struct TileButton<Content: View>: View {
@@ -382,7 +477,7 @@ struct TileButton<Content: View>: View {
     var height: CGFloat = 140
     let action: () -> Void
     @ViewBuilder let content: () -> Content
-    
+
     var body: some View {
         Button {
             UIImpactFeedbackGenerator(style: .light).impactOccurred()
@@ -420,7 +515,6 @@ struct TilePressStyle: ButtonStyle {
     HomeViewNew(
         store: WorkoutStore(),
         onStart: { _ in },
-        onOpen: { _ in },
         onShowHistory: {}
     )
     .environmentObject(HealthKitManager())

@@ -17,10 +17,36 @@ final class PhoneSyncService: NSObject, WCSessionDelegate {
     }
   }
 
+  static var isWatchAvailable: Bool {
+    guard WCSession.isSupported() else { return false }
+    let session = WCSession.default
+    return session.isPaired && session.isWatchAppInstalled
+  }
+
   func activate() {
-    guard WCSession.isSupported() else { return }
+    guard WCSession.isSupported() else {
+      // #region agent log
+      QSAgentDebug.log(location: "PhoneSyncService.activate", message: "WC not supported", hypothesisId: "A")
+      // #endregion
+      return
+    }
     let s = WCSession.default
-    if s.delegate != nil, !(s.delegate === self) { return }
+    let otherDelegate = s.delegate != nil && !(s.delegate === self)
+    // #region agent log
+    QSAgentDebug.log(
+      location: "PhoneSyncService.activate",
+      message: "activate called",
+      data: [
+        "activationState": s.activationState.rawValue,
+        "otherDelegate": otherDelegate,
+        "paired": s.isPaired,
+        "watchAppInstalled": s.isWatchAppInstalled,
+        "reachable": s.isReachable
+      ],
+      hypothesisId: "A"
+    )
+    // #endregion
+    if otherDelegate { return }
     s.delegate = self
     s.activate()
   }
@@ -33,13 +59,37 @@ final class PhoneSyncService: NSObject, WCSessionDelegate {
   }
 
   private func flushPendingRoutinesIfReady() {
-    guard WCSession.default.activationState == .activated else { return }
+    let state = WCSession.default.activationState
+    guard state == .activated else {
+      // #region agent log
+      QSAgentDebug.log(
+        location: "PhoneSyncService.flushPendingRoutinesIfReady",
+        message: "skip flush not activated",
+        data: ["activationState": state.rawValue],
+        hypothesisId: "A"
+      )
+      // #endregion
+      return
+    }
     let routines = pendingRoutines ?? routinesProvider?() ?? []
     guard let data = try? JSONEncoder().encode(RoutinesWirePayload(routines: routines)) else { return }
     var ctx: [String: Any] = ["qsRoutines": data]
     ctx.merge(Self.preferencesPayload()) { _, new in new }
     try? WCSession.default.updateApplicationContext(ctx)
     WCSession.default.transferUserInfo(ctx)
+    // #region agent log
+    QSAgentDebug.log(
+      location: "PhoneSyncService.flushPendingRoutinesIfReady",
+      message: "flushed routines",
+      data: [
+        "count": routines.count,
+        "reachable": WCSession.default.isReachable,
+        "paired": WCSession.default.isPaired,
+        "watchAppInstalled": WCSession.default.isWatchAppInstalled
+      ],
+      hypothesisId: "B"
+    )
+    // #endregion
   }
 
   /// Sync Character (and future) prefs to Watch without waiting for a routines push.
@@ -87,10 +137,24 @@ final class PhoneSyncService: NSObject, WCSessionDelegate {
   }
 
   func pushSessionStart(_ routine: WorkoutRoutine) {
-    guard WCSession.default.activationState == .activated else { return }
+    let state = WCSession.default.activationState
+    let reachable = WCSession.default.isReachable
+    // #region agent log
+    QSAgentDebug.log(
+      location: "PhoneSyncService.pushSessionStart",
+      message: "session start",
+      data: [
+        "activationState": state.rawValue,
+        "reachable": reachable,
+        "routine": routine.name
+      ],
+      hypothesisId: "D"
+    )
+    // #endregion
+    guard state == .activated else { return }
     guard let data = try? JSONEncoder().encode(routine) else { return }
     let msg: [String: Any] = ["qsSessionStart": data]
-    if WCSession.default.isReachable {
+    if reachable {
       WCSession.default.sendMessage(msg, replyHandler: nil) { _ in }
     }
     WCSession.default.transferUserInfo(msg)
@@ -142,6 +206,14 @@ final class PhoneSyncService: NSObject, WCSessionDelegate {
   }
 
   func session(_ session: WCSession, didReceiveMessage message: [String: Any]) {
+    // #region agent log
+    QSAgentDebug.log(
+      location: "PhoneSyncService.didReceiveMessage",
+      message: "no-reply message",
+      data: ["keys": Array(message.keys), "isRequestRoutines": message["qsRequestRoutines"] as? Bool ?? false],
+      hypothesisId: "C"
+    )
+    // #endregion
     if message["qsRequestRoutines"] as? Bool == true {
       ingestOnMain(routinesWireReply())
       return
@@ -154,6 +226,14 @@ final class PhoneSyncService: NSObject, WCSessionDelegate {
     didReceiveMessage message: [String: Any],
     replyHandler: @escaping ([String: Any]) -> Void
   ) {
+    // #region agent log
+    QSAgentDebug.log(
+      location: "PhoneSyncService.didReceiveMessageReply",
+      message: "reply-handler message",
+      data: ["keys": Array(message.keys), "isRequestRoutines": message["qsRequestRoutines"] as? Bool ?? false],
+      hypothesisId: "C"
+    )
+    // #endregion
     if message["qsRequestRoutines"] as? Bool == true {
       replyHandler(routinesWireReply())
       return
@@ -175,11 +255,34 @@ final class PhoneSyncService: NSObject, WCSessionDelegate {
     activationDidCompleteWith activationState: WCSessionActivationState,
     error: Error?
   ) {
+    // #region agent log
+    QSAgentDebug.log(
+      location: "PhoneSyncService.activationDidComplete",
+      message: "activation finished",
+      data: [
+        "activationState": activationState.rawValue,
+        "error": error?.localizedDescription ?? "",
+        "paired": session.isPaired,
+        "watchAppInstalled": session.isWatchAppInstalled,
+        "reachable": session.isReachable
+      ],
+      hypothesisId: "A"
+    )
+    // #endregion
     guard activationState == .activated else { return }
     DispatchQueue.main.async { [weak self] in
       self?.flushPendingRoutinesIfReady()
+      NotificationCenter.default.post(name: .quickSetWatchAvailability, object: nil)
     }
   }
+
+  #if os(iOS)
+  func sessionWatchStateDidChange(_ session: WCSession) {
+    DispatchQueue.main.async {
+      NotificationCenter.default.post(name: .quickSetWatchAvailability, object: nil)
+    }
+  }
+  #endif
 
   func sessionReachabilityDidChange(_ session: WCSession) {
     guard session.isReachable else { return }

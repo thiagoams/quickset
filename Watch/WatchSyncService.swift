@@ -35,6 +35,18 @@ final class WatchSyncService: NSObject, WCSessionDelegate {
   @MainActor
   func syncRoutinesFromPhone() {
     setSyncStatus("Syncing…")
+    // #region agent log
+    QSAgentDebug.log(
+      location: "WatchSyncService.syncRoutinesFromPhone",
+      message: "watch pulling routines",
+      data: [
+        "activationState": WCSession.default.activationState.rawValue,
+        "reachable": WCSession.default.isReachable,
+        "sessionPresented": isWorkoutSessionPresented
+      ],
+      hypothesisId: "C"
+    )
+    // #endregion
     applyPendingApplicationContext()
     requestRoutinesFromPhone()
   }
@@ -99,8 +111,20 @@ final class WatchSyncService: NSObject, WCSessionDelegate {
 
   @MainActor
   private func applyRoutinesData(_ data: Data) {
+    let decoded = try? JSONDecoder().decode(RoutinesWirePayload.self, from: data)
+    // #region agent log
+    QSAgentDebug.log(
+      location: "WatchSyncService.applyRoutinesData",
+      message: "watch applying routines",
+      data: [
+        "sessionPresented": isWorkoutSessionPresented,
+        "decodedCount": decoded?.routines.count ?? -1
+      ],
+      hypothesisId: "E"
+    )
+    // #endregion
     guard !isWorkoutSessionPresented,
-          let p = try? JSONDecoder().decode(RoutinesWirePayload.self, from: data)
+          let p = decoded
     else { return }
     watchStore?.replaceRoutinesFromPhone(p.routines)
     setSyncStatus(p.routines.isEmpty ? "Synced — no routines on iPhone" : "Synced \(p.routines.count) routine(s)")
@@ -182,6 +206,18 @@ final class WatchSyncService: NSObject, WCSessionDelegate {
   ) {
     Task { @MainActor [weak self] in
       guard let self else { return }
+      // #region agent log
+      QSAgentDebug.log(
+        location: "WatchSyncService.activationDidComplete",
+        message: "watch WC activation",
+        data: [
+          "activationState": activationState.rawValue,
+          "error": error?.localizedDescription ?? "",
+          "reachable": session.isReachable
+        ],
+        hypothesisId: "A"
+      )
+      // #endregion
       guard activationState == .activated else {
         self.setSyncStatus(error?.localizedDescription ?? "WC not activated")
         return

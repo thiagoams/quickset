@@ -158,6 +158,9 @@ struct NumberPadTextField: UIViewRepresentable {
 
     func textFieldDidBeginEditing(_ textField: UITextField) {
       onEditingChanged(true)
+      DispatchQueue.main.async {
+        textField.selectAll(nil)
+      }
     }
 
     func textFieldDidEndEditing(_ textField: UITextField) {

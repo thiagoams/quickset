@@ -10,7 +10,6 @@ struct RoutineFormView: View {
   @State private var name: String = ""
   @State private var exercises: [ExerciseTemplate] = []
   @State private var confirmDelete = false
-  @State private var showInlineTitle = false
 
   private var isNew: Bool { editing == nil }
   private var canSave: Bool {
@@ -23,16 +22,7 @@ struct RoutineFormView: View {
     NavigationStack {
       ScrollViewReader { proxy in
         ScrollView {
-          VStack(alignment: .leading, spacing: 28) {
-            Text(isNew ? "New\nRoutine" : "Edit\nRoutine")
-              .font(.system(size: 64, weight: .black))
-              .foregroundStyle(.white)
-              .lineLimit(2)
-              .minimumScaleFactor(0.7)
-              .fixedSize(horizontal: false, vertical: true)
-              .frame(maxWidth: .infinity, alignment: .leading)
-              .padding(.bottom, 4)
-
+          VStack(alignment: .leading, spacing: 16) {
             routineNameSection
             exercisesSection(scrollTo: { id in
               DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) {
@@ -46,22 +36,15 @@ struct RoutineFormView: View {
                 .padding(.top, 8)
             }
           }
-          .padding(.horizontal, 20)
+          .padding(.horizontal, 16)
+          .padding(.top, 8)
           .padding(.bottom, 40)
         }
         .scrollDismissesKeyboard(.interactively)
       }
-      .background(Color.black.ignoresSafeArea())
-      .navigationTitle(showInlineTitle ? formTitle : "")
-      .toolbarTitleDisplayMode(.inline)
-      .onScrollGeometryChange(for: CGFloat.self) { geo in
-        geo.contentOffset.y + geo.contentInsets.top
-      } action: { _, offset in
-        let shouldShow = offset > 56
-        if shouldShow != showInlineTitle {
-          showInlineTitle = shouldShow
-        }
-      }
+      .background(Color(red: 10 / 255, green: 11 / 255, blue: 14 / 255).ignoresSafeArea())
+      .navigationTitle(formTitle)
+      .navigationBarTitleDisplayMode(.inline)
       .toolbar {
         ToolbarItem(placement: .topBarLeading) {
           Button {
@@ -73,10 +56,14 @@ struct RoutineFormView: View {
         }
         ToolbarItem(placement: .confirmationAction) {
           Button("Save") { save() }
+            .buttonStyle(.glassProminent)
+            .buttonBorderShape(.roundedRectangle(radius: 20))
+            .tint(.brand)
             .disabled(!canSave)
         }
       }
       .preferredColorScheme(.dark)
+      .interactiveDismissDisabled()
       .onAppear { prefill() }
       .alert("Delete this routine?", isPresented: $confirmDelete) {
         Button("Delete", role: .destructive) { deleteRoutine() }
@@ -90,13 +77,13 @@ struct RoutineFormView: View {
   // MARK: - Sections
 
   private var routineNameSection: some View {
-    VStack(alignment: .leading, spacing: 12) {
+    VStack(alignment: .leading, spacing: 8) {
       Text("Routine name")
-        .font(.title2.bold())
+        .font(.system(size: 18, weight: .semibold))
         .foregroundStyle(.white)
 
       TextField("e.g. Chest", text: $name)
-        .font(.body)
+        .font(.system(size: 32, weight: .bold))
         .foregroundStyle(.white)
         .padding(.horizontal, 16)
         .padding(.vertical, 14)
@@ -108,7 +95,7 @@ struct RoutineFormView: View {
   private func exercisesSection(scrollTo: @escaping (String) -> Void) -> some View {
     VStack(alignment: .leading, spacing: 14) {
       Text("Exercises")
-        .font(.title2.bold())
+        .font(.system(size: 28, weight: .bold))
         .foregroundStyle(.white)
 
       ForEach($exercises) { $exercise in
@@ -128,20 +115,16 @@ struct RoutineFormView: View {
         )
       }
 
-      Button {
+      QSGlassButton(
+        title: "Add Exercise",
+        systemImage: "plus",
+        tint: Color(white: 0.17),
+        ink: Color.brand
+      ) {
         withAnimation {
           exercises.append(ExerciseTemplate(name: ""))
         }
-      } label: {
-        Label("Add exercise", systemImage: "plus")
-          .font(.body.bold())
-          .foregroundStyle(Color.brand)
-          .frame(maxWidth: .infinity)
-          .padding(.vertical, 14)
-          .background(Color(white: 0.16))
-          .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
       }
-      .buttonStyle(.plain)
     }
   }
 
@@ -156,18 +139,14 @@ struct RoutineFormView: View {
   }
 
   private var deleteRoutineButton: some View {
-    Button {
+    QSGlassButton(
+      title: "Delete Routine",
+      systemImage: "trash",
+      tint: Color(white: 0.22),
+      ink: Color.red.opacity(0.9)
+    ) {
       confirmDelete = true
-    } label: {
-      Text("Delete Routine")
-        .font(.body.bold())
-        .foregroundStyle(Color.red.opacity(0.85))
-        .frame(maxWidth: .infinity)
-        .padding(.vertical, 16)
-        .background(Color(white: 0.22))
-        .clipShape(Capsule())
     }
-    .buttonStyle(.plain)
   }
 
   // MARK: - Data
@@ -279,12 +258,12 @@ private struct ExerciseEditorCard: View {
       }
 
       TextField("Exercise name", text: $exercise.name)
-        .font(.body)
+        .font(.system(size: 32, weight: .bold))
         .foregroundStyle(.white)
-        .padding(.horizontal, 12)
-        .padding(.vertical, 10)
+        .padding(.horizontal, 16)
+        .padding(.vertical, 14)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(fieldFill, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+        .background(fieldFill, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
         .focused($nameFocused)
         .textInputAutocapitalization(.words)
         .autocorrectionDisabled()

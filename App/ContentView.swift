@@ -6,21 +6,11 @@ private enum AppTab: Hashable {
 
 struct ContentView: View {
   @Environment(\.scenePhase) private var scenePhase
-  @Environment(\.accessibilityReduceMotion) private var reduceMotion
   @AppStorage(AppPreferenceKey.onboardingCompleted) private var onboardingCompleted = false
   @State private var store = WorkoutStore()
   @StateObject private var hkManager = HealthKitManager()
   @State private var presentedWorkout: PresentedWorkout?
-  @State private var showWorkoutUI = false
   @State private var selectedTab: AppTab = .home
-  @State private var morphingRoutineID: UUID?
-  @State private var morphActive = false
-  @State private var morphProgress: CGFloat = 0
-  @State private var cardFrames: [UUID: CGRect] = [:]
-
-  private var workoutMorphAnimation: Animation {
-    .spring(response: 0.28, dampingFraction: 0.62)
-  }
 
   var body: some View {
     Group {
@@ -37,36 +27,26 @@ struct ContentView: View {
   }
 
   private var mainApp: some View {
-    ZStack {
-      TabView(selection: $selectedTab) {
-        HomeViewNew(
-          store: store,
-          onStart: startWorkout(routine:),
-          onOpen: openWorkout(routine:),
-          onShowHistory: { selectedTab = .history },
-          onResumeSession: resumeWorkout,
-          onEndSession: endActiveSessionFromHome,
-          morphingRoutineID: morphingRoutineID,
-          morphProgress: morphProgress
-        )
-          .tabItem { Label("Home", systemImage: "house.fill") }
-          .tag(AppTab.home)
+    TabView(selection: $selectedTab) {
+      HomeViewNew(
+        store: store,
+        onStart: startWorkout(routine:),
+        onShowHistory: { selectedTab = .history }
+      )
+        .tabItem { Label("Home", systemImage: "house") }
+        .tag(AppTab.home)
 
-        HistoryView()
-          .tabItem { Label("History", systemImage: "clock") }
-          .tag(AppTab.history)
+      HistoryView()
+        .tabItem { Label("History", systemImage: "clock") }
+        .tag(AppTab.history)
 
-        SettingsView()
-          .tabItem { Label("Settings", systemImage: "gearshape") }
-          .tag(AppTab.settings)
-      }
-      .tint(.brand)
-      .allowsHitTesting(!showWorkoutUI && !morphActive)
-      .onPreferenceChange(WorkoutCardFrameKey.self) { cardFrames = $0 }
-
-      if let presented = presentedWorkout {
-        workoutOverlay(presented)
-      }
+      SettingsView()
+        .tabItem { Label("Settings", systemImage: "gearshape") }
+        .tag(AppTab.settings)
+    }
+    .tint(.brand)
+    .fullScreenCover(item: $presentedWorkout) { presented in
+      workoutCover(presented)
     }
     // Keep the home indicator always on — iOS auto-hides it (`.automatic`) and on
     // pure black + Liquid Glass tab bar it can look like it never appears.
@@ -94,10 +74,7 @@ struct ContentView: View {
       }
       hkManager.resetLiveMetrics()
       if presentedWorkout == nil {
-        presentWorkout(
-          PresentedWorkout(routine: routine, startsActive: true, announceStart: true),
-          animated: false
-        )
+        presentWorkout(PresentedWorkout(routine: routine, startsActive: true, announceStart: true))
       }
       WorkoutLiveActivityController.shared.start(routine: routine, completed: [:])
     }
@@ -109,9 +86,6 @@ struct ContentView: View {
       store.finishSession(activeCalories: payload.activeCalories ?? hkManager.activeCalories)
       hkManager.stopWorkout()
       presentedWorkout = nil
-      showWorkoutUI = false
-      morphActive = false
-      morphingRoutineID = nil
       WorkoutLiveActivityController.shared.end()
       if let start {
         Task { await backfillCaloriesIfNeeded(start: start, end: end) }
@@ -126,94 +100,28 @@ struct ContentView: View {
     }
   }
 
-  private func workoutOverlay(_ presented: PresentedWorkout) -> some View {
-    let t = reduceMotion ? (showWorkoutUI ? 0 : 1) : morphProgress
-    return GeometryReader { proxy in
-      let rect = interpolatedRect(
-        full: proxy.size,
-        card: localizedCardFrame(for: presented.routine.id, in: proxy),
-        progress: t
-      )
-      ZStack {
-        Color.routineGreen
-        WorkoutSessionView(
-          routine: presented.routine,
-          initiallyStarted: presented.startsActive,
-          announceStart: presented.announceStart,
-          isForeground: showWorkoutUI,
-          onBegin: { beginWorkout(routine: presented.routine) },
-          onEnd: {
-            endWorkout(routineId: presented.routine.id)
-          },
-          onFinish: { didStart in
-            dismissWorkout(keepAlive: didStart)
-          },
-          onComplete: {
-            endWorkout(routineId: presented.routine.id)
-            dismissWorkout(keepAlive: false)
-          },
-          onInteractiveDismissProgress: { progress in
-            var transaction = Transaction()
-            transaction.disablesAnimations = true
-            withTransaction(transaction) {
-              morphActive = true
-              morphProgress = progress
-            }
-          },
-          onInteractiveDismissEnd: { shouldDismiss in
-            if shouldDismiss {
-              dismissWorkout(keepAlive: store.activeSession?.routineId == presented.routine.id)
-            } else {
-              withAnimation(workoutMorphAnimation) {
-                morphProgress = 0
-              }
-            }
-          }
-        )
-        .id(presented.routine.id)
-        .persistentSystemOverlays(.visible)
-        .environment(store)
-        .environmentObject(hkManager)
-        .opacity(max(CGFloat(0), CGFloat(1) - t * 1.25))
+  private func workoutCover(_ presented: PresentedWorkout) -> some View {
+    WorkoutSessionView(
+      routine: presented.routine,
+      initiallyStarted: presented.startsActive,
+      announceStart: presented.announceStart,
+      isForeground: true,
+      onBegin: { beginWorkout(routine: presented.routine) },
+      onEnd: {
+        endWorkout(routineId: presented.routine.id)
+      },
+      onFinish: { _ in
+        presentedWorkout = nil
+      },
+      onComplete: {
+        endWorkout(routineId: presented.routine.id)
+        presentedWorkout = nil
       }
-      .frame(width: rect.width, height: rect.height)
-      .clipShape(RoundedRectangle(cornerRadius: 4 * t, style: .continuous))
-      .position(x: rect.midX, y: rect.midY)
-      .opacity(overlayChromeOpacity(t))
-    }
-    .ignoresSafeArea()
-    .allowsHitTesting(showWorkoutUI && t < 0.2)
-    .zIndex(showWorkoutUI || morphActive ? 1 : 0)
-    .opacity(showWorkoutUI || morphActive ? 1 : 0)
-  }
-
-  private func localizedCardFrame(for id: UUID, in proxy: GeometryProxy) -> CGRect {
-    let origin = proxy.frame(in: .global)
-    if let card = cardFrames[id], card.width > 8, card.height > 8 {
-      return CGRect(
-        x: card.minX - origin.minX,
-        y: card.minY - origin.minY,
-        width: card.width,
-        height: card.height
-      )
-    }
-    return CGRect(x: 16, y: proxy.size.height * 0.36, width: proxy.size.width - 32, height: 140)
-  }
-
-  private func interpolatedRect(full: CGSize, card: CGRect, progress t: CGFloat) -> CGRect {
-    let clamped = min(1, max(0, t))
-    return CGRect(
-      x: card.minX * clamped,
-      y: card.minY * clamped,
-      width: full.width + (card.width - full.width) * clamped,
-      height: full.height + (card.height - full.height) * clamped
     )
-  }
-
-  private func overlayChromeOpacity(_ t: CGFloat) -> CGFloat {
-    if showWorkoutUI { return 1 }
-    if t < 0.6 { return 1 }
-    return max(0, 1 - (t - 0.6) / 0.4)
+    .id(presented.routine.id)
+    .persistentSystemOverlays(.visible)
+    .environment(store)
+    .environmentObject(hkManager)
   }
 
   private func finishOnboarding() async {
@@ -226,20 +134,14 @@ struct ContentView: View {
     onboardingCompleted = true
   }
 
-  /// Green routine card — open the screen in preview (not tracking yet).
-  private func openWorkout(routine: WorkoutRoutine) {
-    let isActive = store.activeSession?.routineId == routine.id
-    presentWorkout(PresentedWorkout(routine: routine, startsActive: isActive))
-  }
-
   /// Blue home tile — resume if anything is live; otherwise start the next routine.
   private func startWorkout(routine: WorkoutRoutine) {
     if store.activeSession != nil {
       resumeWorkout()
       return
     }
-    beginWorkout(routine: routine)
     presentWorkout(PresentedWorkout(routine: routine, startsActive: true, announceStart: true))
+    beginWorkout(routine: routine)
   }
 
   private func resumeWorkout() {
@@ -249,60 +151,8 @@ struct ContentView: View {
     presentWorkout(PresentedWorkout(routine: routine, startsActive: true))
   }
 
-  private func endActiveSessionFromHome() {
-    if let session = store.activeSession {
-      endWorkout(routineId: session.routineId)
-    }
-    dismissWorkout(keepAlive: false)
-  }
-
-  private func presentWorkout(_ presented: PresentedWorkout, animated: Bool = true) {
-    let useMorph = animated && !reduceMotion
-    if useMorph {
-      morphActive = true
-      morphingRoutineID = presented.routine.id
-      presentedWorkout = presented
-      showWorkoutUI = true
-      morphProgress = 1
-      DispatchQueue.main.async {
-        withAnimation(workoutMorphAnimation) {
-          morphProgress = 0
-        }
-      }
-    } else {
-      morphActive = false
-      morphingRoutineID = nil
-      morphProgress = 0
-      presentedWorkout = presented
-      showWorkoutUI = true
-    }
-  }
-
-  private func dismissWorkout(keepAlive: Bool) {
-    guard showWorkoutUI || presentedWorkout != nil else { return }
-    let useMorph = !reduceMotion && presentedWorkout != nil
-    if useMorph {
-      morphActive = true
-      withAnimation(workoutMorphAnimation) {
-        morphProgress = 1
-        showWorkoutUI = false
-      } completion: {
-        morphActive = false
-        morphingRoutineID = nil
-        morphProgress = 1
-        if !keepAlive {
-          presentedWorkout = nil
-        }
-      }
-    } else {
-      showWorkoutUI = false
-      morphActive = false
-      morphingRoutineID = nil
-      morphProgress = 0
-      if !keepAlive {
-        presentedWorkout = nil
-      }
-    }
+  private func presentWorkout(_ presented: PresentedWorkout) {
+    presentedWorkout = presented
   }
 
   private func beginWorkout(routine: WorkoutRoutine) {
@@ -349,10 +199,6 @@ struct ContentView: View {
     hkManager.stopWorkout()
     WorkoutLiveActivityController.shared.end()
     presentedWorkout = nil
-    showWorkoutUI = false
-    morphActive = false
-    morphingRoutineID = nil
-    morphProgress = 0
   }
 }
 

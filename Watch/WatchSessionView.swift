@@ -33,6 +33,7 @@ struct WatchSessionView: View {
   @State private var showStartWorkoutAlert = false
   @State private var pendingRestExercise: ExerciseTemplate?
   @State private var isCelebrating = false
+  @State private var finishStats: WorkoutFinishStats?
   @State private var startSpeechToken = 0
   @State private var speechText = CharacterSpeechLine.start
   @State private var didAnnounceStart = false
@@ -208,20 +209,20 @@ struct WatchSessionView: View {
       if done { clearRestForCompletion() }
     }
     .overlay {
-      if isCelebrating {
-        WorkoutCelebrationOverlay(compact: true)
+      if isCelebrating, let finishStats {
+        WorkoutFinishCelebrationView(stats: finishStats, onDone: onComplete)
           .ignoresSafeArea()
       }
     }
     .safeAreaInset(edge: .bottom) {
       if allSetsComplete, !isCelebrating {
-        URockButton(compact: true, action: celebrateCompletion)
+        FinishItButton(action: celebrateCompletion)
           .padding(.horizontal, 4)
           .padding(.vertical, 4)
           .background(Color.black)
       }
     }
-    .allowsHitTesting(!isCelebrating)
+    .toolbar(isCelebrating ? .hidden : .visible, for: .navigationBar)
     .alert("Start workout?", isPresented: $showStartWorkoutAlert) {
       Button("Start") { confirmStartAndRest() }
       Button("Cancel", role: .cancel) { pendingRestExercise = nil }
@@ -416,12 +417,12 @@ struct WatchSessionView: View {
 
   private func celebrateCompletion() {
     guard allSetsComplete, !isCelebrating else { return }
+    finishStats = WorkoutFinishStats(
+      duration: elapsed,
+      activeCalories: hkManager.activeCalories,
+      averageHeartRate: hkManager.heartRate
+    )
     isCelebrating = true
-    WorkoutCelebration.playFeedback()
-    Task { @MainActor in
-      try? await Task.sleep(for: .seconds(WorkoutCelebration.overlayDuration))
-      onComplete()
-    }
   }
 
   private var sectionDivider: some View {

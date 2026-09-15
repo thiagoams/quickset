@@ -8,9 +8,14 @@
 import Foundation
 import SwiftUI
 
-/// Tap-BPM zone cycling. Leave the code; flip this to preview rest colors.
+/// Tap-BPM zone cycling. Toggle from the button lab; tap BPM / rest in a session.
 enum HeartRateZoneDebug {
-  static let cyclingEnabled = false
+  static let cyclingStorageKey = "debug.heartRateZoneCycling"
+
+  static var cyclingEnabled: Bool {
+    get { UserDefaults.standard.bool(forKey: cyclingStorageKey) }
+    set { UserDefaults.standard.set(newValue, forKey: cyclingStorageKey) }
+  }
 }
 
 enum HeartRateZone: Int, CaseIterable, Identifiable {

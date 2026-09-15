@@ -26,6 +26,7 @@ struct CharacterProgress: Equatable {
 enum CharacterSpeechLine {
   static let start = "LET'S LIFT,\nCHAMP!"
   static let logSet = "AW YEAH"
+  static let liftPrompt = "LIFT! LIFT! LIFT!"
 }
 
 enum CharacterArt {
@@ -53,6 +54,15 @@ enum CharacterArt {
 
   static var hasRestGIF: Bool {
     Bundle.main.url(forResource: rest, withExtension: "gif") != nil
+  }
+
+  /// Finish-celebration art. Uses CharacterCelebrate when the GIF ships,
+  /// otherwise falls back to the strongest available session pose.
+  static var celebrateAsset: String {
+    if Bundle.main.url(forResource: "CharacterCelebrate", withExtension: "gif") != nil {
+      return "CharacterCelebrate"
+    }
+    return sessionAsset(for: 4)
   }
 
   static func restBurstRemaining(since start: Date?) -> TimeInterval? {
@@ -379,6 +389,7 @@ struct CharacterProgressCard: View {
   }
 
   private func endButton(action: @escaping () -> Void) -> some View {
+    #if os(watchOS)
     Button(action: action) {
       HStack(spacing: 8) {
         Image(systemName: "xmark.circle.fill")
@@ -393,6 +404,16 @@ struct CharacterProgressCard: View {
     }
     .buttonStyle(.plain)
     .accessibilityLabel("End workout")
+    #else
+    QSGlassButton(
+      title: "End",
+      systemImage: "xmark",
+      tint: .red,
+      ink: .black,
+      action: action
+    )
+    .accessibilityLabel("End workout")
+    #endif
   }
 
   private var bpmBadge: some View {
@@ -627,23 +648,43 @@ struct CharacterFloatingBubble: View {
   }
 }
 
-// DEBUG ONLY: remove when zone color preview is done.
+// DEBUG ONLY: tap BPM / rest timer to cycle zones when the lab toggle is on.
 extension View {
   @ViewBuilder
   func debugHeartRateZoneControl(_ manager: HealthKitManager) -> some View {
 #if DEBUG
-    if HeartRateZoneDebug.cyclingEnabled {
-      self
-        .contentShape(Rectangle())
-        .onTapGesture { manager.cycleDebugHeartRateZone() }
-    } else {
-      self
-    }
+    modifier(DebugHeartRateZoneTapModifier(manager: manager))
 #else
     self
 #endif
   }
 }
+
+#if DEBUG
+private struct DebugHeartRateZoneTapModifier: ViewModifier {
+  @ObservedObject var manager: HealthKitManager
+  @AppStorage(HeartRateZoneDebug.cyclingStorageKey) private var cyclingEnabled = false
+
+  func body(content: Content) -> some View {
+    if cyclingEnabled {
+      content
+        .contentShape(Rectangle())
+        .onTapGesture {
+          // #region agent log
+          QSAgentDebug.log(
+            location: "DebugHeartRateZoneTapModifier",
+            message: "debug target tapped",
+            hypothesisId: "A"
+          )
+          // #endregion
+          manager.cycleDebugHeartRateZone()
+        }
+    } else {
+      content
+    }
+  }
+}
+#endif
 
 extension View {
   @ViewBuilder
@@ -766,11 +807,13 @@ private struct ComicBubbleTail: Shape {
 
 struct CharacterGIFArt: View {
   var name: String
+  /// True keeps the native aspect ratio (no crop) — used by the finish celebration.
+  var fit: Bool = false
 
   var body: some View {
     Color.clear
       .overlay {
-        AnimatedGIFView(name: name)
+        AnimatedGIFView(name: name, fit: fit)
       }
       .clipped()
   }
@@ -866,10 +909,11 @@ private final class CharacterGIFCache {
 #if os(iOS)
 private struct AnimatedGIFView: UIViewRepresentable {
   let name: String
+  var fit: Bool = false
 
   func makeUIView(context: Context) -> UIImageView {
     let view = UIImageView()
-    view.contentMode = .scaleAspectFill
+    view.contentMode = fit ? .scaleAspectFit : .scaleAspectFill
     view.clipsToBounds = true
     view.animationRepeatCount = 0
     view.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
@@ -904,14 +948,19 @@ private struct AnimatedGIFView: UIViewRepresentable {
 #else
 private struct AnimatedGIFView: View {
   let name: String
+  var fit: Bool = false
 
   var body: some View {
     if let clip = CharacterGIFCache.shared.clip(named: name), let first = clip.frames.first {
       TimelineView(.animation(minimumInterval: clip.frameInterval, paused: clip.frames.count < 2)) { context in
         let index = clip.frameIndex(at: context.date.timeIntervalSinceReferenceDate)
-        Image(decorative: clip.frames.indices.contains(index) ? clip.frames[index] : first, scale: 1, orientation: .up)
+        let image = Image(decorative: clip.frames.indices.contains(index) ? clip.frames[index] : first, scale: 1, orientation: .up)
           .resizable()
-          .scaledToFill()
+        if fit {
+          image.scaledToFit()
+        } else {
+          image.scaledToFill()
+        }
       }
     } else {
       Rectangle()

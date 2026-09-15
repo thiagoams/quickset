@@ -45,6 +45,10 @@
 		DD75D4D52FB75ECE00D0252F /* Color+Brand.swift in Sources */ = {isa = PBXBuildFile; fileRef = DD75D4D42FB75ECE00D0252F /* Color+Brand.swift */; };
 		DD75D4D62FB75ECE00D0252F /* Color+Brand.swift in Sources */ = {isa = PBXBuildFile; fileRef = DD75D4D42FB75ECE00D0252F /* Color+Brand.swift */; };
 		DDD808F33017BC2E00A625E9 /* HomeViewNew.swift in Sources */ = {isa = PBXBuildFile; fileRef = DDD808F23017BC2B00A625E9 /* HomeViewNew.swift */; };
+		R02R02R02R02R02R02R02B01 /* RoutinePreviewView.swift in Sources */ = {isa = PBXBuildFile; fileRef = R02R02R02R02R02R02R02F01 /* RoutinePreviewView.swift */; };
+		R03R03R03R03R03R03R03B01 /* FocusedWorkoutChrome.swift in Sources */ = {isa = PBXBuildFile; fileRef = R03R03R03R03R03R03R03F01 /* FocusedWorkoutChrome.swift */; };
+		R04R04R04R04R04R04R04B01 /* ButtonCatalogView.swift in Sources */ = {isa = PBXBuildFile; fileRef = R04R04R04R04R04R04R04F01 /* ButtonCatalogView.swift */; };
+		R05R05R05R05R05R05R05B01 /* QSGlassButton.swift in Sources */ = {isa = PBXBuildFile; fileRef = R05R05R05R05R05R05R05F01 /* QSGlassButton.swift */; };
 		DDD808F73017C2BA00A625E9 /* TileEntrance.swift in Sources */ = {isa = PBXBuildFile; fileRef = DDD808F63017C2B700A625E9 /* TileEntrance.swift */; };
 		E1E1E1E1E1E1E1E1E1E1E1E02 /* PhoneSyncService.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1E1E1E1E1E1E1E1E1E1E1E01 /* PhoneSyncService.swift */; };
 		E2E2E2E2E2E2E2E2E2E2E2E02 /* WatchSyncService.swift in Sources */ = {isa = PBXBuildFile; fileRef = E2E2E2E2E2E2E2E2E2E2E2E01 /* WatchSyncService.swift */; };
@@ -158,6 +162,10 @@
 		DB1920AA4688C8F40D981B2E /* WorkoutStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkoutStore.swift; sourceTree = "<group>"; };
 		DD75D4D42FB75ECE00D0252F /* Color+Brand.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Color+Brand.swift"; sourceTree = "<group>"; };
 		DDD808F23017BC2B00A625E9 /* HomeViewNew.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomeViewNew.swift; sourceTree = "<group>"; };
+		R02R02R02R02R02R02R02F01 /* RoutinePreviewView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RoutinePreviewView.swift; sourceTree = "<group>"; };
+		R03R03R03R03R03R03R03F01 /* FocusedWorkoutChrome.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FocusedWorkoutChrome.swift; sourceTree = "<group>"; };
+		R04R04R04R04R04R04R04F01 /* ButtonCatalogView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ButtonCatalogView.swift; sourceTree = "<group>"; };
+		R05R05R05R05R05R05R05F01 /* QSGlassButton.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QSGlassButton.swift; sourceTree = "<group>"; };
 		DDD808F63017C2B700A625E9 /* TileEntrance.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TileEntrance.swift; sourceTree = "<group>"; };
 		DE2682966F623A596743FD7E /* HealthKitManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HealthKitManager.swift; sourceTree = "<group>"; };
 		E1E1E1E1E1E1E1E1E1E1E1E01 /* PhoneSyncService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhoneSyncService.swift; sourceTree = "<group>"; };
@@ -215,6 +223,10 @@
 				380763B2963EE8FC671E2698 /* ContentView.swift */,
 				B1C2D3E4F5A6789012345679 /* HealthKitManager.swift */,
 				DDD808F23017BC2B00A625E9 /* HomeViewNew.swift */,
+				R02R02R02R02R02R02R02F01 /* RoutinePreviewView.swift */,
+				R03R03R03R03R03R03R03F01 /* FocusedWorkoutChrome.swift */,
+				R04R04R04R04R04R04R04F01 /* ButtonCatalogView.swift */,
+				R05R05R05R05R05R05R05F01 /* QSGlassButton.swift */,
 				00B05EE6BFC7B93C93B6F200 /* HistoryView.swift */,
 				22808C59B6999FAE455A7ACB /* Models.swift */,
 				DDD808F63017C2B700A625E9 /* TileEntrance.swift */,
@@ -465,6 +477,10 @@
 				A9FE25A675009294ECF9CB40 /* ContentView.swift in Sources */,
 				809FAFF456981A51DE54E777 /* HistoryView.swift in Sources */,
 				DDD808F33017BC2E00A625E9 /* HomeViewNew.swift in Sources */,
+				R02R02R02R02R02R02R02B01 /* RoutinePreviewView.swift in Sources */,
+				R03R03R03R03R03R03R03B01 /* FocusedWorkoutChrome.swift in Sources */,
+				R04R04R04R04R04R04R04B01 /* ButtonCatalogView.swift in Sources */,
+				R05R05R05R05R05R05R05B01 /* QSGlassButton.swift in Sources */,
 				55D87D7390DD6605F175DFF9 /* Models.swift in Sources */,
 				04871A24F430ED8BD26963D7 /* RestTimerManager.swift in Sources */,
 				2A74AB792D4C0ECECCF1FEBE /* RoutineFormView.swift in Sources */,

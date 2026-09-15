@@ -20,6 +20,17 @@ class HealthKitManager: NSObject, ObservableObject {
   private var debugHeartRateZone: HeartRateZone?
 
   func cycleDebugHeartRateZone() {
+    // #region agent log
+    QSAgentDebug.log(
+      location: "HealthKitManager.cycleDebugHeartRateZone",
+      message: "cycle called",
+      data: [
+        "cyclingEnabled": HeartRateZoneDebug.cyclingEnabled,
+        "currentZone": debugHeartRateZone?.rawValue ?? 0
+      ],
+      hypothesisId: "A"
+    )
+    // #endregion
     guard HeartRateZoneDebug.cyclingEnabled else { return }
     let nextRaw = (debugHeartRateZone?.rawValue ?? 0) + 1
     guard let next = HeartRateZone(rawValue: nextRaw) else {
@@ -31,6 +42,18 @@ class HealthKitManager: NSObject, ObservableObject {
     debugHeartRateZone = next
     heartRateZone = next
     heartRate = [110, 140, 155, 170, 185][next.rawValue - 1]
+    // #region agent log
+    QSAgentDebug.log(
+      location: "HealthKitManager.cycleDebugHeartRateZone",
+      message: "zone applied",
+      data: ["zone": next.rawValue, "bpm": heartRate ?? -1],
+      hypothesisId: "A"
+    )
+    // #endregion
+  }
+
+  func clearDebugHeartRateZone() {
+    debugHeartRateZone = nil
   }
 #endif
 

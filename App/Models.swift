@@ -99,4 +99,45 @@ extension Notification.Name {
   static let quickSetLiveStartRest = Notification.Name("quickSet.live.startRest")
   /// iPhone: Live Activity "Skip Rest" was tapped.
   static let quickSetLiveSkipRest = Notification.Name("quickSet.live.skipRest")
+  static let quickSetWatchAvailability = Notification.Name("quickSet.watch.availability")
 }
+
+// #region agent log
+enum QSAgentDebug {
+  static func log(
+    location: String,
+    message: String,
+    data: [String: Any] = [:],
+    hypothesisId: String
+  ) {
+    let payload: [String: Any] = [
+      "sessionId": "07c303",
+      "location": location,
+      "message": message,
+      "data": data,
+      "timestamp": Date().timeIntervalSince1970 * 1000,
+      "hypothesisId": hypothesisId,
+      "runId": "pre-fix"
+    ]
+    guard let body = try? JSONSerialization.data(withJSONObject: payload) else { return }
+    if let url = URL(string: "http://127.0.0.1:7312/ingest/f1b6e856-c71d-486d-acf9-71412521d8a6") {
+      var req = URLRequest(url: url)
+      req.httpMethod = "POST"
+      req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+      req.setValue("07c303", forHTTPHeaderField: "X-Debug-Session-Id")
+      req.httpBody = body
+      URLSession.shared.dataTask(with: req).resume()
+    }
+    let path = "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/.cursor/debug-07c303.log"
+    var line = body
+    line.append(contentsOf: Data("\n".utf8))
+    if FileManager.default.fileExists(atPath: path), let handle = FileHandle(forWritingAtPath: path) {
+      handle.seekToEndOfFile()
+      handle.write(line)
+      try? handle.close()
+    } else {
+      try? line.write(to: URL(fileURLWithPath: path), options: .atomic)
+    }
+  }
+}
+// #endregion

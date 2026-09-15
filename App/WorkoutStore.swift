@@ -37,18 +37,18 @@ class WorkoutStore {
   }
 
   func startSession(routine: WorkoutRoutine) {
-    if let idx = routines.firstIndex(where: { $0.id == routine.id }) {
-      routines[idx].lastSessionDate = Date()
-      routines[idx].updatedAt = Date()
-    }
     activeSession = WorkoutSession(routineId: routine.id, routineName: routine.name)
-    save()
+    persistLocally()
   }
 
   func finishSession(activeCalories: Double? = nil) {
     guard var session = activeSession else { return }
     session.endDate = Date()
     session.activeCalories = activeCalories
+    if let idx = routines.firstIndex(where: { $0.id == session.routineId }) {
+      routines[idx].lastSessionDate = session.endDate
+      routines[idx].updatedAt = session.endDate
+    }
     sessions.append(session)
     activeSession = nil
     save()

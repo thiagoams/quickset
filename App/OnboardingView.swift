@@ -332,14 +332,7 @@ struct OnboardingView: View {
   }
 
   private func primaryButton(_ title: String, action: @escaping () -> Void) -> some View {
-    Button(action: action) {
-      Text(title)
-        .font(.headline.bold())
-        .foregroundStyle(.white)
-        .frame(maxWidth: .infinity)
-        .frame(minHeight: 52)
-        .background(Color.brand, in: RoundedRectangle(cornerRadius: 14))
-    }
+    QSGlassButton(title: title, tint: Color.brand, ink: .white, action: action)
   }
 
   private func go(to next: OnboardingStep) {

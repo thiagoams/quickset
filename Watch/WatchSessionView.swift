@@ -98,6 +98,12 @@ struct WatchSessionView: View {
             exerciseCard(row[0])
           }
         }
+
+        if allSetsComplete, !isCelebrating {
+          FinishItButton(action: celebrateCompletion)
+            .padding(.top, 12)
+            .id("finish-it")
+        }
       }
       .padding(.horizontal, 4)
       .padding(.bottom, 8)
@@ -199,20 +205,17 @@ struct WatchSessionView: View {
       if isStarted, restTimer.isActive { pushLocalSession() }
     }
     .onChange(of: allSetsComplete) { _, done in
-      if done { clearRestForCompletion() }
+      if done {
+        clearRestForCompletion()
+        withAnimation(.easeInOut(duration: 0.35)) {
+          proxy.scrollTo("finish-it", anchor: .bottom)
+        }
+      }
     }
     .overlay {
       if isCelebrating, let finishStats {
         WorkoutFinishCelebrationView(stats: finishStats, onDone: onComplete)
           .ignoresSafeArea()
-      }
-    }
-    .safeAreaInset(edge: .bottom) {
-      if allSetsComplete, !isCelebrating {
-        FinishItButton(action: celebrateCompletion)
-          .padding(.horizontal, 4)
-          .padding(.vertical, 4)
-          .background(Color.black)
       }
     }
     .toolbar(isCelebrating ? .hidden : .visible, for: .navigationBar)

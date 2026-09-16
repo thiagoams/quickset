@@ -101,7 +101,7 @@ extension HeartRateZone {
   var title: String { "Zone \(rawValue)" }
   var restColor: Color {
     switch self {
-    case .one: return Color(red: 0.20, green: 0.65, blue: 0.96)
+    case .one: return .brand
     case .two: return Color(red: 0.20, green: 0.84, blue: 0.78)
     case .three: return Color(red: 0.68, green: 0.96, blue: 0.05)
     case .four: return Color(red: 1.00, green: 0.46, blue: 0.08)
@@ -130,7 +130,7 @@ extension HeartRateZone {
 
   private var restRGB: (Double, Double, Double) {
     switch self {
-    case .one: return (0.20, 0.65, 0.96)
+    case .one: return (40 / 255, 81 / 255, 247 / 255)
     case .two: return (0.20, 0.84, 0.78)
     case .three: return (0.68, 0.96, 0.05)
     case .four: return (1.00, 0.46, 0.08)

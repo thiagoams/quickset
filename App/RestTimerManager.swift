@@ -155,7 +155,7 @@ class RestTimerManager {
 
   private func playWatchCountdownHapticIfNeeded(_ displayedSecond: Int) {
     #if os(watchOS)
-    guard alertEnabled, (1...3).contains(displayedSecond) else { return }
+    guard alertEnabled, (1...5).contains(displayedSecond) else { return }
     guard displayedSecond != lastCountdownHapticSecond else { return }
     lastCountdownHapticSecond = displayedSecond
     let hapticsOn = UserDefaults.standard.object(forKey: AppPreferenceKey.hapticsEnabled) as? Bool ?? true
@@ -170,10 +170,11 @@ class RestTimerManager {
 
     #if os(watchOS)
     if hapticsOn {
+      // Heavy success: double .success buzz.
       let device = WKInterfaceDevice.current()
-      device.play(.failure)
-      DispatchQueue.main.asyncAfter(deadline: .now() + 0.16) {
-        device.play(.failure)
+      device.play(.success)
+      DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
+        device.play(.success)
       }
     } else if soundOn {
       WKInterfaceDevice.current().play(.notification)

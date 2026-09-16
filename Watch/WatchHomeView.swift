@@ -1,4 +1,5 @@
 import SwiftUI
+import WatchKit
 
 struct WatchHomeView: View {
   @Bindable var watchStore: WatchStore
@@ -95,7 +96,10 @@ struct WatchHomeView: View {
 
   private func activeSessionTile(_ routine: WorkoutRoutine) -> some View {
     HStack(alignment: .center, spacing: 8) {
-      Button(action: onResumeSession) {
+      Button {
+        playHaptic(.click)
+        onResumeSession()
+      } label: {
         VStack(alignment: .leading, spacing: 2) {
           Text("SESSION OPEN")
             .font(.caption2.bold())
@@ -133,11 +137,19 @@ struct WatchHomeView: View {
     .clipShape(RoundedRectangle(cornerRadius: 10))
   }
 
+  private func playHaptic(_ type: WKHapticType) {
+    let hapticsOn = UserDefaults.standard.object(forKey: AppPreferenceKey.hapticsEnabled) as? Bool ?? true
+    guard hapticsOn else { return }
+    WKInterfaceDevice.current().play(type)
+  }
+
   private var startWorkoutButton: some View {
     Button {
       if activeSession != nil {
+        playHaptic(.click)
         onResumeSession()
       } else if let next = nextRoutine {
+        playHaptic(.success)
         onStart(next)
       }
     } label: {
@@ -166,7 +178,10 @@ struct WatchHomeView: View {
   }
 
   private func filledSlot(_ routine: WorkoutRoutine) -> some View {
-    Button { onOpen(routine) } label: {
+    Button {
+      playHaptic(.click)
+      onOpen(routine)
+    } label: {
       VStack(alignment: .leading, spacing: 4) {
         Image(systemName: "list.bullet")
           .font(.caption2.bold())

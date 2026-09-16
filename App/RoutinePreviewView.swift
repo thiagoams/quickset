@@ -62,7 +62,7 @@ struct RoutinePreviewView: View {
             tint: Color.routineGreen,
             ink: .black
         ) {
-            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+            UINotificationFeedbackGenerator().notificationOccurred(.success)
             onStart()
         }
         .padding(.horizontal, 8)

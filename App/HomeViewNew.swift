@@ -264,7 +264,7 @@ struct HomeViewNew: View {
                 previewRoutine = store.routines.first(where: { $0.id == routine.id }) ?? routine
             },
             onStart: {
-                UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                UINotificationFeedbackGenerator().notificationOccurred(.success)
                 onStart(routine)
             }
         )

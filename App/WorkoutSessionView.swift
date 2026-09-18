@@ -47,6 +47,7 @@ struct WorkoutSessionView: View {
   @State private var finishStats: WorkoutFinishStats?
   @State private var startSpeechToken = 0
   @State private var speechText = CharacterSpeechLine.start
+  @State private var restPoseStartedAt: Date?
   @State private var didAnnounceStart = false
   @State private var exercisePageIndex = 0
   @State private var dockReps = 0
@@ -54,6 +55,14 @@ struct WorkoutSessionView: View {
   @Namespace private var characterHero
   @State private var characterCardVisible = true
   @State private var hasWatch = PhoneSyncService.isWatchAvailable
+  @State private var sessionHeaderHeight: CGFloat = 110
+  @State private var sessionPagerHeight: CGFloat = 280
+  @State private var sessionFooterHeight: CGFloat = 190
+  @State private var logSetGlobalFrame: CGRect = .zero
+  @State private var restKicker = RestTimerCopy.plain
+  @State private var restKickerCount = 0
+  @State private var nextRestEggAt = Int.random(in: 2...3)
+  @State private var lastRestEgg: String?
 
   init(
     routine: WorkoutRoutine,
@@ -258,32 +267,131 @@ struct WorkoutSessionView: View {
 
   private var focusedSession: some View {
     NavigationStack {
-      ZStack(alignment: .top) {
-        FocusedExercisePager(count: max(pagedExercises.count, 1), index: $exercisePageIndex) { i in
-          focusedExercisePage(exercise: pagedExercises.indices.contains(i) ? pagedExercises[i] : nil)
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
+      GeometryReader { geo in
+        ScrollView {
+          ZStack(alignment: .top) {
+            SessionStageBackdrop()
+              .frame(
+                width: geo.size.width,
+                height: sessionHeaderHeight + sessionCharacterHeight(in: geo.size.height) + 90
+              )
 
-        FocusedWorkoutTopChrome(
-          title: currentRoutine.name,
-          index: exercisePageIndex,
-          count: max(pagedExercises.count, 1),
-          showsEndSession: !allSetsComplete,
-          onEndSession: { confirmEndSession = true },
-          onPrevious: { moveExercise(by: -1) },
-          onNext: { moveExercise(by: 1) }
-        )
+            VStack(spacing: 0) {
+              VStack(spacing: 0) {
+                FocusedWorkoutTopChrome(
+                  title: currentRoutine.name,
+                  showsEndSession: !allSetsComplete,
+                  onEndSession: { confirmEndSession = true }
+                )
+                SessionLiveStats(
+                  elapsed: dockElapsed,
+                  bpm: dockBPM,
+                  kcal: dockKCAL,
+                  hasWatch: hasWatch
+                )
+                .padding(.top, 12)
+                .padding(.bottom, 16)
+              }
+              .background {
+                LinearGradient(
+                  colors: [
+                    FocusedWorkoutChrome.screenBackground,
+                    FocusedWorkoutChrome.screenBackground.opacity(0)
+                  ],
+                  startPoint: .top,
+                  endPoint: .bottom
+                )
+              }
+              .measureSessionBlock("header")
+
+              SessionCharacterStage(
+                characterAsset: characterEnabled ? CharacterArt.home : nil,
+                restStartedAt: restPoseStartedAt,
+                speechToken: startSpeechToken,
+                speechText: speechText,
+                hp: sessionHP,
+                height: sessionCharacterHeight(in: geo.size.height)
+              )
+              .padding(.bottom, -8)
+
+              ZStack(alignment: .top) {
+                FocusedExercisePager(count: max(pagedExercises.count, 1), index: $exercisePageIndex) { i in
+                  focusedExercisePage(
+                    exercise: pagedExercises.indices.contains(i) ? pagedExercises[i] : nil,
+                    pageIndex: i
+                  )
+                }
+                .overlay(alignment: .topLeading) {
+                  pagerChevron("chevron.left", enabled: exercisePageIndex > 0) {
+                    moveExercise(by: -1)
+                  }
+                  .padding(.top, 8)
+                }
+                .overlay(alignment: .topTrailing) {
+                  pagerChevron("chevron.right", enabled: exercisePageIndex < max(pagedExercises.count, 1) - 1) {
+                    moveExercise(by: 1)
+                  }
+                  .padding(.top, 8)
+                }
+              }
+              .measureSessionBlock("pager")
+
+              Spacer(minLength: 0)
+
+              if !allSetsComplete {
+                SessionLiftFooter(
+                  canLog: currentExerciseCanLog,
+                  isComplete: currentExerciseComplete,
+                  kicker: isRestRunning ? restKicker : "LIFT! LIFT! LIFT!",
+                  onLogSet: logCurrentSetFromDock,
+                  onAdvance: advanceFromDone
+                )
+                .measureSessionBlock("footer")
+              }
+            }
+            .frame(minHeight: geo.size.height, alignment: .top)
+            .onPreferenceChange(SessionBlockHeightKey.self) { heights in
+              if let header = heights["header"] { sessionHeaderHeight = header }
+              if let pager = heights["pager"] { sessionPagerHeight = pager }
+              sessionFooterHeight = heights["footer"] ?? 0
+            }
+            .onPreferenceChange(LogSetButtonFrameKey.self) { logSetGlobalFrame = $0 }
+          }
+        }
+        .scrollIndicators(.hidden)
+        .scrollDismissesKeyboard(.interactively)
+        .scrollClipDisabled()
       }
-      .frame(maxWidth: .infinity, maxHeight: .infinity)
       .background(FocusedWorkoutChrome.screenBackground.ignoresSafeArea())
       .overlay(alignment: .bottom) {
-        if !allSetsComplete {
-          focusedDockOverlay(bottomBleed: FocusedWorkoutChrome.homeIndicatorHeight)
-            .allowsHitTesting(true)
-            .transition(.move(edge: .bottom).combined(with: .opacity))
+        GeometryReader { geo in
+          let pill = FocusedWorkoutChrome.restCollapsedPillHeight
+          let home = max(geo.safeAreaInsets.bottom, FocusedWorkoutChrome.homeIndicatorHeight)
+          let fallback = FocusedWorkoutChrome.restCollapsedBottomPad + home
+          let collapsedPad: CGFloat = {
+            guard logSetGlobalFrame.height > 1 else { return fallback }
+            return geo.frame(in: .global).maxY - logSetGlobalFrame.midY - pill / 2
+          }()
+          ZStack(alignment: .bottom) {
+            if !allSetsComplete, isRestRunning {
+              focusedDockOverlay(
+                bottomBleed: home,
+                collapsedBottomPad: collapsedPad
+              )
+              .allowsHitTesting(true)
+              .transition(.asymmetric(
+                insertion: .move(edge: .bottom).combined(with: .opacity),
+                removal: .opacity
+              ))
+            }
+          }
+          .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
         }
+        .ignoresSafeArea(edges: .bottom)
+        .animation(.snappy(duration: 0.18, extraBounce: 0), value: isRestRunning)
       }
       .ignoresSafeArea(edges: .bottom)
+      .ignoresSafeArea(.keyboard)
       .safeAreaInset(edge: .bottom) {
         if allSetsComplete, !isCelebrating {
           FinishItButton(action: celebrateCompletion)
@@ -296,69 +404,79 @@ struct WorkoutSessionView: View {
       .toolbar(.hidden, for: .navigationBar)
     }
     .scrollDismissesKeyboard(.interactively)
-    .animation(.spring(response: 0.46, dampingFraction: 0.86), value: isRestRunning)
     .animation(.spring(response: 0.46, dampingFraction: 0.86), value: allSetsComplete)
   }
 
-  private func focusedDockOverlay(bottomBleed: CGFloat) -> some View {
-    FocusedWorkoutDock(
-      elapsed: dockElapsed,
-      bpm: dockBPM,
-      kcal: dockKCAL,
-      isResting: isRestRunning,
-      isExerciseComplete: currentExerciseComplete,
+  private func pagerChevron(_ systemName: String, enabled: Bool, action: @escaping () -> Void) -> some View {
+    Button(action: action) {
+      Image(systemName: systemName)
+        .font(.system(size: 17, weight: .semibold))
+        .frame(width: 44, height: 44)
+        .contentShape(Circle())
+    }
+    .buttonStyle(.glass)
+    .buttonBorderShape(.circle)
+    .controlSize(.regular)
+    .preferredColorScheme(.light)
+    .disabled(!enabled)
+    .opacity(enabled ? 1 : 0.35)
+    .padding(.horizontal, 6)
+  }
+
+  private func focusedDockOverlay(bottomBleed: CGFloat, collapsedBottomPad: CGFloat) -> some View {
+    SessionRestSheet(
       restLabel: dockRestLabel,
       restEpoch: restGeneration,
-      canLog: currentExerciseCanLog,
-      showsCharacter: characterEnabled,
-      hasWatch: hasWatch,
       zone: hkManager.heartRateZone,
+      hasWatch: hasWatch,
       bottomBleed: bottomBleed,
-      onLogSet: logCurrentSetFromDock,
-      onSkipRest: skipRestFromDock,
-      onAdvance: advanceFromDone
-    ) {
-      if characterEnabled {
-        CharacterFloatingBubble(
-          progress: sessionCharacterProgress,
-          name: characterName,
-          heartRate: hkManager.heartRate,
-          zone: hkManager.heartRateZone,
-          restStartedAt: restTimer.isActive ? restTimer.startedAt : nil,
-          heroNamespace: characterHero,
-          startSpeechToken: startSpeechToken,
-          speechText: speechText
-        )
-        .rotationEffect(.degrees(-4.6))
-        .offset(x: 12, y: -8 - bottomBleed)
-        .allowsHitTesting(false)
-      }
-    }
+      collapsedBottomPad: collapsedBottomPad,
+      caption: restKicker,
+      onSkipRest: skipRestFromDock
+    )
+  }
+
+  private var sessionHP: CGFloat {
+    CGFloat(sessionCharacterProgress.fraction)
+  }
+
+  private func sessionCharacterHeight(in screenHeight: CGFloat) -> CGFloat {
+    let overlap: CGFloat = 12
+    let used = sessionHeaderHeight + sessionPagerHeight + sessionFooterHeight - overlap
+    let leftover = screenHeight - used
+    return min(
+      FocusedWorkoutChrome.characterMaxHeight,
+      max(FocusedWorkoutChrome.characterMinHeight, leftover)
+    )
   }
 
   @ViewBuilder
-  private func focusedExercisePage(exercise: ExerciseTemplate?) -> some View {
+  private func focusedExercisePage(exercise: ExerciseTemplate?, pageIndex: Int) -> some View {
     if let exercise {
-      ScrollView {
-        ExerciseCard(
+      VStack(spacing: 0) {
+        VStack(spacing: 2) {
+          Text(exercise.name)
+            .font(.system(size: 40, weight: .bold))
+            .foregroundStyle(.white)
+            .lineLimit(1)
+            .minimumScaleFactor(0.6)
+          Text("\(pageIndex + 1) of \(max(pagedExercises.count, 1)) exercises")
+            .font(.system(size: 15, weight: .semibold))
+            .foregroundStyle(.white.opacity(0.72))
+        }
+        .multilineTextAlignment(.center)
+        .frame(maxWidth: .infinity)
+        .padding(.horizontal, 64)
+        .padding(.top, 8)
+        .padding(.bottom, 8)
+
+        SessionExerciseBoard(
           exercise: exercise,
           completedSets: store.completedSets(for: exercise),
           loggedEntries: store.setEntries(for: exercise),
-          ownsRest: ownsRest(exercise),
-          restCountdown: restCountdown(for: exercise),
-          isOtherRestActive: isRestRunning && activeRestExerciseId != exercise.id,
-          startsExpanded: true,
-          hidesBottomLogButton: true,
-          largeExerciseTitle: true,
-          locksExpanded: true,
-          supersetLabel: supersetBadgeText(for: exercise),
-          onLogSet: { reps, kg in requestRest(for: exercise, reps: reps, weightKg: kg) },
+          isResting: ownsRest(exercise),
           onToggleSet: { setIndex, reps, kg in
             toggleSet(exercise: exercise, index: setIndex, reps: reps, weightKg: kg)
-          },
-          onRemoveSet: { setIndex in removeSet(exercise: exercise, at: setIndex) },
-          onApplyToAllSets: { reps, kg in
-            store.applySetValues(for: exercise, reps: reps, weightKg: kg)
           },
           onSave: { updated in saveExercise(updated) },
           onDraftValues: { reps, kg in
@@ -367,14 +485,12 @@ struct WorkoutSessionView: View {
             dockWeightKg = kg
           }
         )
-        .padding(.horizontal, 16)
-        .padding(.top, FocusedWorkoutChrome.headerHeight)
-        .padding(.bottom, FocusedWorkoutChrome.dockHeight + 56)
+        .padding(.top, 4)
+        .padding(.bottom, 24)
+        .frame(maxWidth: .infinity)
+        .background(FocusedWorkoutChrome.screenBackground)
       }
-      .scrollIndicators(.hidden)
-      .scrollEdgeEffectStyle(.soft, for: .top)
-      .scrollEdgeEffectStyle(.soft, for: .bottom)
-      .scrollDismissesKeyboard(.interactively)
+      .frame(maxWidth: .infinity, alignment: .top)
     } else {
       Color.clear
     }
@@ -423,6 +539,17 @@ struct WorkoutSessionView: View {
     finishRestFlash()
   }
 
+  private func rollRestKicker() {
+    restKickerCount += 1
+    if restKickerCount < nextRestEggAt {
+      restKicker = RestTimerCopy.plain
+      return
+    }
+    restKicker = RestTimerCopy.egg(avoiding: lastRestEgg)
+    lastRestEgg = restKicker
+    nextRestEggAt = restKickerCount + Int.random(in: 2...3)
+  }
+
   private func advanceFromDone() {
     guard exercisePageIndex < pagedExercises.count - 1 else { return }
     moveExercise(by: 1)
@@ -468,6 +595,7 @@ struct WorkoutSessionView: View {
     guard characterEnabled else { return }
     speechText = CharacterSpeechLine.logSet
     startSpeechToken += 1
+    restPoseStartedAt = Date()
   }
 
   private func playStartHaptic() {
@@ -476,6 +604,14 @@ struct WorkoutSessionView: View {
     let impact = UIImpactFeedbackGenerator(style: .heavy)
     impact.prepare()
     impact.impactOccurred(intensity: 1)
+  }
+
+  private func playLogSetHaptic() {
+    let hapticsOn = UserDefaults.standard.object(forKey: AppPreferenceKey.hapticsEnabled) as? Bool ?? true
+    guard hapticsOn else { return }
+    let impact = UIImpactFeedbackGenerator(style: .light)
+    impact.prepare()
+    impact.impactOccurred()
   }
 
   private func endSession() {
@@ -627,6 +763,7 @@ struct WorkoutSessionView: View {
       reps: reps ?? exercise.targetReps,
       weightKg: weightKg ?? exercise.targetWeightKg
     )
+    playLogSetHaptic()
     speakLogSet()
     if allSetsComplete {
       clearRestForCompletion()
@@ -645,6 +782,7 @@ struct WorkoutSessionView: View {
     restTimer.reset()
     localRestStartedAt = Date()
     restGeneration += 1
+    rollRestKicker()
     phoneOwnsRest = true
     activeRestExerciseId = exercise.id
     restSheetExerciseId = exercise.id
@@ -688,6 +826,7 @@ struct WorkoutSessionView: View {
   }
 
   private func endPhoneOwnedRest() {
+    restPoseStartedAt = nil
     restTimer.reset()
     phoneOwnsRest = false
     activeRestExerciseId = nil
@@ -779,6 +918,7 @@ struct WorkoutSessionView: View {
   }
 
   private func finishRestFlash() {
+    restPoseStartedAt = nil
     let restOwnerId = activeRestExerciseId ?? restSheetExerciseId
     restTimer.reset()
     phoneOwnsRest = false
@@ -891,10 +1031,12 @@ struct WorkoutSessionView: View {
       if remoteGen < lastAppliedRestGeneration { return }
       if restTimer.isActive, sentAt < localRestStartedAt { return }
       lastAppliedRestGeneration = max(lastAppliedRestGeneration, remoteGen)
+      let shouldRollKicker = !restTimer.isActive
       phoneOwnsRest = false
       activeRestExerciseId = p.restExerciseId
       restSheetExerciseId = p.restExerciseId ?? restSheetExerciseId
       restTimer.start(duration: min(max(rem, 1), 3600))
+      if shouldRollKicker { rollRestKicker() }
       showRestSheet = true
     } else if restTimer.isActive, sentAt < localRestStartedAt {
       return
@@ -948,6 +1090,112 @@ struct ApplyToAllSetsButton: View {
     .buttonStyle(.plain)
     .frame(maxWidth: .infinity, alignment: .leading)
     .padding(.leading, 52)
+  }
+}
+
+struct SessionExerciseBoard: View {
+  let exercise: ExerciseTemplate
+  let completedSets: Int
+  var loggedEntries: [SetEntry] = []
+  var isResting: Bool = false
+  var onToggleSet: (_ index: Int, _ reps: Int, _ weightKg: Double) -> Void
+  var onSave: (ExerciseTemplate) -> Void
+  var onDraftValues: ((_ reps: Int, _ weightKg: Double) -> Void)? = nil
+
+  @AppStorage(AppPreferenceKey.measurementSystem) private var measurementSystemRaw = MeasurementSystem.metric.rawValue
+  @State private var reps: Int = 0
+  @State private var weightKg: Double = 0
+  @State private var weightInput = ""
+  @State private var showRestPicker = false
+
+  private var measurementSystem: MeasurementSystem {
+    MeasurementSystem(rawValue: measurementSystemRaw) ?? .metric
+  }
+
+  var body: some View {
+    VStack(spacing: 16) {
+      SessionSetCircles(
+        count: exercise.targetSets,
+        completed: completedSets,
+        isResting: isResting,
+        onSelect: { index in
+          onToggleSet(index, max(1, reps), max(0, weightKg))
+        }
+      )
+
+      HStack(spacing: 8) {
+        SessionMetricTile(label: "REPS") {
+          NumberPadTextField(text: repsText, keyboard: .numberPad, fontSize: 40)
+        }
+        SessionMetricTile(label: measurementSystem == .metric ? "KG" : "LB") {
+          NumberPadTextField(text: weightText, keyboard: .decimalPad, fontSize: 40)
+        }
+        SessionMetricTile(label: "S") {
+          Button {
+            showRestPicker = true
+          } label: {
+            Text("\(exercise.restSeconds)")
+              .font(.qsNumber(40, weight: .bold))
+              .foregroundStyle(.white)
+              .frame(maxWidth: .infinity, maxHeight: .infinity)
+          }
+          .buttonStyle(.plain)
+        }
+      }
+      .padding(.horizontal, 16)
+    }
+    .onAppear { syncDrafts() }
+    .onChange(of: exercise.id) { _, _ in syncDrafts() }
+    .onChange(of: completedSets) { _, _ in syncDrafts() }
+    .onChange(of: loggedEntries) { _, _ in syncDrafts(preservingEdits: true) }
+    .sheet(isPresented: $showRestPicker) {
+      RestDurationPickerSheet(seconds: exercise.restSeconds) { value in
+        var updated = exercise
+        updated.restSeconds = value
+        onSave(updated)
+      }
+    }
+  }
+
+  private func syncDrafts(preservingEdits: Bool = false) {
+    if !preservingEdits || reps == 0 {
+      if let logged = loggedEntries.last {
+        reps = logged.reps
+        weightKg = logged.weightKg
+      } else {
+        reps = exercise.targetReps
+        weightKg = exercise.targetWeightKg
+      }
+      weightInput = WeightFormatting.displayText(kg: weightKg, system: measurementSystem)
+      onDraftValues?(max(1, reps), max(0, weightKg))
+    }
+  }
+
+  private var repsText: Binding<String> {
+    Binding(
+      get: { "\(max(0, reps))" },
+      set: { raw in
+        reps = min(999, max(0, Int(raw.filter(\.isNumber)) ?? 0))
+        onDraftValues?(max(1, reps), max(0, weightKg))
+      }
+    )
+  }
+
+  private var weightText: Binding<String> {
+    Binding(
+      get: { weightInput },
+      set: { raw in
+        weightInput = raw
+        let normalized = raw.replacingOccurrences(of: ",", with: ".")
+        let filtered = normalized.filter { $0.isNumber || $0 == "." }
+        guard let display = Double(filtered) else { return }
+        weightKg = WeightFormatting.kgValue(
+          display: min(999, max(0, display)),
+          system: measurementSystem
+        )
+        onDraftValues?(max(1, reps), max(0, weightKg))
+      }
+    )
   }
 }
 
@@ -2152,3 +2400,33 @@ private struct ScreenEdgeBackGesture: UIViewRepresentable {
     }
   }
 }
+
+#if DEBUG
+private enum WorkoutSessionPreviewData {
+  static let routine = WorkoutRoutine(
+    name: "Legs",
+    exercises: [
+      ExerciseTemplate(name: "Squat", targetSets: 3, targetReps: 10, targetWeightKg: 60, restSeconds: 90),
+      ExerciseTemplate(name: "RDL", targetSets: 3, targetReps: 10, targetWeightKg: 16, restSeconds: 90),
+      ExerciseTemplate(name: "Leg Press", targetSets: 3, targetReps: 12, targetWeightKg: 80, restSeconds: 90),
+      ExerciseTemplate(name: "Walking Lunge", targetSets: 3, targetReps: 12, targetWeightKg: 16, restSeconds: 60),
+      ExerciseTemplate(name: "Overhead Press", targetSets: 3, targetReps: 8, targetWeightKg: 20, restSeconds: 90),
+    ]
+  )
+}
+
+#Preview("Session") {
+  let routine = WorkoutSessionPreviewData.routine
+  let store = WorkoutStore(previewRoutine: routine)
+  return WorkoutSessionView(
+    routine: routine,
+    initiallyStarted: true,
+    onBegin: {},
+    onEnd: {},
+    onFinish: { _ in },
+    onComplete: {}
+  )
+  .environment(store)
+  .environmentObject(HealthKitManager())
+}
+#endif

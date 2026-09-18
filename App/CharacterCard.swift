@@ -31,8 +31,11 @@ enum CharacterSpeechLine {
 
 enum CharacterArt {
   static let placeholder = "CharacterPlaceholder"
+  static let home = "CharacterHome"
   static let rest = "CharacterRest"
   static let restBurstDuration: TimeInterval = 10
+  /// Session Log Set pose — short burst, then back to the idle GIF.
+  static let sessionRestPoseDuration: TimeInterval = 3
   /// Watch rest overlay (GIF + HP) — short celebration without leaving the timer.
   static let watchRestOverlayDuration: TimeInterval = 3.5
 
@@ -49,6 +52,7 @@ enum CharacterArt {
     name.hasPrefix("CharacterSession")
       || name.hasPrefix("CharacterMonth")
       || name == "CharacterCelebrate"
+      || name == home
       || name == rest
   }
 
@@ -67,6 +71,10 @@ enum CharacterArt {
 
   static func restBurstRemaining(since start: Date?) -> TimeInterval? {
     remaining(since: start, duration: restBurstDuration)
+  }
+
+  static func sessionRestPoseRemaining(since start: Date?) -> TimeInterval? {
+    remaining(since: start, duration: sessionRestPoseDuration)
   }
 
   static func watchRestOverlayRemaining(since start: Date?) -> TimeInterval? {
@@ -113,6 +121,7 @@ struct CharacterProgressCard: View {
   var speechText: String = CharacterSpeechLine.start
   /// When set, an End button sits inside the phone card (not used on Watch).
   var onEnd: (() -> Void)? = nil
+  var showsLiveStats: Bool = true
   /// Morphs the phone art into the floating bubble while the card is off-screen.
   var heroNamespace: Namespace.ID? = nil
   var heroCollapsed: Bool = false
@@ -206,18 +215,39 @@ struct CharacterProgressCard: View {
   }
 
   private var watchPage: some View {
-    VStack(alignment: .leading, spacing: 6) {
+    VStack(spacing: 0) {
       art
         .frame(maxWidth: .infinity)
-        .frame(height: 78)
+        .frame(height: 96)
+        .overlay(alignment: .bottom) {
+          hpRow
+            .padding(.horizontal, 8)
+            .padding(.bottom, 6)
+        }
 
-      hpRow
-      identity
-      liveStatsRow
+      VStack(spacing: 6) {
+        if showsLiveStats {
+          watchSessionStats
+        }
+        Text(name.uppercased())
+          .font(.system(size: 16, weight: .black))
+          .foregroundStyle(.black)
+          .lineLimit(1)
+          .minimumScaleFactor(0.7)
+          .frame(maxWidth: .infinity)
+        if let onEnd {
+          endButton(action: onEnd)
+        }
+      }
+      .padding(8)
+      .frame(maxWidth: .infinity)
+      .background(Color(red: 251 / 255, green: 251 / 255, blue: 1 / 255))
     }
-    .padding(.horizontal, 8)
-    .padding(.vertical, 8)
-    .background(Color.characterPurple, in: RoundedRectangle(cornerRadius: 4, style: .continuous))
+    .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+    .overlay {
+      RoundedRectangle(cornerRadius: 8, style: .continuous)
+        .strokeBorder(Color.black, lineWidth: 2)
+    }
     .overlay(alignment: .topTrailing) {
       CharacterSpeechOverlay(
         token: startSpeechToken,
@@ -229,6 +259,30 @@ struct CharacterProgressCard: View {
       )
       .padding(.top, 10)
     }
+  }
+
+  private var watchSessionStats: some View {
+    HStack(spacing: 0) {
+      watchStat(label: "TIME", value: watchElapsedText)
+      watchStat(label: "BPM", value: bpmText)
+      watchStat(label: "KCAL", value: watchCalorieText)
+    }
+  }
+
+  private func watchStat(label: String, value: String) -> some View {
+    VStack(spacing: 1) {
+      Text(label)
+        .font(.system(size: 9, weight: .bold))
+        .tracking(0.8)
+        .foregroundStyle(.black.opacity(0.7))
+      Text(value)
+        .font(.qsNumber(13, weight: .black))
+        .monospacedDigit()
+        .foregroundStyle(.black)
+        .lineLimit(1)
+        .minimumScaleFactor(0.7)
+    }
+    .frame(maxWidth: .infinity)
   }
 
   private var displayedImageName: String {
@@ -389,31 +443,15 @@ struct CharacterProgressCard: View {
   }
 
   private func endButton(action: @escaping () -> Void) -> some View {
-    #if os(watchOS)
-    Button(action: action) {
-      HStack(spacing: 8) {
-        Image(systemName: "xmark.circle.fill")
-          .font(.system(size: 18, weight: .bold))
-        Text("End")
-          .font(.system(size: 20, weight: .black))
-      }
-      .foregroundStyle(.black)
-      .frame(maxWidth: .infinity)
-      .frame(height: 52)
-      .background(Color.red, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-    }
-    .buttonStyle(.plain)
-    .accessibilityLabel("End workout")
-    #else
     QSGlassButton(
-      title: "End",
+      title: style == .watch ? "End Session" : "End",
       systemImage: "xmark",
       tint: .red,
       ink: .black,
+      controlSize: style == .watch ? .regular : .large,
       action: action
     )
     .accessibilityLabel("End workout")
-    #endif
   }
 
   private var bpmBadge: some View {
@@ -470,6 +508,19 @@ struct CharacterProgressCard: View {
     }
     let value = "\(Int(min(activeCalories, 9_999).rounded(.towardZero)))"
     return style == .watch ? value : "\(value) CAL"
+  }
+
+  private var watchCalorieText: String {
+    guard let activeCalories, activeCalories.isFinite, activeCalories >= 0 else { return "--" }
+    return "\(Int(min(activeCalories, 9_999).rounded(.towardZero)))"
+  }
+
+  private var watchElapsedText: String {
+    guard let elapsed, elapsed.isFinite, elapsed >= 0 else { return "0:00" }
+    let total = min(Int(elapsed.rounded(.towardZero)), 24 * 3600)
+    let m = total / 60
+    let s = total % 60
+    return String(format: "%d:%02d", m, s)
   }
 }
 
@@ -698,12 +749,18 @@ extension View {
 }
 
 struct CharacterSpeechOverlay: View {
+  enum Style {
+    case comic
+    case homeTail
+  }
+
   var token: Int
   var text: String
   var compact: Bool
   var holdDuration: TimeInterval = 2.7
   var restPoseActive: Bool = false
   var popAnchor: UnitPoint = .bottomLeading
+  var style: Style = .comic
 
   @State private var visible = false
   @State private var scale: CGFloat = 0.2
@@ -714,20 +771,30 @@ struct CharacterSpeechOverlay: View {
   var body: some View {
     Group {
       if visible {
-        ComicSpeechBubble(line: text, compact: compact)
+        callout
           .scaleEffect(scale, anchor: popAnchor)
           .rotationEffect(.degrees(rotation), anchor: popAnchor)
           .opacity(opacity)
       }
     }
     .allowsHitTesting(false)
-    .task(id: token) {
-      guard token > 0 else { return }
-      await play()
+    .onChange(of: token) { _, newToken in
+      guard newToken > 0 else { return }
+      Task { await play() }
     }
     .onChange(of: restPoseActive) { _, active in
       guard text == CharacterSpeechLine.logSet, !active, visible else { return }
       Task { await dismiss() }
+    }
+  }
+
+  @ViewBuilder
+  private var callout: some View {
+    switch style {
+    case .comic:
+      ComicSpeechBubble(line: text, compact: compact)
+    case .homeTail:
+      HomeSpeechCallout(line: text, compact: compact)
     }
   }
 
@@ -736,12 +803,23 @@ struct CharacterSpeechOverlay: View {
     playID += 1
     let id = playID
     visible = true
-    scale = 0.12
-    rotation = 12
-    opacity = 1
-    withAnimation(.spring(response: 0.36, dampingFraction: 0.46)) {
-      scale = 1
-      rotation = 0
+    if style == .homeTail {
+      scale = 0.94
+      rotation = 3
+      opacity = 0
+      withAnimation(.spring(response: 0.32, dampingFraction: 0.88)) {
+        scale = 1
+        rotation = 0
+        opacity = 1
+      }
+    } else {
+      scale = 0.12
+      rotation = 12
+      opacity = 1
+      withAnimation(.spring(response: 0.36, dampingFraction: 0.46)) {
+        scale = 1
+        rotation = 0
+      }
     }
     let hold = max(0.45, holdDuration - 0.32)
     try? await Task.sleep(for: .seconds(hold))
@@ -753,14 +831,46 @@ struct CharacterSpeechOverlay: View {
   private func dismiss() async {
     playID += 1
     let id = playID
-    withAnimation(.spring(response: 0.3, dampingFraction: 0.82)) {
-      scale = 0.08
-      rotation = -14
-      opacity = 0
+    if style == .homeTail {
+      withAnimation(.easeOut(duration: 0.16)) {
+        scale = 0.97
+        rotation = -2
+        opacity = 0
+      }
+      try? await Task.sleep(for: .milliseconds(160))
+    } else {
+      withAnimation(.spring(response: 0.3, dampingFraction: 0.82)) {
+        scale = 0.08
+        rotation = -14
+        opacity = 0
+      }
+      try? await Task.sleep(for: .milliseconds(320))
     }
-    try? await Task.sleep(for: .milliseconds(320))
     guard id == playID else { return }
     visible = false
+  }
+}
+
+struct HomeSpeechCallout: View {
+  var line: String
+  var compact: Bool = false
+
+  var body: some View {
+    VStack(alignment: .trailing, spacing: compact ? -2 : 0) {
+      Text(line.replacingOccurrences(of: "\n", with: " "))
+        .font(.system(size: compact ? 11 : 18, weight: .black))
+        .fontWidth(.expanded)
+        .foregroundStyle(.white)
+        .multilineTextAlignment(.trailing)
+        .fixedSize(horizontal: true, vertical: true)
+
+      Image("HomeSpeechTail")
+        .resizable()
+        .scaledToFit()
+        .frame(width: compact ? 10 : 14, height: compact ? 18 : 27)
+        .offset(x: compact ? -6 : -12, y: compact ? 0 : 2)
+    }
+    .accessibilityLabel(line.replacingOccurrences(of: "\n", with: " "))
   }
 }
 
@@ -915,6 +1025,8 @@ private struct AnimatedGIFView: UIViewRepresentable {
     let view = UIImageView()
     view.contentMode = fit ? .scaleAspectFit : .scaleAspectFill
     view.clipsToBounds = true
+    view.isOpaque = false
+    view.backgroundColor = .clear
     view.animationRepeatCount = 0
     view.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
     view.setContentCompressionResistancePriority(.defaultLow, for: .vertical)

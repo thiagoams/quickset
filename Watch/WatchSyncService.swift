@@ -149,6 +149,9 @@ final class WatchSyncService: NSObject, WCSessionDelegate {
     if let category = dict["qsCharacterCategory"] as? String, !category.isEmpty {
       UserDefaults.standard.set(category, forKey: AppPreferenceKey.characterCategory)
     }
+    if let weeklySessions = dict["qsWeeklySessionCount"] as? Int {
+      UserDefaults.standard.set(max(0, weeklySessions), forKey: AppPreferenceKey.weeklySessionCount)
+    }
     if let data = dict["qsRoutines"] as? Data {
       applyRoutinesData(data)
     }

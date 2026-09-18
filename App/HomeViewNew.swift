@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 struct HomeViewNew: View {
     // MARK: - Deps
@@ -9,6 +10,8 @@ struct HomeViewNew: View {
     var onShowHistory: () -> Void
     var morphingRoutineID: UUID? = nil
     var morphProgress: CGFloat = 0
+    /// False while a workout cover is up, so the week-mark fill plays on return.
+    var isVisible: Bool = true
 
     // MARK: - State
     @State private var previewRoutine: WorkoutRoutine?
@@ -16,45 +19,83 @@ struct HomeViewNew: View {
     @State private var showAddRoutine = false
     @State private var showCharacterEditor = false
     @State private var editingRoutine: WorkoutRoutine?
+    @State private var revealedWeekCount: Int?
+    @State private var weekMarkTask: Task<Void, Never>?
+    @State private var topSafeArea: CGFloat = StatusBarAppearance.windowTopInset
     @AppStorage(AppPreferenceKey.characterName) private var characterName = CharacterDefaults.name
     @AppStorage(AppPreferenceKey.characterCatchphrase) private var characterCatchphrase = CharacterDefaults.catchphrase
     @AppStorage(AppPreferenceKey.characterCategory) private var characterCategory = CharacterDefaults.category
     @AppStorage(AppPreferenceKey.characterMonthlySetGoal) private var monthlySetGoalOverride = 0
 
     private static let screenBackground = Color(red: 10 / 255, green: 11 / 255, blue: 14 / 255)
-    private static let characterCard = Color(red: 33 / 255, green: 34 / 255, blue: 36 / 255)
-    private static let weekMark = Color(red: 20 / 255, green: 235 / 255, blue: 156 / 255)
+    private static let homeYellow = Color(red: 251 / 255, green: 251 / 255, blue: 1 / 255)
+    private static let weekMark = Color(red: 0, green: 1, blue: 161 / 255)
     private static let weeklyGoal = 3
     private static let emptyPhrases = ["CHOOSE YOUR PAIN", "SHOW UP", "KEEP ON TRUCKIN'"]
     private static let cardRadius: CGFloat = 26
+    private static let checkerHeight: CGFloat = 28
 
     // MARK: - Body
     var body: some View {
         NavigationStack {
             ScrollView {
                 VStack(spacing: 24) {
-                    HomeTitleMark(onTitleTap: { showButtonLab = true })
-                        .padding(.top, 16)
-                        .padding(.bottom, 8)
-                        .tileEntrance(delay: 0.04)
+                    VStack(spacing: 0) {
+                        scrollingTopChrome
 
-                    characterWeekCard
+                        VStack(spacing: -24) {
+                            HomeTitleMark(onTitleTap: { showButtonLab = true })
+                                .padding(.horizontal, 24)
+                                .padding(.top, 12)
+                                .padding(.bottom, 10)
+                                .zIndex(1)
+
+                            HomeCheckerStripe(square: 14)
+                                .frame(height: Self.checkerHeight)
+                                .frame(width: 360, height: Self.checkerHeight)
+                                .accessibilityHidden(true)
+                        }
+                    }
+                    .tileEntrance(delay: 0.04)
+
+                    characterWeekSection
+                        .padding(.horizontal, 24)
                         .tileEntrance(delay: 0.08)
 
                     routinesList
+                        .padding(.horizontal, 24)
 
                     addRoutineBubble
+                        .padding(.horizontal, 24)
                         .padding(.top, 8)
                         .tileEntrance(delay: 0.28)
                 }
-                .padding(.horizontal, 24)
                 .padding(.bottom, 32)
             }
             .background(Self.screenBackground)
+            .ignoresSafeArea(edges: .top)
+            .onScrollGeometryChange(for: CGFloat.self) { geo in
+                geo.contentOffset.y + geo.contentInsets.top
+            } action: { _, offset in
+                StatusBarAppearance.setHomeYellowUnderStatusBar(statusBarOverYellow(scrollY: offset))
+            }
             .foregroundStyle(.white)
             .navigationTitle("")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar(showButtonLab ? .visible : .hidden, for: .navigationBar)
+            .onAppear {
+                topSafeArea = StatusBarAppearance.windowTopInset
+                StatusBarAppearance.setHomeChromeVisible(showsHomeChrome)
+                syncWeekMarks(animated: false)
+            }
+            .onChange(of: sessionsThisWeek) { _, _ in
+                if isVisible { syncWeekMarks(animated: true) }
+            }
+            .onChange(of: isVisible) { _, visible in
+                if visible { syncWeekMarks(animated: true) }
+            }
+            .onChange(of: previewRoutine) { _, _ in StatusBarAppearance.setHomeChromeVisible(showsHomeChrome) }
+            .onChange(of: showButtonLab) { _, _ in StatusBarAppearance.setHomeChromeVisible(showsHomeChrome) }
             .navigationDestination(item: $previewRoutine) { routine in
                 RoutinePreviewView(routine: routine) {
                     let live = store.routines.first(where: { $0.id == routine.id }) ?? routine
@@ -120,14 +161,65 @@ struct HomeViewNew: View {
         return store.sessions.filter { ($0.endDate ?? $0.startDate) >= start }.count
     }
 
+    private var shownWeekCount: Int {
+        revealedWeekCount ?? min(sessionsThisWeek, Self.weeklyGoal)
+    }
+
     private var displayCharacterName: String {
         let trimmed = characterName.trimmingCharacters(in: .whitespacesAndNewlines)
         return (trimmed.isEmpty ? CharacterDefaults.name : trimmed).uppercased()
     }
 
+    /// Black status-bar items while the yellow home chrome is on screen.
+    private var showsHomeChrome: Bool { previewRoutine == nil && !showButtonLab }
+
+    private var scrollingTopChrome: some View {
+        HomeCheckerStripe(square: 14)
+            .frame(height: Self.checkerHeight)
+            .frame(maxWidth: .infinity)
+            .padding(.top, topSafeArea)
+            .background(alignment: .top) {
+                Self.homeYellow
+                    .frame(height: topSafeArea + Self.checkerHeight + 500)
+                    .offset(y: -500)
+            }
+            .accessibilityHidden(true)
+    }
+
+    /// Black icons while the status bar is still mostly yellow; white once dark content takes over.
+    private func statusBarOverYellow(scrollY: CGFloat) -> Bool {
+        let y = max(0, scrollY)
+        let yellowHeight = topSafeArea + Self.checkerHeight
+        let darkInStatusBar = max(0, y + topSafeArea - yellowHeight)
+        return darkInStatusBar < topSafeArea * 0.4
+    }
+
     // MARK: - Title + character
 
     private var isCharacterEmpty: Bool { store.routines.isEmpty }
+
+    private var characterWeekSection: some View {
+        VStack(spacing: 0) {
+            Text("Going strong, ahn?")
+                .font(.title2.weight(.black))
+                .fontWidth(.expanded)
+                .foregroundStyle(.white)
+                .multilineTextAlignment(.center)
+                .frame(maxWidth: .infinity)
+                .zIndex(2)
+
+            Image("HomeSpeechTail")
+                .resizable()
+                .scaledToFit()
+                .frame(width: 20, height: 37)
+                .offset(x: -72, y: 4)
+                .zIndex(2)
+
+            characterWeekCard
+                .padding(.top, -28)
+                .zIndex(1)
+        }
+    }
 
     private var characterWeekCard: some View {
         Button {
@@ -138,9 +230,9 @@ struct HomeViewNew: View {
                 onShowHistory()
             }
         } label: {
-            HStack(spacing: 24) {
+            HStack(alignment: .bottom, spacing: 16) {
                 characterAvatar
-                VStack(alignment: .leading, spacing: 8) {
+                VStack(alignment: .leading, spacing: 3) {
                     Text(isCharacterEmpty ? "SET NAME HERE" : displayCharacterName)
                         .font(.system(size: 18, weight: .heavy))
                         .tracking(1)
@@ -149,39 +241,41 @@ struct HomeViewNew: View {
                         .minimumScaleFactor(0.7)
                     if isCharacterEmpty {
                         Text("SET YOUR WEEKLY GOAL")
-                            .font(.system(size: 14, weight: .bold, design: .rounded))
+                            .font(.system(size: 12, weight: .bold, design: .rounded))
                             .tracking(1.2)
                             .foregroundStyle(.white.opacity(0.6))
                     } else {
                         HStack(spacing: 8) {
-                            Text("\(min(sessionsThisWeek, Self.weeklyGoal)) / \(Self.weeklyGoal)")
-                                .font(.qsNumber(20, weight: .black))
-                                .foregroundStyle(Color.routineGreen)
-                            Text("THIS WEEK")
-                                .font(.system(size: 14, weight: .bold, design: .rounded))
+                            Text("\(min(shownWeekCount, Self.weeklyGoal)) / \(Self.weeklyGoal)")
+                                .font(.qsNumber(28, weight: .black))
+                                .tracking(-1)
+                                .foregroundStyle(Self.weekMark)
+                                .lineLimit(1)
+                                .fixedSize(horizontal: true, vertical: false)
+                                .contentTransition(.numericText())
+                            Text("THIS\nWEEK")
+                                .font(.system(size: 11, weight: .bold, design: .rounded))
+                                .multilineTextAlignment(.leading)
                                 .tracking(1.2)
-                                .foregroundStyle(.white.opacity(0.6))
+                                .foregroundStyle(.white.opacity(0.8))
+                                .fixedSize(horizontal: true, vertical: true)
                         }
                     }
                 }
+                .frame(minWidth: 105, alignment: .leading)
                 if isCharacterEmpty {
                     Spacer(minLength: 0)
                     Image(systemName: "pencil")
-                        .font(.system(size: 16, weight: .semibold))
-                        .foregroundStyle(.white.opacity(0.85))
+                        .font(.system(size: 24, weight: .bold))
+                        .foregroundStyle(.white)
                         .frame(width: 28, height: 28)
                 } else {
                     weekMarks
                 }
             }
-            .padding(17)
+            .padding(.horizontal, 12)
+            .padding(.bottom, 4)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Self.characterCard)
-            .overlay {
-                RoundedRectangle(cornerRadius: 6, style: .continuous)
-                    .strokeBorder(Color.black.opacity(0.6), lineWidth: 1)
-            }
-            .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
         }
         .buttonStyle(.plain)
         .accessibilityLabel(
@@ -193,31 +287,105 @@ struct HomeViewNew: View {
 
     private var characterAvatar: some View {
         Color.clear
-            .frame(width: 64, height: 64)
+            .frame(width: 92, height: 133)
             .overlay {
-                CharacterGIFArt(name: "CharacterSession0")
-                    .frame(width: 120, height: 120)
-                    .offset(y: 10)
+                ZStack(alignment: .top) {
+                    RoundedRectangle(cornerRadius: 4, style: .continuous)
+                        .fill(Self.homeYellow)
+                        .frame(width: 78, height: 68)
+                        .overlay {
+                            RoundedRectangle(cornerRadius: 4, style: .continuous)
+                                .strokeBorder(Color.black, lineWidth: 1)
+                        }
+                        .offset(y: 65)
+
+                    CharacterGIFArt(name: "CharacterHome", fit: true)
+                        .frame(width: 289, height: 289)
+                }
+                .frame(width: 72, height: 133, alignment: .top)
+                .clipped()
             }
-            .background(Color.white.opacity(0.1))
-            .clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
-            .overlay {
-                RoundedRectangle(cornerRadius: 4, style: .continuous)
-                    .strokeBorder(Color.black, lineWidth: 1)
-            }
+        .accessibilityLabel("Character")
     }
 
     private var weekMarks: some View {
-        HStack(spacing: 12) {
+        HStack(spacing: 10) {
             ForEach(0..<Self.weeklyGoal, id: \.self) { index in
-                RoundedRectangle(cornerRadius: 2, style: .continuous)
-                    .fill(index < sessionsThisWeek ? Self.weekMark : Color.white.opacity(0.2))
-                    .frame(height: 28)
+                weeklyMark(filled: index < shownWeekCount)
             }
         }
-        .padding(.horizontal, 8)
-        .padding(.vertical, 16)
-        .frame(maxWidth: .infinity)
+    }
+
+    private func weeklyMark(filled: Bool) -> some View {
+        ZStack {
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .fill(Color(white: 0.73))
+                .frame(width: 38, height: 38)
+                .offset(y: 5)
+
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .fill(.white)
+                .frame(width: 38, height: 38)
+
+            RoundedRectangle(cornerRadius: 7, style: .continuous)
+                .fill(Color(white: 0.13))
+                .frame(width: 30, height: 30)
+                .overlay {
+                    RoundedRectangle(cornerRadius: 7, style: .continuous)
+                        .fill(Self.weekMark)
+                        .scaleEffect(filled ? 1 : 0.001)
+                }
+                .overlay {
+                    Image(systemName: "checkmark")
+                        .font(.system(size: 20, weight: .black))
+                        .foregroundStyle(.black)
+                        .scaleEffect(filled ? 1 : 0.4)
+                        .opacity(filled ? 1 : 0)
+                        .rotationEffect(.degrees(filled ? 0 : -16))
+                        .animation(
+                            .spring(response: 0.42, dampingFraction: 0.52).delay(filled ? 0.16 : 0),
+                            value: filled
+                        )
+                }
+                .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
+        }
+        .frame(width: 38, height: 38, alignment: .top)
+        .padding(.bottom, 4)
+    }
+
+    private func syncWeekMarks(animated: Bool) {
+        let target = min(sessionsThisWeek, Self.weeklyGoal)
+        if revealedWeekCount == nil {
+            revealedWeekCount = target
+            return
+        }
+        let current = revealedWeekCount ?? 0
+        guard target != current else { return }
+        if !animated || target < current {
+            weekMarkTask?.cancel()
+            revealedWeekCount = target
+            return
+        }
+        weekMarkTask?.cancel()
+        weekMarkTask = Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(380))
+            guard !Task.isCancelled, isVisible else { return }
+            var shown = current
+            while shown < target {
+                if shown != current {
+                    try? await Task.sleep(for: .milliseconds(220))
+                    guard !Task.isCancelled, isVisible else { return }
+                }
+                withAnimation(.smooth(duration: 0.52)) {
+                    shown += 1
+                    revealedWeekCount = shown
+                }
+                let hapticsOn = UserDefaults.standard.object(forKey: AppPreferenceKey.hapticsEnabled) as? Bool ?? true
+                if hapticsOn {
+                    UIImpactFeedbackGenerator(style: .soft).impactOccurred()
+                }
+            }
+        }
     }
 
     // MARK: - Routines
@@ -247,6 +415,7 @@ struct HomeViewNew: View {
         .buttonStyle(.glassProminent)
         .buttonBorderShape(.circle)
         .tint(Color.routineGreen.opacity(0.35))
+        .preferredColorScheme(.dark)
         .frame(maxWidth: .infinity)
         .accessibilityLabel("Add routine")
     }
@@ -329,22 +498,44 @@ private struct HomeTitleMark: View {
     var onTitleTap: () -> Void
 
     var body: some View {
-        VStack(spacing: 0) {
-            Button(action: onTitleTap) {
-                Image("HomeWordmark")
-                    .resizable()
-                    .scaledToFit()
-                    .frame(maxWidth: .infinity)
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("QuickSet")
-            .accessibilityHint("Opens the button lab")
-            Image("HomeRoutineBanner")
+        Button(action: onTitleTap) {
+            Image("HomeWordmark")
                 .resizable()
                 .scaledToFit()
-                .padding(.horizontal, 40)
-                .accessibilityLabel("Select your routine")
+                .frame(maxWidth: .infinity)
         }
+        .buttonStyle(.plain)
+        .accessibilityLabel("QuickSet")
+        .accessibilityHint("Opens the button lab")
+    }
+}
+
+private struct HomeCheckerStripe: View {
+    var square: CGFloat
+
+    private let yellow = Color(red: 251 / 255, green: 251 / 255, blue: 1 / 255)
+    private let dark = Color(red: 10 / 255, green: 11 / 255, blue: 14 / 255)
+
+    var body: some View {
+        Canvas { context, size in
+            let columns = Int(ceil(size.width / square))
+            let rows = Int(ceil(size.height / square))
+            for row in 0..<rows {
+                for column in 0..<columns {
+                    let color = (row + column).isMultiple(of: 2) ? yellow : dark
+                    context.fill(
+                        Path(CGRect(
+                            x: CGFloat(column) * square,
+                            y: CGFloat(row) * square,
+                            width: square,
+                            height: square
+                        )),
+                        with: .color(color)
+                    )
+                }
+            }
+        }
+        .clipped()
     }
 }
 

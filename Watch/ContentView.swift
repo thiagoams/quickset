@@ -8,6 +8,7 @@ struct ContentView: View {
   @State private var activeRoutine: WorkoutRoutine?
   @State private var didStartSession = false
   @State private var showingSession = false
+  @State private var celebrateWeekMark = false
 
   var body: some View {
     Group {
@@ -39,6 +40,7 @@ struct ContentView: View {
               }
             },
             onComplete: {
+              celebrateWeekMark = true
               endWorkout(keepingScreen: false)
             }
           )
@@ -53,7 +55,9 @@ struct ContentView: View {
             onOpen: openWorkout(routine:),
             activeSession: didStartSession ? activeRoutine : nil,
             onResumeSession: { showingSession = true },
-            onEndSession: { endWorkout(keepingScreen: false) }
+            onEndSession: { endWorkout(keepingScreen: false) },
+            celebrateWeekMark: celebrateWeekMark,
+            onWeekMarkConsumed: { celebrateWeekMark = false }
           )
         }
       }

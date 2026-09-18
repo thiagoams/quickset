@@ -8,10 +8,15 @@ final class PhoneSyncService: NSObject, WCSessionDelegate {
   static let shared = PhoneSyncService()
 
   private var routinesProvider: (() -> [WorkoutRoutine])?
+  private var weeklySessionsProvider: (() -> Int)?
   private var pendingRoutines: [WorkoutRoutine]?
 
-  func bind(routinesProvider: @escaping () -> [WorkoutRoutine]) {
+  func bind(
+    routinesProvider: @escaping () -> [WorkoutRoutine],
+    weeklySessionsProvider: @escaping () -> Int
+  ) {
     self.routinesProvider = routinesProvider
+    self.weeklySessionsProvider = weeklySessionsProvider
     Task { @MainActor in
       self.pushRoutines(routinesProvider())
     }
@@ -74,7 +79,7 @@ final class PhoneSyncService: NSObject, WCSessionDelegate {
     let routines = pendingRoutines ?? routinesProvider?() ?? []
     guard let data = try? JSONEncoder().encode(RoutinesWirePayload(routines: routines)) else { return }
     var ctx: [String: Any] = ["qsRoutines": data]
-    ctx.merge(Self.preferencesPayload()) { _, new in new }
+    ctx.merge(preferencesPayload()) { _, new in new }
     try? WCSession.default.updateApplicationContext(ctx)
     WCSession.default.transferUserInfo(ctx)
     // #region agent log
@@ -102,7 +107,7 @@ final class PhoneSyncService: NSObject, WCSessionDelegate {
     }
   }
 
-  private static func preferencesPayload() -> [String: Any] {
+  private func preferencesPayload() -> [String: Any] {
     let defaults = UserDefaults.standard
     let characterEnabled = defaults.object(forKey: AppPreferenceKey.characterEnabled) as? Bool ?? true
     let name = defaults.string(forKey: AppPreferenceKey.characterName) ?? CharacterDefaults.name
@@ -113,16 +118,17 @@ final class PhoneSyncService: NSObject, WCSessionDelegate {
       "qsCharacterName": name,
       "qsCharacterCatchphrase": catchphrase,
       "qsCharacterCategory": category,
+      "qsWeeklySessionCount": max(0, weeklySessionsProvider?() ?? 0),
     ]
   }
 
   private func routinesWireReply() -> [String: Any] {
     let routines = routinesProvider?() ?? pendingRoutines ?? []
     guard let data = try? JSONEncoder().encode(RoutinesWirePayload(routines: routines)) else {
-      return Self.preferencesPayload()
+      return preferencesPayload()
     }
     var reply: [String: Any] = ["qsRoutines": data]
-    reply.merge(Self.preferencesPayload()) { _, new in new }
+    reply.merge(preferencesPayload()) { _, new in new }
     return reply
   }
 

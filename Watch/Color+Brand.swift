@@ -158,6 +158,106 @@ extension Font {
     }
 }
 
+/// 3D set square from the iPhone session — shared with Watch.
+struct SessionSetMark: View {
+  enum Phase {
+    case upcoming, active, done
+  }
+
+  var phase: Phase
+  var number: Int
+  var size: CGFloat = 48
+  var fill: Color = Color(red: 0, green: 1, blue: 161 / 255)
+
+  private var inner: CGFloat { size * 44 / 56 }
+  private var shadowOffset: CGFloat { size * 7 / 56 }
+  private var outerRadius: CGFloat { size * 15 / 56 }
+  private var innerRadius: CGFloat { size * 10 / 56 }
+  private var glyphSize: CGFloat { size * 24 / 56 }
+
+  var body: some View {
+    let filled = phase != .upcoming
+    return ZStack {
+      RoundedRectangle(cornerRadius: outerRadius, style: .continuous)
+        .fill(Color(white: 0.73))
+        .frame(width: size, height: size)
+        .offset(y: shadowOffset)
+
+      RoundedRectangle(cornerRadius: outerRadius, style: .continuous)
+        .fill(.white)
+        .frame(width: size, height: size)
+
+      RoundedRectangle(cornerRadius: innerRadius, style: .continuous)
+        .fill(filled ? fill : Color(white: 0.13))
+        .frame(width: inner, height: inner)
+
+      if phase == .done {
+        Image(systemName: "checkmark")
+          .font(.qsNumber(glyphSize, weight: .bold))
+          .foregroundStyle(.black)
+      } else {
+        Text("\(number)")
+          .font(.qsNumber(glyphSize, weight: .bold))
+          .foregroundStyle(filled ? .black : .white)
+      }
+    }
+    .frame(width: size, height: size, alignment: .top)
+    .padding(.bottom, shadowOffset)
+  }
+}
+
+struct SessionSetCircles: View {
+  var count: Int
+  var completed: Int
+  var isResting: Bool = false
+  var size: CGFloat = 48
+  var showsLabel: Bool = true
+  var onSelect: (Int) -> Void = { _ in }
+
+  var body: some View {
+    VStack(spacing: size < 36 ? 4 : 8) {
+      if showsLabel {
+        Text("SETS")
+          .font(.system(size: 13, weight: .bold))
+          .tracking(1.4)
+          .foregroundStyle(.white.opacity(0.72))
+      }
+
+      HStack {
+        Spacer(minLength: 0)
+        HStack(spacing: size * 12 / 56) {
+          ForEach(0..<max(count, 1), id: \.self) { index in
+            Button {
+              onSelect(index)
+            } label: {
+              SessionSetMark(phase: phase(for: index), number: index + 1, size: size)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(accessibilityLabel(for: index))
+          }
+        }
+        Spacer(minLength: 0)
+      }
+    }
+  }
+
+  private func phase(for index: Int) -> SessionSetMark.Phase {
+    if index < completed {
+      if isResting, index == completed - 1 { return .active }
+      return .done
+    }
+    return .upcoming
+  }
+
+  private func accessibilityLabel(for index: Int) -> String {
+    switch phase(for: index) {
+    case .done: return "Set \(index + 1), completed"
+    case .active: return "Set \(index + 1), current"
+    case .upcoming: return "Set \(index + 1)"
+    }
+  }
+}
+
 extension View {
     /// Apple large title that collapses into the nav bar on scroll.
     /// White title on black chrome so `.tint(.brand)` doesn't turn it blue.

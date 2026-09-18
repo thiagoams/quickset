@@ -40,6 +40,8 @@ enum AppPreferenceKey {
   static let characterName = "qs.characterName"
   static let characterCatchphrase = "qs.characterCatchphrase"
   static let characterCategory = "qs.characterCategory"
+  /// Latest iPhone history count for the current calendar week, mirrored to Watch.
+  static let weeklySessionCount = "qs.weeklySessionCount"
   /// 0 = automatic (routine sets × 12 sessions). Any other value is a manual override.
   static let characterMonthlySetGoal = "qs.characterMonthlySetGoal"
   /// iCloud backup/sync for routines, history, and character. Default on.

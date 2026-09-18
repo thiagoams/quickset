@@ -13,6 +13,7 @@ struct WatchRestView: View {
   var sessionTargetSets: Int
   var speechToken: Int = 0
   var speechText: String = CharacterSpeechLine.start
+  var nextExerciseName: String? = nil
   var onRest: () -> Void
   var onSkip: () -> Void
   var onGoLift: () -> Void
@@ -23,9 +24,7 @@ struct WatchRestView: View {
   private var allSetsDone: Bool { completed >= exercise.targetSets }
 
   @EnvironmentObject private var hkManager: HealthKitManager
-  @AppStorage(AppPreferenceKey.characterName) private var characterName = "BENSINHO"
   @AppStorage(AppPreferenceKey.characterEnabled) private var characterEnabled = true
-  @State private var selectedPage = 0
   @State private var showBurst = false
   @State private var burstToken = 0
   @State private var burstDuration: TimeInterval = CharacterArt.watchRestOverlayDuration
@@ -63,28 +62,12 @@ struct WatchRestView: View {
     hkManager.heartRateZone?.onWhiteFill ?? .black
   }
 
-  private var completedSetInk: Color {
-    hkManager.heartRateZone?.markOnWhite ?? Color.brand
-  }
-
   private var zoneChromeScheme: ColorScheme {
     hkManager.heartRateZone?.usesDarkForeground == true ? .light : .dark
   }
 
   var body: some View {
-    Group {
-      if characterEnabled {
-        TabView(selection: $selectedPage) {
-          restPage
-            .tag(0)
-          characterPage
-            .tag(1)
-        }
-        .tabViewStyle(.verticalPage)
-      } else {
-        restPage
-      }
-    }
+    restPage
     .overlay {
       if characterEnabled, showBurst {
         WatchRestBurstOverlay(
@@ -138,10 +121,17 @@ struct WatchRestView: View {
   }
 
   private var restPage: some View {
-    VStack(spacing: 4) {
-      bpmRow
-
-      setRow
+    VStack(spacing: 6) {
+      SessionSetCircles(
+        count: exercise.targetSets,
+        completed: completed,
+        isResting: phase == .resting,
+        size: 28,
+        showsLabel: false,
+        onSelect: { index in
+          onUncompleteSet(index)
+        }
+      )
 
       Text(bigNumber)
         .font(.qsNumber(64, weight: .black))
@@ -154,69 +144,23 @@ struct WatchRestView: View {
         .animation(.linear(duration: 0.1), value: bigNumber)
         .frame(maxWidth: .infinity)
         .frame(height: 52)
+        .debugHeartRateZoneControl(hkManager)
 
       actionButton
+
+      if let nextExerciseName, !nextExerciseName.isEmpty {
+        Text("Next: \(nextExerciseName)")
+          .font(.system(size: 11, weight: .semibold))
+          .foregroundStyle(zoneForeground.opacity(0.7))
+          .lineLimit(1)
+          .minimumScaleFactor(0.7)
+          .frame(maxWidth: .infinity)
+      }
     }
     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
     .animation(.easeInOut(duration: 0.2), value: phase)
     .containerBackground(zoneColor, for: .navigation)
-    // Force chrome redraw when zone changes mid-rest (watchOS can cache backgrounds).
     .id(hkManager.heartRateZone?.rawValue ?? -1)
-  }
-
-  private var characterPage: some View {
-    CharacterProgressCard(
-      name: characterName,
-      progress: CharacterProgress(
-        completedSets: sessionCompletedSets,
-        totalSets: sessionTargetSets
-      ),
-      heartRate: hkManager.heartRate,
-      zone: hkManager.heartRateZone,
-      style: .watch,
-      activeCalories: hkManager.activeCalories,
-      restStartedAt: restTimer.isActive ? restTimer.startedAt : nil,
-      startSpeechToken: speechToken,
-      speechText: speechText
-    )
-    .containerBackground(Color.characterPurple, for: .navigation)
-  }
-
-  private var setRow: some View {
-    HStack(spacing: 8) {
-      ForEach(0..<exercise.targetSets, id: \.self) { i in
-        setSquare(index: i)
-      }
-    }
-    .id("\(completed)-\(phase)")
-  }
-
-  private func setSquare(index: Int) -> some View {
-    // Log Set increments `completed` immediately, then rest runs for that set.
-    // During rest the active square is outlined, not filled; it turns white when rest ends.
-    let restingIndex = (phase == .resting && completed > 0) ? completed - 1 : nil
-    let done = index < completed && index != restingIndex
-    let isRestingSet = index == restingIndex
-
-    return Button {
-      guard done else { return }
-      onUncompleteSet(index)
-    } label: {
-      Text("\(index + 1)")
-        .font(.qsNumber(17))
-        .foregroundStyle(done ? completedSetInk : zoneForeground)
-        .frame(width: 30, height: 30)
-        .background(done ? Color.white : zoneForeground.opacity(0.25))
-        .clipShape(RoundedRectangle(cornerRadius: 8))
-        .overlay {
-          if isRestingSet {
-            RoundedRectangle(cornerRadius: 8)
-              .strokeBorder(zoneForeground, lineWidth: 2)
-          }
-        }
-    }
-    .buttonStyle(.plain)
-    .allowsHitTesting(done)
   }
 
   @ViewBuilder
@@ -224,75 +168,44 @@ struct WatchRestView: View {
     switch phase {
     case .idle:
       if allSetsDone {
-        HStack(alignment: .center, spacing: 6) {
-          Image(systemName: "checkmark")
-          Text("Completed")
-        }
-        .font(.body.bold())
-        .foregroundStyle(onWhite)
-        .frame(maxWidth: .infinity)
-        .padding(.vertical, 10)
-        .background(.white)
-        .clipShape(RoundedRectangle(cornerRadius: 10))
+        QSGlassButton(
+          title: "Completed",
+          systemImage: "checkmark",
+          tint: .white,
+          ink: onWhite,
+          controlSize: .regular
+        ) {}
+        .disabled(true)
       } else {
-        Button(action: onRest) {
-          HStack(alignment: .center, spacing: 6) {
-            Image(systemName: "dumbbell.fill")
-            Text("Log Set")
-          }
-          .font(.body.bold())
-          .foregroundStyle(onWhite)
-          .frame(maxWidth: .infinity)
-          .padding(.vertical, 10)
-          .background(.white)
-          .clipShape(RoundedRectangle(cornerRadius: 10))
-        }
-        .buttonStyle(.plain)
+        QSGlassButton(
+          title: "Log Set",
+          systemImage: "play.fill",
+          tint: .white,
+          ink: onWhite,
+          controlSize: .regular,
+          action: onRest
+        )
       }
 
     case .resting:
-      Button(action: onSkip) {
-        Text("Skip Rest")
-          .font(.body.bold())
-          .foregroundStyle(zoneForeground)
-          .frame(maxWidth: .infinity)
-          .padding(.vertical, 10)
-          .overlay {
-            RoundedRectangle(cornerRadius: 10)
-              .strokeBorder(zoneForeground, lineWidth: 1.5)
-          }
-      }
-      .buttonStyle(.plain)
+      QSGlassButton(
+        title: "Skip Rest",
+        systemImage: "forward.fill",
+        tint: .white,
+        ink: onWhite,
+        controlSize: .regular,
+        action: onSkip
+      )
 
     case .finished:
-      Text("GO LIFT")
-        .font(.title3.weight(.black))
-        .fontWidth(.compressed)
-        .foregroundStyle(onWhite)
-        .frame(maxWidth: .infinity)
-        .padding(.vertical, 8)
-        .background(.white)
-        .clipShape(RoundedRectangle(cornerRadius: 10))
+      QSGlassButton(
+        title: "GO LIFT",
+        tint: .white,
+        ink: onWhite,
+        controlSize: .regular
+      ) {}
+      .disabled(true)
     }
-  }
-
-  private var bpmRow: some View {
-    HStack(spacing: 2) {
-      Image(systemName: "heart.fill")
-        .font(.caption2.bold())
-        .foregroundStyle(zoneForeground.opacity(0.85))
-      Text("\(bpmText) BPM")
-        .font(.qsNumber(13))
-        .monospacedDigit()
-        .foregroundStyle(zoneForeground)
-        .lineLimit(1)
-    }
-    .frame(maxWidth: .infinity)
-    .debugHeartRateZoneControl(hkManager)
-  }
-
-  private var bpmText: String {
-    hkManager.heartRate?.safeDisplayInt(cap: 300).map(String.init) ?? "--"
   }
 }
 
@@ -434,27 +347,22 @@ struct WatchFreeRestView: View {
         .frame(height: 52)
 
       if isResting {
-        Button(action: onSkip) {
-          Text("Skip Rest")
-            .font(.body.bold())
-            .foregroundStyle(zoneForeground)
-            .frame(maxWidth: .infinity)
-            .padding(.vertical, 10)
-            .overlay {
-              RoundedRectangle(cornerRadius: 10)
-                .strokeBorder(zoneForeground, lineWidth: 1.5)
-            }
-        }
-        .buttonStyle(.plain)
+        QSGlassButton(
+          title: "Skip Rest",
+          systemImage: "forward.fill",
+          tint: .white,
+          ink: onWhite,
+          controlSize: .regular,
+          action: onSkip
+        )
       } else if isFinished {
-        Text("GO LIFT")
-          .font(.title3.weight(.black))
-          .fontWidth(.compressed)
-          .foregroundStyle(onWhite)
-          .frame(maxWidth: .infinity)
-          .padding(.vertical, 8)
-          .background(.white)
-          .clipShape(RoundedRectangle(cornerRadius: 10))
+        QSGlassButton(
+          title: "GO LIFT",
+          tint: .white,
+          ink: onWhite,
+          controlSize: .regular
+        ) {}
+        .disabled(true)
       }
 
       HStack(spacing: 2) {

@@ -41,7 +41,85 @@ struct AppDefinition: App {
     var body: some Scene {
         WindowGroup {
             ContentView()
+                .preferredColorScheme(.dark)
                 .persistentSystemOverlays(.visible)
+        }
+    }
+}
+
+/// Black status-bar items on the yellow home chrome only. Does not change
+/// SwiftUI color scheme, so History/Settings/glass buttons stay dark.
+enum StatusBarAppearance {
+    static var homeTabSelected = true
+    static var homeChromeVisible = true
+    /// Yellow header is still under the status bar. Scrolls away with the stripe.
+    static var homeYellowUnderStatusBar = true
+
+    static var wantsDarkContent: Bool {
+        homeTabSelected && homeChromeVisible && homeYellowUnderStatusBar
+    }
+
+    static func setHomeTabSelected(_ selected: Bool) {
+        homeTabSelected = selected
+        refresh()
+    }
+
+    static func setHomeChromeVisible(_ visible: Bool) {
+        homeChromeVisible = visible
+        refresh()
+    }
+
+    static func setHomeYellowUnderStatusBar(_ under: Bool) {
+        guard homeYellowUnderStatusBar != under else { return }
+        homeYellowUnderStatusBar = under
+        refresh()
+    }
+
+    static var windowTopInset: CGFloat {
+        let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+        let window = scenes.flatMap(\.windows).first(where: \.isKeyWindow)
+            ?? scenes.first?.windows.first
+        return window?.safeAreaInsets.top ?? 59
+    }
+
+    static func refresh() {
+        for scene in UIApplication.shared.connectedScenes {
+            guard let windowScene = scene as? UIWindowScene else { continue }
+            for window in windowScene.windows {
+                guard let root = window.rootViewController else { continue }
+                installIfNeeded(on: root)
+                UIView.animate(withDuration: 0.2) {
+                    root.setNeedsStatusBarAppearanceUpdate()
+                }
+            }
+        }
+    }
+
+    private static var installedClasses = Set<ObjectIdentifier>()
+
+    private static func installIfNeeded(on root: UIViewController) {
+        let cls: AnyClass = type(of: root)
+        let key = ObjectIdentifier(cls)
+        guard !installedClasses.contains(key) else { return }
+        installedClasses.insert(key)
+
+        let styleSel = #selector(getter: UIViewController.preferredStatusBarStyle)
+        let styleBlock: @convention(block) (UIViewController) -> UIStatusBarStyle = { _ in
+            StatusBarAppearance.wantsDarkContent ? .darkContent : .lightContent
+        }
+        addOverride(cls, selector: styleSel, imp: imp_implementationWithBlock(styleBlock), types: "i@:")
+
+        let childSel = #selector(getter: UIViewController.childForStatusBarStyle)
+        let childBlock: @convention(block) (UIViewController) -> UIViewController? = { vc in
+            vc.presentedViewController
+        }
+        addOverride(cls, selector: childSel, imp: imp_implementationWithBlock(childBlock), types: "@@:")
+    }
+
+    private static func addOverride(_ cls: AnyClass, selector: Selector, imp: IMP, types: UnsafePointer<CChar>) {
+        if !class_addMethod(cls, selector, imp, types),
+           let method = class_getInstanceMethod(cls, selector) {
+            method_setImplementation(method, imp)
         }
     }
 }
@@ -98,6 +176,7 @@ private final class NumberPadField: UITextField {
 struct NumberPadTextField: UIViewRepresentable {
   @Binding var text: String
   var keyboard: UIKeyboardType
+  var fontSize: CGFloat = 17
   var onEditingChanged: (Bool) -> Void = { _ in }
 
   func makeCoordinator() -> Coordinator {
@@ -115,7 +194,7 @@ struct NumberPadTextField: UIViewRepresentable {
     field.backgroundColor = .clear
     field.autocorrectionType = .no
     field.spellCheckingType = .no
-    field.font = Self.numberFont
+    field.font = Self.numberFont(size: fontSize)
     field.text = text
     field.addTarget(context.coordinator, action: #selector(Coordinator.changed(_:)), for: .editingChanged)
     field.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
@@ -129,15 +208,19 @@ struct NumberPadTextField: UIViewRepresentable {
     if field.keyboardType != keyboard {
       field.keyboardType = keyboard
     }
+    let font = Self.numberFont(size: fontSize)
+    if field.font != font {
+      field.font = font
+    }
     if !field.isFirstResponder, field.text != text {
       field.text = text
     }
   }
 
-  private static var numberFont: UIFont {
-    let base = UIFont.systemFont(ofSize: 17, weight: .bold)
+  private static func numberFont(size: CGFloat) -> UIFont {
+    let base = UIFont.systemFont(ofSize: size, weight: .bold)
     guard let rounded = base.fontDescriptor.withDesign(.rounded) else { return base }
-    return UIFont(descriptor: rounded, size: 17)
+    return UIFont(descriptor: rounded, size: size)
   }
 
   final class Coordinator: NSObject, UITextFieldDelegate {

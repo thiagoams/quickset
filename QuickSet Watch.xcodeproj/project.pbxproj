@@ -40,6 +40,8 @@
 		C4A1AC7E1D00000000000044 /* CharacterSession0.gif in Resources */ = {isa = PBXBuildFile; fileRef = C4A1AC7E1D00000000000041 /* CharacterSession0.gif */; };
 		C4A1AC7E1D00000000000052 /* CharacterRest.gif in Resources */ = {isa = PBXBuildFile; fileRef = C4A1AC7E1D00000000000051 /* CharacterRest.gif */; };
 		C4A1AC7E1D00000000000054 /* CharacterRest.gif in Resources */ = {isa = PBXBuildFile; fileRef = C4A1AC7E1D00000000000051 /* CharacterRest.gif */; };
+		C4A1AC7E1D00000000000062 /* CharacterHome.gif in Resources */ = {isa = PBXBuildFile; fileRef = C4A1AC7E1D00000000000061 /* CharacterHome.gif */; };
+		C4A1AC7E1D00000000000064 /* CharacterHome.gif in Resources */ = {isa = PBXBuildFile; fileRef = C4A1AC7E1D00000000000061 /* CharacterHome.gif */; };
 		D76E332633DD4D509813E7B7 /* WatchRestView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1E31404DAF34B1C9D32BAFA /* WatchRestView.swift */; };
 		D9DB4BA23C9D82FCE77D6E1C /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3E200BF5C902F3595C7DA58B /* SettingsView.swift */; };
 		DD75D4D52FB75ECE00D0252F /* Color+Brand.swift in Sources */ = {isa = PBXBuildFile; fileRef = DD75D4D42FB75ECE00D0252F /* Color+Brand.swift */; };
@@ -49,6 +51,7 @@
 		R03R03R03R03R03R03R03B01 /* FocusedWorkoutChrome.swift in Sources */ = {isa = PBXBuildFile; fileRef = R03R03R03R03R03R03R03F01 /* FocusedWorkoutChrome.swift */; };
 		R04R04R04R04R04R04R04B01 /* ButtonCatalogView.swift in Sources */ = {isa = PBXBuildFile; fileRef = R04R04R04R04R04R04R04F01 /* ButtonCatalogView.swift */; };
 		R05R05R05R05R05R05R05B01 /* QSGlassButton.swift in Sources */ = {isa = PBXBuildFile; fileRef = R05R05R05R05R05R05R05F01 /* QSGlassButton.swift */; };
+		R05R05R05R05R05R05R05B02 /* QSGlassButton.swift in Sources */ = {isa = PBXBuildFile; fileRef = R05R05R05R05R05R05R05F01 /* QSGlassButton.swift */; };
 		DDD808F73017C2BA00A625E9 /* TileEntrance.swift in Sources */ = {isa = PBXBuildFile; fileRef = DDD808F63017C2B700A625E9 /* TileEntrance.swift */; };
 		E1E1E1E1E1E1E1E1E1E1E1E02 /* PhoneSyncService.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1E1E1E1E1E1E1E1E1E1E1E01 /* PhoneSyncService.swift */; };
 		E2E2E2E2E2E2E2E2E2E2E2E02 /* WatchSyncService.swift in Sources */ = {isa = PBXBuildFile; fileRef = E2E2E2E2E2E2E2E2E2E2E2E01 /* WatchSyncService.swift */; };
@@ -158,6 +161,7 @@
 		C4A1AC7E1D00000000000031 /* RoutineCSV.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RoutineCSV.swift; sourceTree = "<group>"; };
 		C4A1AC7E1D00000000000041 /* CharacterSession0.gif */ = {isa = PBXFileReference; lastKnownFileType = image.gif; path = CharacterSession0.gif; sourceTree = "<group>"; };
 		C4A1AC7E1D00000000000051 /* CharacterRest.gif */ = {isa = PBXFileReference; lastKnownFileType = image.gif; path = CharacterRest.gif; sourceTree = "<group>"; };
+		C4A1AC7E1D00000000000061 /* CharacterHome.gif */ = {isa = PBXFileReference; lastKnownFileType = image.gif; path = CharacterHome.gif; sourceTree = "<group>"; };
 		C5CD843A4B891AB1DDCDA7A8 /* QuickSet Watch.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "QuickSet Watch.app"; sourceTree = BUILT_PRODUCTS_DIR; };
 		DB1920AA4688C8F40D981B2E /* WorkoutStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkoutStore.swift; sourceTree = "<group>"; };
 		DD75D4D42FB75ECE00D0252F /* Color+Brand.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Color+Brand.swift"; sourceTree = "<group>"; };
@@ -265,6 +269,7 @@
 			children = (
 				C4A1AC7E1D00000000000041 /* CharacterSession0.gif */,
 				C4A1AC7E1D00000000000051 /* CharacterRest.gif */,
+				C4A1AC7E1D00000000000061 /* CharacterHome.gif */,
 			);
 			path = CharacterArt;
 			sourceTree = "<group>";
@@ -439,6 +444,7 @@
 				F41E2161492E193F59E57CDC /* Assets.xcassets in Resources */,
 				C4A1AC7E1D00000000000042 /* CharacterSession0.gif in Resources */,
 				C4A1AC7E1D00000000000052 /* CharacterRest.gif in Resources */,
+				C4A1AC7E1D00000000000062 /* CharacterHome.gif in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -449,6 +455,7 @@
 				B96910E3A8FFEB01B28F2381 /* Assets.xcassets in Resources */,
 				C4A1AC7E1D00000000000044 /* CharacterSession0.gif in Resources */,
 				C4A1AC7E1D00000000000054 /* CharacterRest.gif in Resources */,
+				C4A1AC7E1D00000000000064 /* CharacterHome.gif in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -518,6 +525,7 @@
 				W33W33W33W33W33W33W33W02 /* WatchOnboardingView.swift in Sources */,
 				D76E332633DD4D509813E7B7 /* WatchRestView.swift in Sources */,
 				C4A1AC7E1D00000000000003 /* CharacterCard.swift in Sources */,
+				R05R05R05R05R05R05R05B02 /* QSGlassButton.swift in Sources */,
 				C4A1AC7E1D00000000000013 /* WorkoutCelebration.swift in Sources */,
 				A11A11A11A11A11A11A11A02 /* WatchAppDelegate.swift in Sources */,
 				47995430CF4E265F263F17B3 /* WatchSessionView.swift in Sources */,

@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Product CTA: iOS 26 glass prominent, radius 20, Dynamic Type.
+/// Product CTA: iOS 26 / watchOS 26 glass prominent, radius 20, Dynamic Type.
 struct QSGlassButton: View {
   var title: String
   var systemImage: String? = nil
@@ -19,11 +19,23 @@ struct QSGlassButton: View {
       }
     }
     .font(.headline.weight(.bold))
-    .buttonStyle(.glassProminent)
+    .modifier(QSGlassChrome())
     .buttonBorderShape(.roundedRectangle(radius: radius))
-    .buttonSizing(.flexible)
     .controlSize(controlSize)
     .tint(tint)
     .foregroundStyle(ink)
+  }
+}
+
+private struct QSGlassChrome: ViewModifier {
+  func body(content: Content) -> some View {
+    if #available(iOS 26.0, watchOS 26.0, *) {
+      content
+        .buttonStyle(.glassProminent)
+        .buttonSizing(.flexible)
+    } else {
+      content
+        .buttonStyle(.borderedProminent)
+    }
   }
 }

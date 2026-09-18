@@ -18,6 +18,15 @@ class WorkoutStore {
     migrateClearSeedIfNeeded()
   }
 
+#if DEBUG
+  /// Xcode canvas only — temp file, never the on-device save.
+  init(previewRoutine: WorkoutRoutine) {
+    storeURL = FileManager.default.temporaryDirectory.appendingPathComponent("quickset_preview.json")
+    routines = [previewRoutine]
+    activeSession = WorkoutSession(routineId: previewRoutine.id, routineName: previewRoutine.name)
+  }
+#endif
+
   private func migrateClearSeedIfNeeded() {
     guard !UserDefaults.standard.bool(forKey: Self.clearedSeedKey) else { return }
     routines = []

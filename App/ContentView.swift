@@ -27,23 +27,7 @@ struct ContentView: View {
   }
 
   private var mainApp: some View {
-    TabView(selection: $selectedTab) {
-      HomeViewNew(
-        store: store,
-        onStart: startWorkout(routine:),
-        onShowHistory: { selectedTab = .history }
-      )
-        .tabItem { Label("Home", systemImage: "house") }
-        .tag(AppTab.home)
-
-      HistoryView()
-        .tabItem { Label("History", systemImage: "clock") }
-        .tag(AppTab.history)
-
-      SettingsView()
-        .tabItem { Label("Settings", systemImage: "gearshape") }
-        .tag(AppTab.settings)
-    }
+    tabRoot
     .tint(.brand)
     .fullScreenCover(item: $presentedWorkout) { presented in
       workoutCover(presented)
@@ -53,12 +37,17 @@ struct ContentView: View {
     .persistentSystemOverlays(.visible)
     .environment(store)
     .environmentObject(hkManager)
-    .onAppear { _ = WorkoutLiveActivityController.shared }
+    .onAppear {
+      _ = WorkoutLiveActivityController.shared
+      syncHomeStatusBar()
+    }
+    .onChange(of: selectedTab) { _, _ in syncHomeStatusBar() }
+    .onChange(of: presentedWorkout?.id) { _, _ in syncHomeStatusBar() }
     .task {
       // CloudSyncService.shared.bind(store: store)
       // Defer Watch sync so the UI paints first on physical devices (WC can block on launch).
       try? await Task.sleep(for: .milliseconds(400))
-      PhoneSyncService.shared.bind { store.routines }
+      bindPhoneSync()
       PhoneSyncService.shared.activate()
     }
     .onChange(of: scenePhase) { _, phase in
@@ -98,6 +87,35 @@ struct ContentView: View {
         leaveDeletedRoutine(sessionId)
       }
     }
+    .onChange(of: store.sessions.count) { _, _ in
+      PhoneSyncService.shared.pushPreferences()
+    }
+  }
+
+  private var tabRoot: some View {
+    TabView(selection: $selectedTab) {
+      HomeViewNew(
+        store: store,
+        onStart: startWorkout(routine:),
+        onShowHistory: { selectedTab = .history },
+        isVisible: selectedTab == .home && presentedWorkout == nil
+      )
+        .tabItem { Label("Home", systemImage: "house") }
+        .tag(AppTab.home)
+
+      HistoryView()
+        .tabItem { Label("History", systemImage: "clock") }
+        .tag(AppTab.history)
+
+      SettingsView()
+        .tabItem { Label("Settings", systemImage: "gearshape") }
+        .tag(AppTab.settings)
+    }
+    .preferredColorScheme(.dark)
+  }
+
+  private func syncHomeStatusBar() {
+    StatusBarAppearance.setHomeTabSelected(selectedTab == .home && presentedWorkout == nil)
   }
 
   private func workoutCover(_ presented: PresentedWorkout) -> some View {
@@ -127,11 +145,21 @@ struct ContentView: View {
   private func finishOnboarding() async {
     await hkManager.requestAuthorization()
     await AppPermissions.requestNotifications()
-    PhoneSyncService.shared.bind { store.routines }
+    bindPhoneSync()
     PhoneSyncService.shared.activate()
     PhoneSyncService.shared.pushRoutines(store.routines)
     PhoneSyncService.shared.pushPreferences()
     onboardingCompleted = true
+  }
+
+  private func bindPhoneSync() {
+    PhoneSyncService.shared.bind(
+      routinesProvider: { store.routines },
+      weeklySessionsProvider: {
+        let start = Calendar.current.dateInterval(of: .weekOfYear, for: Date())?.start ?? Date()
+        return store.sessions.filter { ($0.endDate ?? $0.startDate) >= start }.count
+      }
+    )
   }
 
   /// Blue home tile — resume if anything is live; otherwise start the next routine.

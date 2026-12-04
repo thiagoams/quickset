@@ -1,0 +1,40 @@
+{
+  "source": "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/App/LiveActivity/StartRestLiveIntent.swift",
+  "tables": {
+    "Localizable": [
+      {
+        "comment": "",
+        "key": "Start Rest",
+        "location": {
+          "startingColumn": 47,
+          "startingLine": 6
+        }
+      },
+      {
+        "comment": "",
+        "key": "Log the set and start the rest timer.",
+        "location": {
+          "startingColumn": 47,
+          "startingLine": 7
+        }
+      },
+      {
+        "comment": "",
+        "key": "Skip Rest",
+        "location": {
+          "startingColumn": 47,
+          "startingLine": 18
+        }
+      },
+      {
+        "comment": "",
+        "key": "Skip the rest timer and continue.",
+        "location": {
+          "startingColumn": 47,
+          "startingLine": 19
+        }
+      }
+    ]
+  },
+  "version": 1
+}

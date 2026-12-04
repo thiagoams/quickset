@@ -1,0 +1,23 @@
+{
+  "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/App/CharacterCard.swift" : {
+    "const-values" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-iphonesimulator/QuickSet.build/Objects-normal/arm64/CharacterCard.swiftconstvalues",
+    "dependencies" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-iphonesimulator/QuickSet.build/Objects-normal/arm64/CharacterCard.d",
+    "diagnostics" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-iphonesimulator/QuickSet.build/Objects-normal/arm64/CharacterCard.dia",
+    "object" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-iphonesimulator/QuickSet.build/Objects-normal/arm64/CharacterCard.o",
+    "swift-dependencies" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-iphonesimulator/QuickSet.build/Objects-normal/arm64/CharacterCard.swiftdeps"
+  },
+  "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/App/OnboardingView.swift" : {
+    "const-values" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-iphonesimulator/QuickSet.build/Objects-normal/arm64/OnboardingView.swiftconstvalues",
+    "dependencies" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-iphonesimulator/QuickSet.build/Objects-normal/arm64/OnboardingView.d",
+    "diagnostics" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-iphonesimulator/QuickSet.build/Objects-normal/arm64/OnboardingView.dia",
+    "object" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-iphonesimulator/QuickSet.build/Objects-normal/arm64/OnboardingView.o",
+    "swift-dependencies" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-iphonesimulator/QuickSet.build/Objects-normal/arm64/OnboardingView.swiftdeps"
+  },
+  "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/App/iCloudSync.swift" : {
+    "const-values" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-iphonesimulator/QuickSet.build/Objects-normal/arm64/iCloudSync.swiftconstvalues",
+    "dependencies" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-iphonesimulator/QuickSet.build/Objects-normal/arm64/iCloudSync.d",
+    "diagnostics" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-iphonesimulator/QuickSet.build/Objects-normal/arm64/iCloudSync.dia",
+    "object" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-iphonesimulator/QuickSet.build/Objects-normal/arm64/iCloudSync.o",
+    "swift-dependencies" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-iphonesimulator/QuickSet.build/Objects-normal/arm64/iCloudSync.swiftdeps"
+  }
+}

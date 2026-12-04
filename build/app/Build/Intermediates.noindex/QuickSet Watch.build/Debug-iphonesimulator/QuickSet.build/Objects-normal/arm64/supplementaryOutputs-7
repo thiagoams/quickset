@@ -1,0 +1,23 @@
+{
+  "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/App/AppPreferences.swift" : {
+    "const-values" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-iphonesimulator/QuickSet.build/Objects-normal/arm64/AppPreferences.swiftconstvalues",
+    "dependencies" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-iphonesimulator/QuickSet.build/Objects-normal/arm64/AppPreferences.d",
+    "diagnostics" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-iphonesimulator/QuickSet.build/Objects-normal/arm64/AppPreferences.dia",
+    "object" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-iphonesimulator/QuickSet.build/Objects-normal/arm64/AppPreferences.o",
+    "swift-dependencies" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-iphonesimulator/QuickSet.build/Objects-normal/arm64/AppPreferences.swiftdeps"
+  },
+  "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/App/RoutineCSV.swift" : {
+    "const-values" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-iphonesimulator/QuickSet.build/Objects-normal/arm64/RoutineCSV.swiftconstvalues",
+    "dependencies" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-iphonesimulator/QuickSet.build/Objects-normal/arm64/RoutineCSV.d",
+    "diagnostics" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-iphonesimulator/QuickSet.build/Objects-normal/arm64/RoutineCSV.dia",
+    "object" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-iphonesimulator/QuickSet.build/Objects-normal/arm64/RoutineCSV.o",
+    "swift-dependencies" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-iphonesimulator/QuickSet.build/Objects-normal/arm64/RoutineCSV.swiftdeps"
+  },
+  "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/App/SettingsView.swift" : {
+    "const-values" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-iphonesimulator/QuickSet.build/Objects-normal/arm64/SettingsView.swiftconstvalues",
+    "dependencies" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-iphonesimulator/QuickSet.build/Objects-normal/arm64/SettingsView.d",
+    "diagnostics" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-iphonesimulator/QuickSet.build/Objects-normal/arm64/SettingsView.dia",
+    "object" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-iphonesimulator/QuickSet.build/Objects-normal/arm64/SettingsView.o",
+    "swift-dependencies" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-iphonesimulator/QuickSet.build/Objects-normal/arm64/SettingsView.swiftdeps"
+  }
+}

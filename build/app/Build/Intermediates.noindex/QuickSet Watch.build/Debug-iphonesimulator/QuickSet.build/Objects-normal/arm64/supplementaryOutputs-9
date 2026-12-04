@@ -1,0 +1,23 @@
+{
+  "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/App/WorkoutCelebration.swift" : {
+    "const-values" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-iphonesimulator/QuickSet.build/Objects-normal/arm64/WorkoutCelebration.swiftconstvalues",
+    "dependencies" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-iphonesimulator/QuickSet.build/Objects-normal/arm64/WorkoutCelebration.d",
+    "diagnostics" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-iphonesimulator/QuickSet.build/Objects-normal/arm64/WorkoutCelebration.dia",
+    "object" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-iphonesimulator/QuickSet.build/Objects-normal/arm64/WorkoutCelebration.o",
+    "swift-dependencies" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-iphonesimulator/QuickSet.build/Objects-normal/arm64/WorkoutCelebration.swiftdeps"
+  },
+  "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/App/WorkoutMusicShare.swift" : {
+    "const-values" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-iphonesimulator/QuickSet.build/Objects-normal/arm64/WorkoutMusicShare.swiftconstvalues",
+    "dependencies" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-iphonesimulator/QuickSet.build/Objects-normal/arm64/WorkoutMusicShare.d",
+    "diagnostics" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-iphonesimulator/QuickSet.build/Objects-normal/arm64/WorkoutMusicShare.dia",
+    "object" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-iphonesimulator/QuickSet.build/Objects-normal/arm64/WorkoutMusicShare.o",
+    "swift-dependencies" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-iphonesimulator/QuickSet.build/Objects-normal/arm64/WorkoutMusicShare.swiftdeps"
+  },
+  "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/App/WorkoutSessionView.swift" : {
+    "const-values" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-iphonesimulator/QuickSet.build/Objects-normal/arm64/WorkoutSessionView.swiftconstvalues",
+    "dependencies" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-iphonesimulator/QuickSet.build/Objects-normal/arm64/WorkoutSessionView.d",
+    "diagnostics" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-iphonesimulator/QuickSet.build/Objects-normal/arm64/WorkoutSessionView.dia",
+    "object" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-iphonesimulator/QuickSet.build/Objects-normal/arm64/WorkoutSessionView.o",
+    "swift-dependencies" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-iphonesimulator/QuickSet.build/Objects-normal/arm64/WorkoutSessionView.swiftdeps"
+  }
+}

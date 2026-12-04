@@ -1,0 +1,80 @@
+{
+  "source": "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/LiveActivityWidget/WorkoutLiveActivityWidget.swift",
+  "tables": {
+    "Localizable": [
+      {
+        "comment": "",
+        "key": "%lld/%lld",
+        "location": {
+          "startingColumn": 16,
+          "startingLine": 22
+        }
+      },
+      {
+        "comment": "",
+        "key": "%lld/%lld",
+        "location": {
+          "startingColumn": 12,
+          "startingLine": 151
+        }
+      },
+      {
+        "comment": "",
+        "key": "%lld/%lld",
+        "location": {
+          "startingColumn": 14,
+          "startingLine": 50
+        }
+      },
+      {
+        "comment": "",
+        "key": "WORKOUT DONE",
+        "location": {
+          "startingColumn": 12,
+          "startingLine": 91
+        }
+      },
+      {
+        "comment": "",
+        "key": "GO LIFT",
+        "location": {
+          "startingColumn": 12,
+          "startingLine": 121
+        }
+      },
+      {
+        "comment": "",
+        "key": "%lld/%lld",
+        "location": {
+          "startingColumn": 12,
+          "startingLine": 81
+        }
+      },
+      {
+        "comment": "",
+        "key": "RESTING",
+        "location": {
+          "startingColumn": 16,
+          "startingLine": 98
+        }
+      },
+      {
+        "comment": "",
+        "key": "Skip Rest",
+        "location": {
+          "startingColumn": 17,
+          "startingLine": 111
+        }
+      },
+      {
+        "comment": "",
+        "key": "Rest %llds",
+        "location": {
+          "startingColumn": 16,
+          "startingLine": 131
+        }
+      }
+    ]
+  },
+  "version": 1
+}

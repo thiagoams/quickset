@@ -1,0 +1,39 @@
+{
+  "" : {
+    "diagnostics" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-watchsimulator/QuickSet Watch Widgets.build/Objects-normal/arm64/QuickSet Watch Widgets-primary.dia",
+    "emit-module-dependencies" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-watchsimulator/QuickSet Watch Widgets.build/Objects-normal/arm64/QuickSet Watch Widgets-primary-emit-module.d",
+    "emit-module-diagnostics" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-watchsimulator/QuickSet Watch Widgets.build/Objects-normal/arm64/QuickSet Watch Widgets-primary-emit-module.dia",
+    "pch" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-watchsimulator/QuickSet Watch Widgets.build/Objects-normal/arm64/QuickSet Watch Widgets-primary-Bridging-header.pch",
+    "swift-dependencies" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-watchsimulator/QuickSet Watch Widgets.build/Objects-normal/arm64/QuickSet Watch Widgets-primary.swiftdeps"
+  },
+  "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/Watch/RestTimerComplicationBridge.swift" : {
+    "const-values" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-watchsimulator/QuickSet Watch Widgets.build/Objects-normal/arm64/RestTimerComplicationBridge.swiftconstvalues",
+    "dependencies" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-watchsimulator/QuickSet Watch Widgets.build/Objects-normal/arm64/RestTimerComplicationBridge.d",
+    "diagnostics" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-watchsimulator/QuickSet Watch Widgets.build/Objects-normal/arm64/RestTimerComplicationBridge.dia",
+    "index-unit-output-path" : "/QuickSet Watch.build/Debug-watchsimulator/QuickSet Watch Widgets.build/Objects-normal/arm64/RestTimerComplicationBridge.o",
+    "llvm-bc" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-watchsimulator/QuickSet Watch Widgets.build/Objects-normal/arm64/RestTimerComplicationBridge.bc",
+    "object" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-watchsimulator/QuickSet Watch Widgets.build/Objects-normal/arm64/RestTimerComplicationBridge.o",
+    "swift-dependencies" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-watchsimulator/QuickSet Watch Widgets.build/Objects-normal/arm64/RestTimerComplicationBridge.swiftdeps",
+    "swiftmodule" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-watchsimulator/QuickSet Watch Widgets.build/Objects-normal/arm64/RestTimerComplicationBridge~partial.swiftmodule"
+  },
+  "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/WatchWidgets/RestTimerWidget.swift" : {
+    "const-values" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-watchsimulator/QuickSet Watch Widgets.build/Objects-normal/arm64/RestTimerWidget.swiftconstvalues",
+    "dependencies" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-watchsimulator/QuickSet Watch Widgets.build/Objects-normal/arm64/RestTimerWidget.d",
+    "diagnostics" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-watchsimulator/QuickSet Watch Widgets.build/Objects-normal/arm64/RestTimerWidget.dia",
+    "index-unit-output-path" : "/QuickSet Watch.build/Debug-watchsimulator/QuickSet Watch Widgets.build/Objects-normal/arm64/RestTimerWidget.o",
+    "llvm-bc" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-watchsimulator/QuickSet Watch Widgets.build/Objects-normal/arm64/RestTimerWidget.bc",
+    "object" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-watchsimulator/QuickSet Watch Widgets.build/Objects-normal/arm64/RestTimerWidget.o",
+    "swift-dependencies" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-watchsimulator/QuickSet Watch Widgets.build/Objects-normal/arm64/RestTimerWidget.swiftdeps",
+    "swiftmodule" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-watchsimulator/QuickSet Watch Widgets.build/Objects-normal/arm64/RestTimerWidget~partial.swiftmodule"
+  },
+  "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/WatchWidgets/RestTimerWidgetBundle.swift" : {
+    "const-values" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-watchsimulator/QuickSet Watch Widgets.build/Objects-normal/arm64/RestTimerWidgetBundle.swiftconstvalues",
+    "dependencies" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-watchsimulator/QuickSet Watch Widgets.build/Objects-normal/arm64/RestTimerWidgetBundle.d",
+    "diagnostics" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-watchsimulator/QuickSet Watch Widgets.build/Objects-normal/arm64/RestTimerWidgetBundle.dia",
+    "index-unit-output-path" : "/QuickSet Watch.build/Debug-watchsimulator/QuickSet Watch Widgets.build/Objects-normal/arm64/RestTimerWidgetBundle.o",
+    "llvm-bc" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-watchsimulator/QuickSet Watch Widgets.build/Objects-normal/arm64/RestTimerWidgetBundle.bc",
+    "object" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-watchsimulator/QuickSet Watch Widgets.build/Objects-normal/arm64/RestTimerWidgetBundle.o",
+    "swift-dependencies" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-watchsimulator/QuickSet Watch Widgets.build/Objects-normal/arm64/RestTimerWidgetBundle.swiftdeps",
+    "swiftmodule" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-watchsimulator/QuickSet Watch Widgets.build/Objects-normal/arm64/RestTimerWidgetBundle~partial.swiftmodule"
+  }
+}

@@ -1,0 +1,209 @@
+{
+  "" : {
+    "diagnostics" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-iphonesimulator/QuickSet Clip.build/Objects-normal/arm64/QuickSet Clip-primary.dia",
+    "emit-module-dependencies" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-iphonesimulator/QuickSet Clip.build/Objects-normal/arm64/QuickSet Clip-primary-emit-module.d",
+    "emit-module-diagnostics" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-iphonesimulator/QuickSet Clip.build/Objects-normal/arm64/QuickSet Clip-primary-emit-module.dia",
+    "pch" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-iphonesimulator/QuickSet Clip.build/Objects-normal/arm64/QuickSet Clip-primary-Bridging-header.pch",
+    "swift-dependencies" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-iphonesimulator/QuickSet Clip.build/Objects-normal/arm64/QuickSet Clip-primary.swiftdeps"
+  },
+  "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/App/AppPreferences.swift" : {
+    "const-values" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-iphonesimulator/QuickSet Clip.build/Objects-normal/arm64/AppPreferences.swiftconstvalues",
+    "dependencies" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-iphonesimulator/QuickSet Clip.build/Objects-normal/arm64/AppPreferences.d",
+    "diagnostics" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-iphonesimulator/QuickSet Clip.build/Objects-normal/arm64/AppPreferences.dia",
+    "index-unit-output-path" : "/QuickSet Watch.build/Debug-iphonesimulator/QuickSet Clip.build/Objects-normal/arm64/AppPreferences.o",
+    "llvm-bc" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-iphonesimulator/QuickSet Clip.build/Objects-normal/arm64/AppPreferences.bc",
+    "object" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-iphonesimulator/QuickSet Clip.build/Objects-normal/arm64/AppPreferences.o",
+    "swift-dependencies" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-iphonesimulator/QuickSet Clip.build/Objects-normal/arm64/AppPreferences.swiftdeps",
+    "swiftmodule" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-iphonesimulator/QuickSet Clip.build/Objects-normal/arm64/AppPreferences~partial.swiftmodule"
+  },
+  "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/App/CharacterCard.swift" : {
+    "const-values" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-iphonesimulator/QuickSet Clip.build/Objects-normal/arm64/CharacterCard.swiftconstvalues",
+    "dependencies" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-iphonesimulator/QuickSet Clip.build/Objects-normal/arm64/CharacterCard.d",
+    "diagnostics" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-iphonesimulator/QuickSet Clip.build/Objects-normal/arm64/CharacterCard.dia",
+    "index-unit-output-path" : "/QuickSet Watch.build/Debug-iphonesimulator/QuickSet Clip.build/Objects-normal/arm64/CharacterCard.o",
+    "llvm-bc" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-iphonesimulator/QuickSet Clip.build/Objects-normal/arm64/CharacterCard.bc",
+    "object" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-iphonesimulator/QuickSet Clip.build/Objects-normal/arm64/CharacterCard.o",
+    "swift-dependencies" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-iphonesimulator/QuickSet Clip.build/Objects-normal/arm64/CharacterCard.swiftdeps",
+    "swiftmodule" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-iphonesimulator/QuickSet Clip.build/Objects-normal/arm64/CharacterCard~partial.swiftmodule"
+  },
+  "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/App/FocusedWorkoutChrome.swift" : {
+    "const-values" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-iphonesimulator/QuickSet Clip.build/Objects-normal/arm64/FocusedWorkoutChrome.swiftconstvalues",
+    "dependencies" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-iphonesimulator/QuickSet Clip.build/Objects-normal/arm64/FocusedWorkoutChrome.d",
+    "diagnostics" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-iphonesimulator/QuickSet Clip.build/Objects-normal/arm64/FocusedWorkoutChrome.dia",
+    "index-unit-output-path" : "/QuickSet Watch.build/Debug-iphonesimulator/QuickSet Clip.build/Objects-normal/arm64/FocusedWorkoutChrome.o",
+    "llvm-bc" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-iphonesimulator/QuickSet Clip.build/Objects-normal/arm64/FocusedWorkoutChrome.bc",
+    "object" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-iphonesimulator/QuickSet Clip.build/Objects-normal/arm64/FocusedWorkoutChrome.o",
+    "swift-dependencies" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-iphonesimulator/QuickSet Clip.build/Objects-normal/arm64/FocusedWorkoutChrome.swiftdeps",
+    "swiftmodule" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-iphonesimulator/QuickSet Clip.build/Objects-normal/arm64/FocusedWorkoutChrome~partial.swiftmodule"
+  },
+  "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/App/Models.swift" : {
+    "const-values" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-iphonesimulator/QuickSet Clip.build/Objects-normal/arm64/Models.swiftconstvalues",
+    "dependencies" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-iphonesimulator/QuickSet Clip.build/Objects-normal/arm64/Models.d",
+    "diagnostics" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-iphonesimulator/QuickSet Clip.build/Objects-normal/arm64/Models.dia",
+    "index-unit-output-path" : "/QuickSet Watch.build/Debug-iphonesimulator/QuickSet Clip.build/Objects-normal/arm64/Models.o",
+    "llvm-bc" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-iphonesimulator/QuickSet Clip.build/Objects-normal/arm64/Models.bc",
+    "object" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-iphonesimulator/QuickSet Clip.build/Objects-normal/arm64/Models.o",
+    "swift-dependencies" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-iphonesimulator/QuickSet Clip.build/Objects-normal/arm64/Models.swiftdeps",
+    "swiftmodule" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-iphonesimulator/QuickSet Clip.build/Objects-normal/arm64/Models~partial.swiftmodule"
+  },
+  "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/App/QSGlassButton.swift" : {
+    "const-values" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-iphonesimulator/QuickSet Clip.build/Objects-normal/arm64/QSGlassButton.swiftconstvalues",
+    "dependencies" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-iphonesimulator/QuickSet Clip.build/Objects-normal/arm64/QSGlassButton.d",
+    "diagnostics" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-iphonesimulator/QuickSet Clip.build/Objects-normal/arm64/QSGlassButton.dia",
+    "index-unit-output-path" : "/QuickSet Watch.build/Debug-iphonesimulator/QuickSet Clip.build/Objects-normal/arm64/QSGlassButton.o",
+    "llvm-bc" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-iphonesimulator/QuickSet Clip.build/Objects-normal/arm64/QSGlassButton.bc",
+    "object" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-iphonesimulator/QuickSet Clip.build/Objects-normal/arm64/QSGlassButton.o",
+    "swift-dependencies" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-iphonesimulator/QuickSet Clip.build/Objects-normal/arm64/QSGlassButton.swiftdeps",
+    "swiftmodule" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-iphonesimulator/QuickSet Clip.build/Objects-normal/arm64/QSGlassButton~partial.swiftmodule"
+  },
+  "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/App/RestTimerManager.swift" : {
+    "const-values" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-iphonesimulator/QuickSet Clip.build/Objects-normal/arm64/RestTimerManager.swiftconstvalues",
+    "dependencies" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-iphonesimulator/QuickSet Clip.build/Objects-normal/arm64/RestTimerManager.d",
+    "diagnostics" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-iphonesimulator/QuickSet Clip.build/Objects-normal/arm64/RestTimerManager.dia",
+    "index-unit-output-path" : "/QuickSet Watch.build/Debug-iphonesimulator/QuickSet Clip.build/Objects-normal/arm64/RestTimerManager.o",
+    "llvm-bc" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-iphonesimulator/QuickSet Clip.build/Objects-normal/arm64/RestTimerManager.bc",
+    "object" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-iphonesimulator/QuickSet Clip.build/Objects-normal/arm64/RestTimerManager.o",
+    "swift-dependencies" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-iphonesimulator/QuickSet Clip.build/Objects-normal/arm64/RestTimerManager.swiftdeps",
+    "swiftmodule" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-iphonesimulator/QuickSet Clip.build/Objects-normal/arm64/RestTimerManager~partial.swiftmodule"
+  },
+  "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/App/RoutineFormView.swift" : {
+    "const-values" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-iphonesimulator/QuickSet Clip.build/Objects-normal/arm64/RoutineFormView.swiftconstvalues",
+    "dependencies" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-iphonesimulator/QuickSet Clip.build/Objects-normal/arm64/RoutineFormView.d",
+    "diagnostics" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-iphonesimulator/QuickSet Clip.build/Objects-normal/arm64/RoutineFormView.dia",
+    "index-unit-output-path" : "/QuickSet Watch.build/Debug-iphonesimulator/QuickSet Clip.build/Objects-normal/arm64/RoutineFormView.o",
+    "llvm-bc" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-iphonesimulator/QuickSet Clip.build/Objects-normal/arm64/RoutineFormView.bc",
+    "object" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-iphonesimulator/QuickSet Clip.build/Objects-normal/arm64/RoutineFormView.o",
+    "swift-dependencies" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-iphonesimulator/QuickSet Clip.build/Objects-normal/arm64/RoutineFormView.swiftdeps",
+    "swiftmodule" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-iphonesimulator/QuickSet Clip.build/Objects-normal/arm64/RoutineFormView~partial.swiftmodule"
+  },
+  "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/App/WorkoutCelebration.swift" : {
+    "const-values" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-iphonesimulator/QuickSet Clip.build/Objects-normal/arm64/WorkoutCelebration.swiftconstvalues",
+    "dependencies" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-iphonesimulator/QuickSet Clip.build/Objects-normal/arm64/WorkoutCelebration.d",
+    "diagnostics" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-iphonesimulator/QuickSet Clip.build/Objects-normal/arm64/WorkoutCelebration.dia",
+    "index-unit-output-path" : "/QuickSet Watch.build/Debug-iphonesimulator/QuickSet Clip.build/Objects-normal/arm64/WorkoutCelebration.o",
+    "llvm-bc" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-iphonesimulator/QuickSet Clip.build/Objects-normal/arm64/WorkoutCelebration.bc",
+    "object" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-iphonesimulator/QuickSet Clip.build/Objects-normal/arm64/WorkoutCelebration.o",
+    "swift-dependencies" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-iphonesimulator/QuickSet Clip.build/Objects-normal/arm64/WorkoutCelebration.swiftdeps",
+    "swiftmodule" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-iphonesimulator/QuickSet Clip.build/Objects-normal/arm64/WorkoutCelebration~partial.swiftmodule"
+  },
+  "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/App/WorkoutSessionView.swift" : {
+    "const-values" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-iphonesimulator/QuickSet Clip.build/Objects-normal/arm64/WorkoutSessionView.swiftconstvalues",
+    "dependencies" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-iphonesimulator/QuickSet Clip.build/Objects-normal/arm64/WorkoutSessionView.d",
+    "diagnostics" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-iphonesimulator/QuickSet Clip.build/Objects-normal/arm64/WorkoutSessionView.dia",
+    "index-unit-output-path" : "/QuickSet Watch.build/Debug-iphonesimulator/QuickSet Clip.build/Objects-normal/arm64/WorkoutSessionView.o",
+    "llvm-bc" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-iphonesimulator/QuickSet Clip.build/Objects-normal/arm64/WorkoutSessionView.bc",
+    "object" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-iphonesimulator/QuickSet Clip.build/Objects-normal/arm64/WorkoutSessionView.o",
+    "swift-dependencies" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-iphonesimulator/QuickSet Clip.build/Objects-normal/arm64/WorkoutSessionView.swiftdeps",
+    "swiftmodule" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-iphonesimulator/QuickSet Clip.build/Objects-normal/arm64/WorkoutSessionView~partial.swiftmodule"
+  },
+  "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/App/WorkoutStore.swift" : {
+    "const-values" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-iphonesimulator/QuickSet Clip.build/Objects-normal/arm64/WorkoutStore.swiftconstvalues",
+    "dependencies" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-iphonesimulator/QuickSet Clip.build/Objects-normal/arm64/WorkoutStore.d",
+    "diagnostics" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-iphonesimulator/QuickSet Clip.build/Objects-normal/arm64/WorkoutStore.dia",
+    "index-unit-output-path" : "/QuickSet Watch.build/Debug-iphonesimulator/QuickSet Clip.build/Objects-normal/arm64/WorkoutStore.o",
+    "llvm-bc" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-iphonesimulator/QuickSet Clip.build/Objects-normal/arm64/WorkoutStore.bc",
+    "object" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-iphonesimulator/QuickSet Clip.build/Objects-normal/arm64/WorkoutStore.o",
+    "swift-dependencies" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-iphonesimulator/QuickSet Clip.build/Objects-normal/arm64/WorkoutStore.swiftdeps",
+    "swiftmodule" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-iphonesimulator/QuickSet Clip.build/Objects-normal/arm64/WorkoutStore~partial.swiftmodule"
+  },
+  "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/App/iCloudSync.swift" : {
+    "const-values" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-iphonesimulator/QuickSet Clip.build/Objects-normal/arm64/iCloudSync.swiftconstvalues",
+    "dependencies" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-iphonesimulator/QuickSet Clip.build/Objects-normal/arm64/iCloudSync.d",
+    "diagnostics" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-iphonesimulator/QuickSet Clip.build/Objects-normal/arm64/iCloudSync.dia",
+    "index-unit-output-path" : "/QuickSet Watch.build/Debug-iphonesimulator/QuickSet Clip.build/Objects-normal/arm64/iCloudSync.o",
+    "llvm-bc" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-iphonesimulator/QuickSet Clip.build/Objects-normal/arm64/iCloudSync.bc",
+    "object" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-iphonesimulator/QuickSet Clip.build/Objects-normal/arm64/iCloudSync.o",
+    "swift-dependencies" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-iphonesimulator/QuickSet Clip.build/Objects-normal/arm64/iCloudSync.swiftdeps",
+    "swiftmodule" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-iphonesimulator/QuickSet Clip.build/Objects-normal/arm64/iCloudSync~partial.swiftmodule"
+  },
+  "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/Clip/ClipApp.swift" : {
+    "const-values" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-iphonesimulator/QuickSet Clip.build/Objects-normal/arm64/ClipApp.swiftconstvalues",
+    "dependencies" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-iphonesimulator/QuickSet Clip.build/Objects-normal/arm64/ClipApp.d",
+    "diagnostics" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-iphonesimulator/QuickSet Clip.build/Objects-normal/arm64/ClipApp.dia",
+    "index-unit-output-path" : "/QuickSet Watch.build/Debug-iphonesimulator/QuickSet Clip.build/Objects-normal/arm64/ClipApp.o",
+    "llvm-bc" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-iphonesimulator/QuickSet Clip.build/Objects-normal/arm64/ClipApp.bc",
+    "object" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-iphonesimulator/QuickSet Clip.build/Objects-normal/arm64/ClipApp.o",
+    "swift-dependencies" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-iphonesimulator/QuickSet Clip.build/Objects-normal/arm64/ClipApp.swiftdeps",
+    "swiftmodule" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-iphonesimulator/QuickSet Clip.build/Objects-normal/arm64/ClipApp~partial.swiftmodule"
+  },
+  "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/Clip/ClipDemoRoutine.swift" : {
+    "const-values" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-iphonesimulator/QuickSet Clip.build/Objects-normal/arm64/ClipDemoRoutine.swiftconstvalues",
+    "dependencies" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-iphonesimulator/QuickSet Clip.build/Objects-normal/arm64/ClipDemoRoutine.d",
+    "diagnostics" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-iphonesimulator/QuickSet Clip.build/Objects-normal/arm64/ClipDemoRoutine.dia",
+    "index-unit-output-path" : "/QuickSet Watch.build/Debug-iphonesimulator/QuickSet Clip.build/Objects-normal/arm64/ClipDemoRoutine.o",
+    "llvm-bc" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-iphonesimulator/QuickSet Clip.build/Objects-normal/arm64/ClipDemoRoutine.bc",
+    "object" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-iphonesimulator/QuickSet Clip.build/Objects-normal/arm64/ClipDemoRoutine.o",
+    "swift-dependencies" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-iphonesimulator/QuickSet Clip.build/Objects-normal/arm64/ClipDemoRoutine.swiftdeps",
+    "swiftmodule" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-iphonesimulator/QuickSet Clip.build/Objects-normal/arm64/ClipDemoRoutine~partial.swiftmodule"
+  },
+  "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/Clip/ClipWorkoutMusicShare.swift" : {
+    "const-values" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-iphonesimulator/QuickSet Clip.build/Objects-normal/arm64/ClipWorkoutMusicShare.swiftconstvalues",
+    "dependencies" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-iphonesimulator/QuickSet Clip.build/Objects-normal/arm64/ClipWorkoutMusicShare.d",
+    "diagnostics" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-iphonesimulator/QuickSet Clip.build/Objects-normal/arm64/ClipWorkoutMusicShare.dia",
+    "index-unit-output-path" : "/QuickSet Watch.build/Debug-iphonesimulator/QuickSet Clip.build/Objects-normal/arm64/ClipWorkoutMusicShare.o",
+    "llvm-bc" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-iphonesimulator/QuickSet Clip.build/Objects-normal/arm64/ClipWorkoutMusicShare.bc",
+    "object" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-iphonesimulator/QuickSet Clip.build/Objects-normal/arm64/ClipWorkoutMusicShare.o",
+    "swift-dependencies" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-iphonesimulator/QuickSet Clip.build/Objects-normal/arm64/ClipWorkoutMusicShare.swiftdeps",
+    "swiftmodule" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-iphonesimulator/QuickSet Clip.build/Objects-normal/arm64/ClipWorkoutMusicShare~partial.swiftmodule"
+  },
+  "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/Clip/HealthKitManagerStub.swift" : {
+    "const-values" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-iphonesimulator/QuickSet Clip.build/Objects-normal/arm64/HealthKitManagerStub.swiftconstvalues",
+    "dependencies" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-iphonesimulator/QuickSet Clip.build/Objects-normal/arm64/HealthKitManagerStub.d",
+    "diagnostics" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-iphonesimulator/QuickSet Clip.build/Objects-normal/arm64/HealthKitManagerStub.dia",
+    "index-unit-output-path" : "/QuickSet Watch.build/Debug-iphonesimulator/QuickSet Clip.build/Objects-normal/arm64/HealthKitManagerStub.o",
+    "llvm-bc" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-iphonesimulator/QuickSet Clip.build/Objects-normal/arm64/HealthKitManagerStub.bc",
+    "object" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-iphonesimulator/QuickSet Clip.build/Objects-normal/arm64/HealthKitManagerStub.o",
+    "swift-dependencies" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-iphonesimulator/QuickSet Clip.build/Objects-normal/arm64/HealthKitManagerStub.swiftdeps",
+    "swiftmodule" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-iphonesimulator/QuickSet Clip.build/Objects-normal/arm64/HealthKitManagerStub~partial.swiftmodule"
+  },
+  "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/Clip/LiveActivityStub.swift" : {
+    "const-values" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-iphonesimulator/QuickSet Clip.build/Objects-normal/arm64/LiveActivityStub.swiftconstvalues",
+    "dependencies" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-iphonesimulator/QuickSet Clip.build/Objects-normal/arm64/LiveActivityStub.d",
+    "diagnostics" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-iphonesimulator/QuickSet Clip.build/Objects-normal/arm64/LiveActivityStub.dia",
+    "index-unit-output-path" : "/QuickSet Watch.build/Debug-iphonesimulator/QuickSet Clip.build/Objects-normal/arm64/LiveActivityStub.o",
+    "llvm-bc" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-iphonesimulator/QuickSet Clip.build/Objects-normal/arm64/LiveActivityStub.bc",
+    "object" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-iphonesimulator/QuickSet Clip.build/Objects-normal/arm64/LiveActivityStub.o",
+    "swift-dependencies" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-iphonesimulator/QuickSet Clip.build/Objects-normal/arm64/LiveActivityStub.swiftdeps",
+    "swiftmodule" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-iphonesimulator/QuickSet Clip.build/Objects-normal/arm64/LiveActivityStub~partial.swiftmodule"
+  },
+  "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/Clip/NumberPadTextFieldStub.swift" : {
+    "const-values" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-iphonesimulator/QuickSet Clip.build/Objects-normal/arm64/NumberPadTextFieldStub.swiftconstvalues",
+    "dependencies" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-iphonesimulator/QuickSet Clip.build/Objects-normal/arm64/NumberPadTextFieldStub.d",
+    "diagnostics" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-iphonesimulator/QuickSet Clip.build/Objects-normal/arm64/NumberPadTextFieldStub.dia",
+    "index-unit-output-path" : "/QuickSet Watch.build/Debug-iphonesimulator/QuickSet Clip.build/Objects-normal/arm64/NumberPadTextFieldStub.o",
+    "llvm-bc" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-iphonesimulator/QuickSet Clip.build/Objects-normal/arm64/NumberPadTextFieldStub.bc",
+    "object" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-iphonesimulator/QuickSet Clip.build/Objects-normal/arm64/NumberPadTextFieldStub.o",
+    "swift-dependencies" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-iphonesimulator/QuickSet Clip.build/Objects-normal/arm64/NumberPadTextFieldStub.swiftdeps",
+    "swiftmodule" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-iphonesimulator/QuickSet Clip.build/Objects-normal/arm64/NumberPadTextFieldStub~partial.swiftmodule"
+  },
+  "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/Clip/PhoneSyncServiceStub.swift" : {
+    "const-values" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-iphonesimulator/QuickSet Clip.build/Objects-normal/arm64/PhoneSyncServiceStub.swiftconstvalues",
+    "dependencies" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-iphonesimulator/QuickSet Clip.build/Objects-normal/arm64/PhoneSyncServiceStub.d",
+    "diagnostics" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-iphonesimulator/QuickSet Clip.build/Objects-normal/arm64/PhoneSyncServiceStub.dia",
+    "index-unit-output-path" : "/QuickSet Watch.build/Debug-iphonesimulator/QuickSet Clip.build/Objects-normal/arm64/PhoneSyncServiceStub.o",
+    "llvm-bc" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-iphonesimulator/QuickSet Clip.build/Objects-normal/arm64/PhoneSyncServiceStub.bc",
+    "object" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-iphonesimulator/QuickSet Clip.build/Objects-normal/arm64/PhoneSyncServiceStub.o",
+    "swift-dependencies" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-iphonesimulator/QuickSet Clip.build/Objects-normal/arm64/PhoneSyncServiceStub.swiftdeps",
+    "swiftmodule" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-iphonesimulator/QuickSet Clip.build/Objects-normal/arm64/PhoneSyncServiceStub~partial.swiftmodule"
+  },
+  "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/Watch/Color+Brand.swift" : {
+    "const-values" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-iphonesimulator/QuickSet Clip.build/Objects-normal/arm64/Color+Brand.swiftconstvalues",
+    "dependencies" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-iphonesimulator/QuickSet Clip.build/Objects-normal/arm64/Color+Brand.d",
+    "diagnostics" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-iphonesimulator/QuickSet Clip.build/Objects-normal/arm64/Color+Brand.dia",
+    "index-unit-output-path" : "/QuickSet Watch.build/Debug-iphonesimulator/QuickSet Clip.build/Objects-normal/arm64/Color+Brand.o",
+    "llvm-bc" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-iphonesimulator/QuickSet Clip.build/Objects-normal/arm64/Color+Brand.bc",
+    "object" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-iphonesimulator/QuickSet Clip.build/Objects-normal/arm64/Color+Brand.o",
+    "swift-dependencies" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-iphonesimulator/QuickSet Clip.build/Objects-normal/arm64/Color+Brand.swiftdeps",
+    "swiftmodule" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-iphonesimulator/QuickSet Clip.build/Objects-normal/arm64/Color+Brand~partial.swiftmodule"
+  },
+  "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-iphonesimulator/QuickSet Clip.build/DerivedSources/GeneratedAssetSymbols.swift" : {
+    "const-values" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-iphonesimulator/QuickSet Clip.build/Objects-normal/arm64/GeneratedAssetSymbols.swiftconstvalues",
+    "dependencies" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-iphonesimulator/QuickSet Clip.build/Objects-normal/arm64/GeneratedAssetSymbols.d",
+    "diagnostics" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-iphonesimulator/QuickSet Clip.build/Objects-normal/arm64/GeneratedAssetSymbols.dia",
+    "index-unit-output-path" : "/QuickSet Watch.build/Debug-iphonesimulator/QuickSet Clip.build/Objects-normal/arm64/GeneratedAssetSymbols.o",
+    "llvm-bc" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-iphonesimulator/QuickSet Clip.build/Objects-normal/arm64/GeneratedAssetSymbols.bc",
+    "object" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-iphonesimulator/QuickSet Clip.build/Objects-normal/arm64/GeneratedAssetSymbols.o",
+    "swift-dependencies" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-iphonesimulator/QuickSet Clip.build/Objects-normal/arm64/GeneratedAssetSymbols.swiftdeps",
+    "swiftmodule" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-iphonesimulator/QuickSet Clip.build/Objects-normal/arm64/GeneratedAssetSymbols~partial.swiftmodule"
+  }
+}

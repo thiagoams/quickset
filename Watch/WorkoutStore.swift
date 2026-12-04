@@ -13,6 +13,15 @@ class WatchStore {
     load()
   }
 
+#if DEBUG
+  /// Canvas-only store — does not touch the on-device routine cache.
+  init(previewRoutines: [WorkoutRoutine]) {
+    let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+    storeURL = docs.appendingPathComponent("quickset_watch_preview.json")
+    routines = previewRoutines
+  }
+#endif
+
   func markSessionStarted(_ routine: WorkoutRoutine) {
     if let idx = routines.firstIndex(where: { $0.id == routine.id }) {
       routines[idx].lastSessionDate = Date()

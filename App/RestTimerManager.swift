@@ -19,20 +19,24 @@ class RestTimerManager {
   var alertEnabled: Bool = true
 
   @ObservationIgnored private var endDate: Date?
+  @ObservationIgnored private(set) var startedAt: Date?
   @ObservationIgnored private var totalDuration: TimeInterval = 0
   @ObservationIgnored private var timer: Timer?
   @ObservationIgnored private var didFireHaptic: Bool = false
+  @ObservationIgnored private var lastCountdownHapticSecond: Int = 0
   @ObservationIgnored private let restNotificationId = "qs.rest.timer.done"
 
   func start(duration: TimeInterval) {
     let seconds = max(1, duration)
     timer?.invalidate()
-    endDate = Date().addingTimeInterval(seconds)
+    startedAt = Date()
+    endDate = startedAt!.addingTimeInterval(seconds)
     totalDuration = seconds
     timeRemaining = seconds
     isActive = true
     isFinished = false
     didFireHaptic = false
+    lastCountdownHapticSecond = 0
     scheduleTimer()
     scheduleRestNotification(after: seconds)
     publishComplication()
@@ -63,8 +67,10 @@ class RestTimerManager {
     isFinished = false
     timeRemaining = 0
     endDate = nil
+    startedAt = nil
     totalDuration = 0
     didFireHaptic = false
+    lastCountdownHapticSecond = 0
     publishComplication()
   }
 
@@ -100,7 +106,12 @@ class RestTimerManager {
         playCompletionFeedback()
       }
     } else {
-      timeRemaining = remaining
+      let displayed = Int(ceil(remaining))
+      playWatchCountdownHapticIfNeeded(displayed)
+      if displayed != Int(ceil(timeRemaining)) {
+        // Publish once per displayed second so Watch views aren't rebuilt at 10 Hz.
+        timeRemaining = remaining
+      }
     }
   }
 
@@ -142,12 +153,30 @@ class RestTimerManager {
       .removePendingNotificationRequests(withIdentifiers: [restNotificationId])
   }
 
+  private func playWatchCountdownHapticIfNeeded(_ displayedSecond: Int) {
+    #if os(watchOS)
+    guard alertEnabled, (1...5).contains(displayedSecond) else { return }
+    guard displayedSecond != lastCountdownHapticSecond else { return }
+    lastCountdownHapticSecond = displayedSecond
+    let hapticsOn = UserDefaults.standard.object(forKey: AppPreferenceKey.hapticsEnabled) as? Bool ?? true
+    guard hapticsOn else { return }
+    WKInterfaceDevice.current().play(.click)
+    #endif
+  }
+
   private func playCompletionFeedback() {
     let hapticsOn = UserDefaults.standard.object(forKey: AppPreferenceKey.hapticsEnabled) as? Bool ?? true
     let soundOn = UserDefaults.standard.object(forKey: AppPreferenceKey.soundEnabled) as? Bool ?? true
 
     #if os(watchOS)
-    if hapticsOn || soundOn {
+    if hapticsOn {
+      // Heavy success: double .success buzz.
+      let device = WKInterfaceDevice.current()
+      device.play(.success)
+      DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
+        device.play(.success)
+      }
+    } else if soundOn {
       WKInterfaceDevice.current().play(.notification)
     }
     #else

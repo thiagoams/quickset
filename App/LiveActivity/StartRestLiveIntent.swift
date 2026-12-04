@@ -3,7 +3,7 @@ import AppIntents
 import Foundation
 
 struct StartRestLiveIntent: LiveActivityIntent {
-  static var title: LocalizedStringResource = "Start Rest"
+  static var title: LocalizedStringResource = "Log Set"
   static var description: IntentDescription = "Log the set and start the rest timer."
   static var openAppWhenRun: Bool = false
   static var isDiscoverable: Bool = false
@@ -55,6 +55,7 @@ enum WorkoutLiveBridge {
     snap.restEndDate = start.addingTimeInterval(seconds)
     snap.isResting = true
     snap.isRestFinished = false
+    snap.rollRestCaption()
     WorkoutLiveSnapshot.save(snap)
 
     let state = snap.contentState()
@@ -78,6 +79,7 @@ enum WorkoutLiveBridge {
     snap.isRestFinished = false
     snap.restStartDate = nil
     snap.restEndDate = nil
+    snap.restCaption = RestTimerCopy.plain
     if let cur = snap.current, cur.completedSets >= cur.targetSets,
        let next = snap.exercises.first(where: { $0.completedSets < $0.targetSets }) {
       snap.currentExerciseId = next.id

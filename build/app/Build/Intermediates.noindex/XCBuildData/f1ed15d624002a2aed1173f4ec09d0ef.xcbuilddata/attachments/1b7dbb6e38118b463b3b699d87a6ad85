@@ -1,0 +1,219 @@
+{
+  "" : {
+    "diagnostics" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-watchsimulator/QuickSet Watch.build/Objects-normal/arm64/QuickSet Watch-primary.dia",
+    "emit-module-dependencies" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-watchsimulator/QuickSet Watch.build/Objects-normal/arm64/QuickSet Watch-primary-emit-module.d",
+    "emit-module-diagnostics" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-watchsimulator/QuickSet Watch.build/Objects-normal/arm64/QuickSet Watch-primary-emit-module.dia",
+    "pch" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-watchsimulator/QuickSet Watch.build/Objects-normal/arm64/QuickSet Watch-primary-Bridging-header.pch",
+    "swift-dependencies" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-watchsimulator/QuickSet Watch.build/Objects-normal/arm64/QuickSet Watch-primary.swiftdeps"
+  },
+  "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/App/AppPreferences.swift" : {
+    "const-values" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-watchsimulator/QuickSet Watch.build/Objects-normal/arm64/AppPreferences.swiftconstvalues",
+    "dependencies" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-watchsimulator/QuickSet Watch.build/Objects-normal/arm64/AppPreferences.d",
+    "diagnostics" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-watchsimulator/QuickSet Watch.build/Objects-normal/arm64/AppPreferences.dia",
+    "index-unit-output-path" : "/QuickSet Watch.build/Debug-watchsimulator/QuickSet Watch.build/Objects-normal/arm64/AppPreferences.o",
+    "llvm-bc" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-watchsimulator/QuickSet Watch.build/Objects-normal/arm64/AppPreferences.bc",
+    "object" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-watchsimulator/QuickSet Watch.build/Objects-normal/arm64/AppPreferences.o",
+    "swift-dependencies" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-watchsimulator/QuickSet Watch.build/Objects-normal/arm64/AppPreferences.swiftdeps",
+    "swiftmodule" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-watchsimulator/QuickSet Watch.build/Objects-normal/arm64/AppPreferences~partial.swiftmodule"
+  },
+  "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/App/CharacterCard.swift" : {
+    "const-values" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-watchsimulator/QuickSet Watch.build/Objects-normal/arm64/CharacterCard.swiftconstvalues",
+    "dependencies" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-watchsimulator/QuickSet Watch.build/Objects-normal/arm64/CharacterCard.d",
+    "diagnostics" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-watchsimulator/QuickSet Watch.build/Objects-normal/arm64/CharacterCard.dia",
+    "index-unit-output-path" : "/QuickSet Watch.build/Debug-watchsimulator/QuickSet Watch.build/Objects-normal/arm64/CharacterCard.o",
+    "llvm-bc" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-watchsimulator/QuickSet Watch.build/Objects-normal/arm64/CharacterCard.bc",
+    "object" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-watchsimulator/QuickSet Watch.build/Objects-normal/arm64/CharacterCard.o",
+    "swift-dependencies" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-watchsimulator/QuickSet Watch.build/Objects-normal/arm64/CharacterCard.swiftdeps",
+    "swiftmodule" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-watchsimulator/QuickSet Watch.build/Objects-normal/arm64/CharacterCard~partial.swiftmodule"
+  },
+  "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/App/Models.swift" : {
+    "const-values" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-watchsimulator/QuickSet Watch.build/Objects-normal/arm64/Models.swiftconstvalues",
+    "dependencies" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-watchsimulator/QuickSet Watch.build/Objects-normal/arm64/Models.d",
+    "diagnostics" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-watchsimulator/QuickSet Watch.build/Objects-normal/arm64/Models.dia",
+    "index-unit-output-path" : "/QuickSet Watch.build/Debug-watchsimulator/QuickSet Watch.build/Objects-normal/arm64/Models.o",
+    "llvm-bc" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-watchsimulator/QuickSet Watch.build/Objects-normal/arm64/Models.bc",
+    "object" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-watchsimulator/QuickSet Watch.build/Objects-normal/arm64/Models.o",
+    "swift-dependencies" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-watchsimulator/QuickSet Watch.build/Objects-normal/arm64/Models.swiftdeps",
+    "swiftmodule" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-watchsimulator/QuickSet Watch.build/Objects-normal/arm64/Models~partial.swiftmodule"
+  },
+  "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/App/QSGlassButton.swift" : {
+    "const-values" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-watchsimulator/QuickSet Watch.build/Objects-normal/arm64/QSGlassButton.swiftconstvalues",
+    "dependencies" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-watchsimulator/QuickSet Watch.build/Objects-normal/arm64/QSGlassButton.d",
+    "diagnostics" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-watchsimulator/QuickSet Watch.build/Objects-normal/arm64/QSGlassButton.dia",
+    "index-unit-output-path" : "/QuickSet Watch.build/Debug-watchsimulator/QuickSet Watch.build/Objects-normal/arm64/QSGlassButton.o",
+    "llvm-bc" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-watchsimulator/QuickSet Watch.build/Objects-normal/arm64/QSGlassButton.bc",
+    "object" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-watchsimulator/QuickSet Watch.build/Objects-normal/arm64/QSGlassButton.o",
+    "swift-dependencies" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-watchsimulator/QuickSet Watch.build/Objects-normal/arm64/QSGlassButton.swiftdeps",
+    "swiftmodule" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-watchsimulator/QuickSet Watch.build/Objects-normal/arm64/QSGlassButton~partial.swiftmodule"
+  },
+  "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/App/RestTimerManager.swift" : {
+    "const-values" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-watchsimulator/QuickSet Watch.build/Objects-normal/arm64/RestTimerManager.swiftconstvalues",
+    "dependencies" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-watchsimulator/QuickSet Watch.build/Objects-normal/arm64/RestTimerManager.d",
+    "diagnostics" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-watchsimulator/QuickSet Watch.build/Objects-normal/arm64/RestTimerManager.dia",
+    "index-unit-output-path" : "/QuickSet Watch.build/Debug-watchsimulator/QuickSet Watch.build/Objects-normal/arm64/RestTimerManager.o",
+    "llvm-bc" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-watchsimulator/QuickSet Watch.build/Objects-normal/arm64/RestTimerManager.bc",
+    "object" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-watchsimulator/QuickSet Watch.build/Objects-normal/arm64/RestTimerManager.o",
+    "swift-dependencies" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-watchsimulator/QuickSet Watch.build/Objects-normal/arm64/RestTimerManager.swiftdeps",
+    "swiftmodule" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-watchsimulator/QuickSet Watch.build/Objects-normal/arm64/RestTimerManager~partial.swiftmodule"
+  },
+  "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/App/WorkoutCelebration.swift" : {
+    "const-values" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-watchsimulator/QuickSet Watch.build/Objects-normal/arm64/WorkoutCelebration.swiftconstvalues",
+    "dependencies" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-watchsimulator/QuickSet Watch.build/Objects-normal/arm64/WorkoutCelebration.d",
+    "diagnostics" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-watchsimulator/QuickSet Watch.build/Objects-normal/arm64/WorkoutCelebration.dia",
+    "index-unit-output-path" : "/QuickSet Watch.build/Debug-watchsimulator/QuickSet Watch.build/Objects-normal/arm64/WorkoutCelebration.o",
+    "llvm-bc" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-watchsimulator/QuickSet Watch.build/Objects-normal/arm64/WorkoutCelebration.bc",
+    "object" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-watchsimulator/QuickSet Watch.build/Objects-normal/arm64/WorkoutCelebration.o",
+    "swift-dependencies" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-watchsimulator/QuickSet Watch.build/Objects-normal/arm64/WorkoutCelebration.swiftdeps",
+    "swiftmodule" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-watchsimulator/QuickSet Watch.build/Objects-normal/arm64/WorkoutCelebration~partial.swiftmodule"
+  },
+  "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/Watch/App.swift" : {
+    "const-values" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-watchsimulator/QuickSet Watch.build/Objects-normal/arm64/App.swiftconstvalues",
+    "dependencies" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-watchsimulator/QuickSet Watch.build/Objects-normal/arm64/App.d",
+    "diagnostics" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-watchsimulator/QuickSet Watch.build/Objects-normal/arm64/App.dia",
+    "index-unit-output-path" : "/QuickSet Watch.build/Debug-watchsimulator/QuickSet Watch.build/Objects-normal/arm64/App.o",
+    "llvm-bc" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-watchsimulator/QuickSet Watch.build/Objects-normal/arm64/App.bc",
+    "object" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-watchsimulator/QuickSet Watch.build/Objects-normal/arm64/App.o",
+    "swift-dependencies" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-watchsimulator/QuickSet Watch.build/Objects-normal/arm64/App.swiftdeps",
+    "swiftmodule" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-watchsimulator/QuickSet Watch.build/Objects-normal/arm64/App~partial.swiftmodule"
+  },
+  "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/Watch/Color+Brand.swift" : {
+    "const-values" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-watchsimulator/QuickSet Watch.build/Objects-normal/arm64/Color+Brand.swiftconstvalues",
+    "dependencies" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-watchsimulator/QuickSet Watch.build/Objects-normal/arm64/Color+Brand.d",
+    "diagnostics" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-watchsimulator/QuickSet Watch.build/Objects-normal/arm64/Color+Brand.dia",
+    "index-unit-output-path" : "/QuickSet Watch.build/Debug-watchsimulator/QuickSet Watch.build/Objects-normal/arm64/Color+Brand.o",
+    "llvm-bc" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-watchsimulator/QuickSet Watch.build/Objects-normal/arm64/Color+Brand.bc",
+    "object" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-watchsimulator/QuickSet Watch.build/Objects-normal/arm64/Color+Brand.o",
+    "swift-dependencies" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-watchsimulator/QuickSet Watch.build/Objects-normal/arm64/Color+Brand.swiftdeps",
+    "swiftmodule" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-watchsimulator/QuickSet Watch.build/Objects-normal/arm64/Color+Brand~partial.swiftmodule"
+  },
+  "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/Watch/ContentView.swift" : {
+    "const-values" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-watchsimulator/QuickSet Watch.build/Objects-normal/arm64/ContentView.swiftconstvalues",
+    "dependencies" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-watchsimulator/QuickSet Watch.build/Objects-normal/arm64/ContentView.d",
+    "diagnostics" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-watchsimulator/QuickSet Watch.build/Objects-normal/arm64/ContentView.dia",
+    "index-unit-output-path" : "/QuickSet Watch.build/Debug-watchsimulator/QuickSet Watch.build/Objects-normal/arm64/ContentView.o",
+    "llvm-bc" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-watchsimulator/QuickSet Watch.build/Objects-normal/arm64/ContentView.bc",
+    "object" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-watchsimulator/QuickSet Watch.build/Objects-normal/arm64/ContentView.o",
+    "swift-dependencies" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-watchsimulator/QuickSet Watch.build/Objects-normal/arm64/ContentView.swiftdeps",
+    "swiftmodule" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-watchsimulator/QuickSet Watch.build/Objects-normal/arm64/ContentView~partial.swiftmodule"
+  },
+  "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/Watch/DisplayHelpers.swift" : {
+    "const-values" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-watchsimulator/QuickSet Watch.build/Objects-normal/arm64/DisplayHelpers.swiftconstvalues",
+    "dependencies" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-watchsimulator/QuickSet Watch.build/Objects-normal/arm64/DisplayHelpers.d",
+    "diagnostics" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-watchsimulator/QuickSet Watch.build/Objects-normal/arm64/DisplayHelpers.dia",
+    "index-unit-output-path" : "/QuickSet Watch.build/Debug-watchsimulator/QuickSet Watch.build/Objects-normal/arm64/DisplayHelpers.o",
+    "llvm-bc" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-watchsimulator/QuickSet Watch.build/Objects-normal/arm64/DisplayHelpers.bc",
+    "object" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-watchsimulator/QuickSet Watch.build/Objects-normal/arm64/DisplayHelpers.o",
+    "swift-dependencies" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-watchsimulator/QuickSet Watch.build/Objects-normal/arm64/DisplayHelpers.swiftdeps",
+    "swiftmodule" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-watchsimulator/QuickSet Watch.build/Objects-normal/arm64/DisplayHelpers~partial.swiftmodule"
+  },
+  "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/Watch/HealthKitManager.swift" : {
+    "const-values" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-watchsimulator/QuickSet Watch.build/Objects-normal/arm64/HealthKitManager.swiftconstvalues",
+    "dependencies" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-watchsimulator/QuickSet Watch.build/Objects-normal/arm64/HealthKitManager.d",
+    "diagnostics" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-watchsimulator/QuickSet Watch.build/Objects-normal/arm64/HealthKitManager.dia",
+    "index-unit-output-path" : "/QuickSet Watch.build/Debug-watchsimulator/QuickSet Watch.build/Objects-normal/arm64/HealthKitManager.o",
+    "llvm-bc" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-watchsimulator/QuickSet Watch.build/Objects-normal/arm64/HealthKitManager.bc",
+    "object" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-watchsimulator/QuickSet Watch.build/Objects-normal/arm64/HealthKitManager.o",
+    "swift-dependencies" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-watchsimulator/QuickSet Watch.build/Objects-normal/arm64/HealthKitManager.swiftdeps",
+    "swiftmodule" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-watchsimulator/QuickSet Watch.build/Objects-normal/arm64/HealthKitManager~partial.swiftmodule"
+  },
+  "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/Watch/RestTimerComplicationBridge.swift" : {
+    "const-values" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-watchsimulator/QuickSet Watch.build/Objects-normal/arm64/RestTimerComplicationBridge.swiftconstvalues",
+    "dependencies" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-watchsimulator/QuickSet Watch.build/Objects-normal/arm64/RestTimerComplicationBridge.d",
+    "diagnostics" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-watchsimulator/QuickSet Watch.build/Objects-normal/arm64/RestTimerComplicationBridge.dia",
+    "index-unit-output-path" : "/QuickSet Watch.build/Debug-watchsimulator/QuickSet Watch.build/Objects-normal/arm64/RestTimerComplicationBridge.o",
+    "llvm-bc" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-watchsimulator/QuickSet Watch.build/Objects-normal/arm64/RestTimerComplicationBridge.bc",
+    "object" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-watchsimulator/QuickSet Watch.build/Objects-normal/arm64/RestTimerComplicationBridge.o",
+    "swift-dependencies" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-watchsimulator/QuickSet Watch.build/Objects-normal/arm64/RestTimerComplicationBridge.swiftdeps",
+    "swiftmodule" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-watchsimulator/QuickSet Watch.build/Objects-normal/arm64/RestTimerComplicationBridge~partial.swiftmodule"
+  },
+  "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/Watch/WatchAppDelegate.swift" : {
+    "const-values" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-watchsimulator/QuickSet Watch.build/Objects-normal/arm64/WatchAppDelegate.swiftconstvalues",
+    "dependencies" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-watchsimulator/QuickSet Watch.build/Objects-normal/arm64/WatchAppDelegate.d",
+    "diagnostics" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-watchsimulator/QuickSet Watch.build/Objects-normal/arm64/WatchAppDelegate.dia",
+    "index-unit-output-path" : "/QuickSet Watch.build/Debug-watchsimulator/QuickSet Watch.build/Objects-normal/arm64/WatchAppDelegate.o",
+    "llvm-bc" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-watchsimulator/QuickSet Watch.build/Objects-normal/arm64/WatchAppDelegate.bc",
+    "object" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-watchsimulator/QuickSet Watch.build/Objects-normal/arm64/WatchAppDelegate.o",
+    "swift-dependencies" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-watchsimulator/QuickSet Watch.build/Objects-normal/arm64/WatchAppDelegate.swiftdeps",
+    "swiftmodule" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-watchsimulator/QuickSet Watch.build/Objects-normal/arm64/WatchAppDelegate~partial.swiftmodule"
+  },
+  "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/Watch/WatchHomeView.swift" : {
+    "const-values" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-watchsimulator/QuickSet Watch.build/Objects-normal/arm64/WatchHomeView.swiftconstvalues",
+    "dependencies" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-watchsimulator/QuickSet Watch.build/Objects-normal/arm64/WatchHomeView.d",
+    "diagnostics" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-watchsimulator/QuickSet Watch.build/Objects-normal/arm64/WatchHomeView.dia",
+    "index-unit-output-path" : "/QuickSet Watch.build/Debug-watchsimulator/QuickSet Watch.build/Objects-normal/arm64/WatchHomeView.o",
+    "llvm-bc" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-watchsimulator/QuickSet Watch.build/Objects-normal/arm64/WatchHomeView.bc",
+    "object" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-watchsimulator/QuickSet Watch.build/Objects-normal/arm64/WatchHomeView.o",
+    "swift-dependencies" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-watchsimulator/QuickSet Watch.build/Objects-normal/arm64/WatchHomeView.swiftdeps",
+    "swiftmodule" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-watchsimulator/QuickSet Watch.build/Objects-normal/arm64/WatchHomeView~partial.swiftmodule"
+  },
+  "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/Watch/WatchOnboardingView.swift" : {
+    "const-values" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-watchsimulator/QuickSet Watch.build/Objects-normal/arm64/WatchOnboardingView.swiftconstvalues",
+    "dependencies" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-watchsimulator/QuickSet Watch.build/Objects-normal/arm64/WatchOnboardingView.d",
+    "diagnostics" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-watchsimulator/QuickSet Watch.build/Objects-normal/arm64/WatchOnboardingView.dia",
+    "index-unit-output-path" : "/QuickSet Watch.build/Debug-watchsimulator/QuickSet Watch.build/Objects-normal/arm64/WatchOnboardingView.o",
+    "llvm-bc" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-watchsimulator/QuickSet Watch.build/Objects-normal/arm64/WatchOnboardingView.bc",
+    "object" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-watchsimulator/QuickSet Watch.build/Objects-normal/arm64/WatchOnboardingView.o",
+    "swift-dependencies" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-watchsimulator/QuickSet Watch.build/Objects-normal/arm64/WatchOnboardingView.swiftdeps",
+    "swiftmodule" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-watchsimulator/QuickSet Watch.build/Objects-normal/arm64/WatchOnboardingView~partial.swiftmodule"
+  },
+  "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/Watch/WatchRestView.swift" : {
+    "const-values" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-watchsimulator/QuickSet Watch.build/Objects-normal/arm64/WatchRestView.swiftconstvalues",
+    "dependencies" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-watchsimulator/QuickSet Watch.build/Objects-normal/arm64/WatchRestView.d",
+    "diagnostics" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-watchsimulator/QuickSet Watch.build/Objects-normal/arm64/WatchRestView.dia",
+    "index-unit-output-path" : "/QuickSet Watch.build/Debug-watchsimulator/QuickSet Watch.build/Objects-normal/arm64/WatchRestView.o",
+    "llvm-bc" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-watchsimulator/QuickSet Watch.build/Objects-normal/arm64/WatchRestView.bc",
+    "object" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-watchsimulator/QuickSet Watch.build/Objects-normal/arm64/WatchRestView.o",
+    "swift-dependencies" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-watchsimulator/QuickSet Watch.build/Objects-normal/arm64/WatchRestView.swiftdeps",
+    "swiftmodule" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-watchsimulator/QuickSet Watch.build/Objects-normal/arm64/WatchRestView~partial.swiftmodule"
+  },
+  "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/Watch/WatchSessionChrome.swift" : {
+    "const-values" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-watchsimulator/QuickSet Watch.build/Objects-normal/arm64/WatchSessionChrome.swiftconstvalues",
+    "dependencies" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-watchsimulator/QuickSet Watch.build/Objects-normal/arm64/WatchSessionChrome.d",
+    "diagnostics" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-watchsimulator/QuickSet Watch.build/Objects-normal/arm64/WatchSessionChrome.dia",
+    "index-unit-output-path" : "/QuickSet Watch.build/Debug-watchsimulator/QuickSet Watch.build/Objects-normal/arm64/WatchSessionChrome.o",
+    "llvm-bc" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-watchsimulator/QuickSet Watch.build/Objects-normal/arm64/WatchSessionChrome.bc",
+    "object" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-watchsimulator/QuickSet Watch.build/Objects-normal/arm64/WatchSessionChrome.o",
+    "swift-dependencies" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-watchsimulator/QuickSet Watch.build/Objects-normal/arm64/WatchSessionChrome.swiftdeps",
+    "swiftmodule" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-watchsimulator/QuickSet Watch.build/Objects-normal/arm64/WatchSessionChrome~partial.swiftmodule"
+  },
+  "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/Watch/WatchSessionView.swift" : {
+    "const-values" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-watchsimulator/QuickSet Watch.build/Objects-normal/arm64/WatchSessionView.swiftconstvalues",
+    "dependencies" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-watchsimulator/QuickSet Watch.build/Objects-normal/arm64/WatchSessionView.d",
+    "diagnostics" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-watchsimulator/QuickSet Watch.build/Objects-normal/arm64/WatchSessionView.dia",
+    "index-unit-output-path" : "/QuickSet Watch.build/Debug-watchsimulator/QuickSet Watch.build/Objects-normal/arm64/WatchSessionView.o",
+    "llvm-bc" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-watchsimulator/QuickSet Watch.build/Objects-normal/arm64/WatchSessionView.bc",
+    "object" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-watchsimulator/QuickSet Watch.build/Objects-normal/arm64/WatchSessionView.o",
+    "swift-dependencies" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-watchsimulator/QuickSet Watch.build/Objects-normal/arm64/WatchSessionView.swiftdeps",
+    "swiftmodule" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-watchsimulator/QuickSet Watch.build/Objects-normal/arm64/WatchSessionView~partial.swiftmodule"
+  },
+  "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/Watch/WatchSyncService.swift" : {
+    "const-values" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-watchsimulator/QuickSet Watch.build/Objects-normal/arm64/WatchSyncService.swiftconstvalues",
+    "dependencies" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-watchsimulator/QuickSet Watch.build/Objects-normal/arm64/WatchSyncService.d",
+    "diagnostics" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-watchsimulator/QuickSet Watch.build/Objects-normal/arm64/WatchSyncService.dia",
+    "index-unit-output-path" : "/QuickSet Watch.build/Debug-watchsimulator/QuickSet Watch.build/Objects-normal/arm64/WatchSyncService.o",
+    "llvm-bc" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-watchsimulator/QuickSet Watch.build/Objects-normal/arm64/WatchSyncService.bc",
+    "object" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-watchsimulator/QuickSet Watch.build/Objects-normal/arm64/WatchSyncService.o",
+    "swift-dependencies" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-watchsimulator/QuickSet Watch.build/Objects-normal/arm64/WatchSyncService.swiftdeps",
+    "swiftmodule" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-watchsimulator/QuickSet Watch.build/Objects-normal/arm64/WatchSyncService~partial.swiftmodule"
+  },
+  "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/Watch/WorkoutStore.swift" : {
+    "const-values" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-watchsimulator/QuickSet Watch.build/Objects-normal/arm64/WorkoutStore.swiftconstvalues",
+    "dependencies" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-watchsimulator/QuickSet Watch.build/Objects-normal/arm64/WorkoutStore.d",
+    "diagnostics" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-watchsimulator/QuickSet Watch.build/Objects-normal/arm64/WorkoutStore.dia",
+    "index-unit-output-path" : "/QuickSet Watch.build/Debug-watchsimulator/QuickSet Watch.build/Objects-normal/arm64/WorkoutStore.o",
+    "llvm-bc" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-watchsimulator/QuickSet Watch.build/Objects-normal/arm64/WorkoutStore.bc",
+    "object" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-watchsimulator/QuickSet Watch.build/Objects-normal/arm64/WorkoutStore.o",
+    "swift-dependencies" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-watchsimulator/QuickSet Watch.build/Objects-normal/arm64/WorkoutStore.swiftdeps",
+    "swiftmodule" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-watchsimulator/QuickSet Watch.build/Objects-normal/arm64/WorkoutStore~partial.swiftmodule"
+  },
+  "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-watchsimulator/QuickSet Watch.build/DerivedSources/GeneratedAssetSymbols.swift" : {
+    "const-values" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-watchsimulator/QuickSet Watch.build/Objects-normal/arm64/GeneratedAssetSymbols.swiftconstvalues",
+    "dependencies" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-watchsimulator/QuickSet Watch.build/Objects-normal/arm64/GeneratedAssetSymbols.d",
+    "diagnostics" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-watchsimulator/QuickSet Watch.build/Objects-normal/arm64/GeneratedAssetSymbols.dia",
+    "index-unit-output-path" : "/QuickSet Watch.build/Debug-watchsimulator/QuickSet Watch.build/Objects-normal/arm64/GeneratedAssetSymbols.o",
+    "llvm-bc" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-watchsimulator/QuickSet Watch.build/Objects-normal/arm64/GeneratedAssetSymbols.bc",
+    "object" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-watchsimulator/QuickSet Watch.build/Objects-normal/arm64/GeneratedAssetSymbols.o",
+    "swift-dependencies" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-watchsimulator/QuickSet Watch.build/Objects-normal/arm64/GeneratedAssetSymbols.swiftdeps",
+    "swiftmodule" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-watchsimulator/QuickSet Watch.build/Objects-normal/arm64/GeneratedAssetSymbols~partial.swiftmodule"
+  }
+}

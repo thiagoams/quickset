@@ -1,0 +1,1 @@
+@rpath/QuickSet Live Activity.debug.dylib

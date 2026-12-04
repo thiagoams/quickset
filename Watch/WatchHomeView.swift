@@ -1,17 +1,26 @@
 import SwiftUI
+import WatchKit
 
 struct WatchHomeView: View {
   @Bindable var watchStore: WatchStore
-  /// Blue "START" tile — starts the next routine immediately.
-  var onStart: (WorkoutRoutine) -> Void
-  /// Green routine card — opens the workout screen without starting yet.
+  /// Every routine tile opens the workout screen. Start happens on that screen.
   var onOpen: (WorkoutRoutine) -> Void
   /// Live session the user left; nil when nothing is in progress.
   var activeSession: WorkoutRoutine? = nil
   var onResumeSession: () -> Void = {}
   var onEndSession: () -> Void = {}
+  var celebrateWeekMark: Bool = false
+  var onWeekMarkConsumed: () -> Void = {}
   @State private var syncStatus = WatchSyncService.shared.lastSyncStatus
   @State private var confirmEndSession = false
+  @State private var revealedWeekCount: Int?
+  @AppStorage(AppPreferenceKey.characterName) private var characterName = CharacterDefaults.name
+  @AppStorage(AppPreferenceKey.weeklySessionCount) private var syncedWeeklySessions = 0
+
+  private static let screenBackground = Color(red: 10 / 255, green: 11 / 255, blue: 14 / 255)
+  private static let homeYellow = Color(red: 251 / 255, green: 251 / 255, blue: 1 / 255)
+  private static let weekMark = Color(red: 0, green: 1, blue: 161 / 255)
+  private static let weeklyGoal = 3
 
   private var nextRoutine: WorkoutRoutine? {
     guard !watchStore.routines.isEmpty else { return nil }
@@ -25,19 +34,40 @@ struct WatchHomeView: View {
     return routines[(lastIdx + 1) % routines.count]
   }
 
-  private var hasAnyRoutine: Bool { !watchStore.routines.isEmpty }
+  /// Blue “up next” only after someone already trained — same rule as iPhone.
+  private var upNext: WorkoutRoutine? {
+    guard watchStore.routines.contains(where: { $0.lastSessionDate != nil }) else { return nil }
+    return nextRoutine
+  }
+
+  private var listedRoutines: [WorkoutRoutine] {
+    guard let next = upNext else { return watchStore.routines }
+    return [next] + watchStore.routines.filter { $0.id != next.id }
+  }
 
   var body: some View {
     ScrollView {
-      VStack(spacing: 8) {
+      VStack(spacing: 10) {
         if let session = activeSession {
           activeSessionTile(session)
         }
 
-        startWorkoutButton
+        watchHeader
 
-        ForEach(watchStore.routines) { routine in
-          filledSlot(routine)
+        characterWeekSection
+
+        ForEach(listedRoutines) { routine in
+          let isNext = upNext?.id == routine.id
+          WatchRoutineTile(
+            title: routine.name,
+            dateText: dateLabel(routine.lastSessionDate),
+            showsDateIcon: routine.lastSessionDate != nil,
+            symbol: routineSymbol(isNext: isNext, index: listedRoutines.firstIndex(where: { $0.id == routine.id }) ?? 0),
+            isNext: isNext
+          ) {
+            playHaptic(.click)
+            onOpen(routine)
+          }
         }
 
         if watchStore.routines.isEmpty {
@@ -67,25 +97,217 @@ struct WatchHomeView: View {
           .font(.caption2)
           .foregroundStyle(.tertiary)
       }
-      .padding(.horizontal, 4)
-      .padding(.bottom, 8)
+      .padding(.horizontal, 10)
+      .padding(.bottom, 4)
+      .padding(.top, -16)
     }
-    .background(Color.black)
-    .navigationTitle("QuickSet")
-    .qsLargeTitle()
+    .background(Self.screenBackground)
+    .navigationTitle("")
+    .navigationBarTitleDisplayMode(.inline)
+    .toolbar(.hidden, for: .navigationBar)
     .alert("End workout?", isPresented: $confirmEndSession) {
       Button("End", role: .destructive) { onEndSession() }
       Button("Cancel", role: .cancel) {}
     }
     .onAppear { syncStatus = WatchSyncService.shared.lastSyncStatus }
+    .onAppear { syncWeekMarks(animated: celebrateWeekMark) }
+    .onChange(of: syncedWeeklySessions) { _, _ in
+      syncWeekMarks(animated: true)
+    }
     .onReceive(NotificationCenter.default.publisher(for: .quickSetSyncStatusChanged)) { note in
       if let status = note.object as? String { syncStatus = status }
     }
   }
 
+  private var watchHeader: some View {
+    Image("HomeWordmark")
+      .resizable()
+      .scaledToFit()
+      .frame(maxWidth: .infinity)
+      .frame(height: 56)
+      .padding(.bottom, 12)
+  }
+
+  /// Figma Frame 390: quote + overflowing character + 2/3 + week marks.
+  private var characterWeekSection: some View {
+    VStack(spacing: 0) {
+      Text("Going strong, ahn?")
+        .qsFont(14, weight: .black)
+        .fontWidth(.expanded)
+        .foregroundStyle(.white)
+        .lineLimit(1)
+        .fixedSize(horizontal: false, vertical: true)
+        .zIndex(2)
+
+      Image("HomeSpeechTail")
+        .resizable()
+        .scaledToFit()
+        .frame(width: 12, height: 22)
+        .offset(x: -18, y: 2)
+        .zIndex(2)
+
+      VStack(spacing: 4) {
+        HStack(alignment: .bottom, spacing: 12) {
+          Color.clear
+            .frame(width: 48, height: 41)
+          characterStats
+            
+        }
+
+        weekMarks
+      }
+      .overlay(alignment: .bottomLeading) {
+        characterAvatar
+          .offset(y: -36)
+      }
+      .frame(maxWidth: .infinity, alignment: .center)
+      .padding(.top, 8)
+      .padding(.bottom, 20)
+      .zIndex(1)
+    }
+    .frame(maxWidth: .infinity)
+  }
+
+  private var characterStats: some View {
+    VStack(alignment: .leading, spacing: -4) {
+      Text(displayCharacterName)
+        .qsFont(14, weight: .heavy)
+        .tracking(1)
+        .foregroundStyle(.white)
+        .lineLimit(1)
+        .fixedSize(horizontal: false, vertical: true)
+
+      HStack(spacing: 8) {
+        Text("\(min(shownWeekCount, Self.weeklyGoal)) / \(Self.weeklyGoal)")
+          .qsNumberFont(26, weight: .black)
+          .tracking(-1)
+          .foregroundStyle(Self.weekMark)
+          .lineLimit(1)
+          .fixedSize(horizontal: true, vertical: false)
+          .contentTransition(.numericText())
+
+        Text("THIS\nWEEK")
+          .qsFont(10, weight: .bold, design: .rounded)
+          .tracking(1.2)
+          .foregroundStyle(.white.opacity(0.8))
+          .multilineTextAlignment(.leading)
+          .fixedSize(horizontal: true, vertical: true)
+      }
+    }
+
+  }
+
+  /// O PERSONAGEM TA AQUI BIXAO
+  private var characterAvatar: some View {
+    Color.clear
+      .frame(width: 48, height: 134)
+      .overlay {
+        ZStack(alignment: .top) {
+          RoundedRectangle(cornerRadius: 2, style: .continuous)
+            .fill(Self.homeYellow)
+            .frame(width: 48, height: 41)
+            .overlay {
+              RoundedRectangle(cornerRadius: 2, style: .continuous)
+                .strokeBorder(Color.black, lineWidth: 1)
+            }
+            .offset(y: 93)
+//AQUI QUE MEXE O ESCROTINHO
+          CharacterGIFArt(name: "CharacterHome", fit: true)
+            .frame(width: 193, height: 180)
+            .offset(x: -2, y: 57)
+                  }
+        .frame(width: 40, height: 130, alignment: .top)
+        .clipped()
+      }
+      .accessibilityLabel("Character")
+  }
+
+  private var weekMarks: some View {
+    HStack(spacing: 12) {
+      ForEach(0..<Self.weeklyGoal, id: \.self) { index in
+        weeklyMark(filled: index < shownWeekCount)
+      }
+    }
+  }
+
+  private var shownWeekCount: Int {
+    revealedWeekCount ?? min(syncedWeeklySessions, Self.weeklyGoal)
+  }
+
+  private func weeklyMark(filled: Bool) -> some View {
+    ZStack {
+      RoundedRectangle(cornerRadius: 8, style: .continuous)
+        .fill(Color(white: 0.73))
+        .frame(width: 30, height: 30)
+        .offset(y: 4)
+        .padding (.top, 4)
+
+      RoundedRectangle(cornerRadius: 8, style: .continuous)
+        .fill(.white)
+        .frame(width: 30, height: 30)
+
+      RoundedRectangle(cornerRadius: 6, style: .continuous)
+        .fill(Color(white: 0.13))
+        .frame(width: 24, height: 24)
+        .overlay {
+          RoundedRectangle(cornerRadius: 6, style: .continuous)
+            .fill(Self.weekMark)
+            .scaleEffect(filled ? 1 : 0.001)
+        }
+        .overlay {
+          Image(systemName: "checkmark")
+            .font(.system(size: 16, weight: .black))
+            .foregroundStyle(.black)
+            .scaleEffect(filled ? 1 : 0.4)
+            .opacity(filled ? 1 : 0)
+            .rotationEffect(.degrees(filled ? 0 : -16))
+            .animation(
+              .spring(response: 0.42, dampingFraction: 0.52).delay(filled ? 0.12 : 0),
+              value: filled
+            )
+        }
+        .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+    }
+    .frame(width: 30, height: 30, alignment: .top)
+      
+  }
+
+  private func syncWeekMarks(animated: Bool) {
+    let target = min(syncedWeeklySessions, Self.weeklyGoal)
+    if revealedWeekCount == nil {
+      if animated, celebrateWeekMark, target > 0 {
+        revealedWeekCount = target - 1
+        onWeekMarkConsumed()
+        withAnimation(.smooth(duration: 0.52)) {
+          revealedWeekCount = target
+        }
+      } else {
+        revealedWeekCount = target
+      }
+      return
+    }
+    let current = revealedWeekCount ?? 0
+    guard target != current else { return }
+    if !animated || target < current {
+      revealedWeekCount = target
+      return
+    }
+    withAnimation(.smooth(duration: 0.52)) {
+      revealedWeekCount = target
+    }
+  }
+
+  private var displayCharacterName: String {
+    let trimmed = characterName.trimmingCharacters(in: .whitespacesAndNewlines)
+    return (trimmed.isEmpty ? CharacterDefaults.name : trimmed).uppercased()
+  }
+
   private func activeSessionTile(_ routine: WorkoutRoutine) -> some View {
     HStack(alignment: .center, spacing: 8) {
-      Button(action: onResumeSession) {
+      Button {
+        playHaptic(.click)
+        onResumeSession()
+      } label: {
         VStack(alignment: .leading, spacing: 2) {
           Text("SESSION OPEN")
             .font(.caption2.bold())
@@ -123,92 +345,166 @@ struct WatchHomeView: View {
     .clipShape(RoundedRectangle(cornerRadius: 10))
   }
 
-  private var startWorkoutButton: some View {
-    Button {
-      if let next = nextRoutine { onStart(next) }
-    } label: {
-      VStack(alignment: .leading, spacing: 4) {
-        Image(systemName: "dumbbell.fill")
-          .font(.caption.bold())
-        Text("START")
-          .font(.headline.bold())
-        Text(hasAnyRoutine
-             ? "UP NEXT: \(nextRoutine?.name.uppercased() ?? "—")"
-             : "ADD ON iPHONE")
-          .font(.caption2.bold())
-          .opacity(0.85)
-          .lineLimit(1)
-      }
-      .foregroundStyle(.white)
-      .frame(maxWidth: .infinity, alignment: .leading)
-      .padding(12)
-      .background(hasAnyRoutine ? Color.brand : Color.brand.opacity(0.35))
-      .overlay(alignment: .bottom) {
-        Color.black.opacity(0.25)
-          .frame(height: 5)
-      }
-      .clipShape(RoundedRectangle(cornerRadius: 10))
-    }
-    .buttonStyle(.plain)
-    .disabled(!hasAnyRoutine)
+  private func playHaptic(_ type: WKHapticType) {
+    let hapticsOn = UserDefaults.standard.object(forKey: AppPreferenceKey.hapticsEnabled) as? Bool ?? true
+    guard hapticsOn else { return }
+    WKInterfaceDevice.current().play(type)
   }
 
-  private func filledSlot(_ routine: WorkoutRoutine) -> some View {
-    Button { onOpen(routine) } label: {
-      VStack(alignment: .leading, spacing: 4) {
-        Image(systemName: "list.bullet")
-          .font(.caption2.bold())
-        Text(routine.name.uppercased())
-          .font(.headline.bold())
-          .lineLimit(2)
-          .minimumScaleFactor(0.8)
-        Text(dateLabel(routine.lastSessionDate))
-          .font(.caption2.bold())
-          .opacity(0.8)
-      }
-      .foregroundStyle(.black)
-      .frame(maxWidth: .infinity, alignment: .leading)
-      .padding(12)
-      .background(Color.routineGreen)
-      .overlay(alignment: .bottom) {
-        Color.black.opacity(0.25)
-          .frame(height: 5)
-      }
-      .clipShape(RoundedRectangle(cornerRadius: 10))
-    }
-    .buttonStyle(.plain)
+  private func routineSymbol(isNext: Bool, index: Int) -> String {
+    if isNext { return "dumbbell.fill" }
+    let alts = ["dumbbell.fill", "figure.strengthtraining.functional", "figure.strengthtraining.traditional"]
+    return alts[index % alts.count]
   }
 
   private func emptySlot(number: Int) -> some View {
-    VStack(alignment: .leading, spacing: 4) {
+    let shape = RoundedRectangle(cornerRadius: 26, style: .continuous)
+    return VStack(alignment: .leading, spacing: 4) {
       Image(systemName: "plus")
-        .font(.caption.bold())
-      Text("ADD")
-        .font(.headline.bold())
-      Text("ROUTINE")
-        .font(.caption2.bold())
-        .opacity(0.7)
+        .qsFont(16, weight: .heavy)
+        .frame(height: 20, alignment: .top)
+      Text("ADD ROUTINE")
+        .qsFont(14, weight: .bold, design: .rounded)
+        .tracking(1.2)
     }
-    .foregroundStyle(Color.routineGreen.opacity(0.55))
+    .foregroundStyle(Color.routineGreen)
     .frame(maxWidth: .infinity, alignment: .leading)
-    .padding(12)
-    .background(Color.white.opacity(0.04))
+    .padding(.top, 16)
+    .padding(.horizontal, 16)
+    .padding(.bottom, 20)
+    .background(Color.routineGreen.opacity(0.12), in: shape)
     .overlay {
-      RoundedRectangle(cornerRadius: 10)
-        .strokeBorder(Color.routineGreen.opacity(0.35), style: StrokeStyle(lineWidth: 1.5, dash: [5, 3]))
+      shape.strokeBorder(Color.routineGreen, style: StrokeStyle(lineWidth: 1.5, dash: [5, 4]))
     }
-    .overlay(alignment: .topTrailing) {
-      Text("\(number)")
-        .font(.caption2.bold())
-        .foregroundStyle(Color.routineGreen.opacity(0.45))
-        .padding(8)
-    }
+    .accessibilityLabel("Add routine \(number)")
   }
 
   private func dateLabel(_ date: Date?) -> String {
     guard let date else { return "NEW" }
+    return Self.dateFormatter.string(from: date).uppercased()
+  }
+
+  private static let dateFormatter: DateFormatter = {
     let df = DateFormatter()
-    df.dateFormat = "EEE dd-MM"
-    return df.string(from: date).uppercased()
+    df.locale = Locale(identifier: "en_US_POSIX")
+    df.dateFormat = "EEE, d MMM"
+    return df
+  }()
+}
+
+/// Figma `start-workout-tile`: 178×130 hug, r26, pad 16/16/20/16, gap 4.
+private struct WatchRoutineTile: View {
+  let title: String
+  let dateText: String
+  var showsDateIcon = true
+  let symbol: String
+  let isNext: Bool
+  let action: () -> Void
+
+  private let radius: CGFloat = 26
+  private let depth: CGFloat = 5
+
+  private var shape: RoundedRectangle {
+    RoundedRectangle(cornerRadius: radius, style: .continuous)
+  }
+
+  private var fill: Color { isNext ? Color.brand : Color.routineGreen }
+  private var ink: Color { isNext ? .white : .black }
+  /// Periwinkle / darker mint lips from the home Figma — no Color.mix (watchOS 10).
+  private var slab: Color {
+    isNext
+      ? Color(red: 148 / 255, green: 154 / 255, blue: 235 / 255)
+      : Color(red: 12 / 255, green: 158 / 255, blue: 102 / 255)
+  }
+  private var rim: Color {
+    isNext ? Color.white.opacity(0.38) : Color.white.opacity(0.22)
+  }
+
+  var body: some View {
+    Button(action: action) {
+      VStack(alignment: .leading, spacing: 4) {
+        HStack(alignment: .top, spacing: 0) {
+          Image(systemName: symbol)
+            .qsFont(16, weight: .heavy)
+            .symbolRenderingMode(.monochrome)
+            .frame(height: 16, alignment: .center)
+          Spacer(minLength: 0)
+        }
+        .padding(.vertical, 2)
+
+        VStack(alignment: .leading, spacing: 4) {
+          Text(title.uppercased())
+            .qsFont(22, weight: .black)
+            .tracking(-0.5)
+            .lineLimit(2)
+            .multilineTextAlignment(.leading)
+            .fixedSize(horizontal: false, vertical: true)
+
+          HStack(alignment: .center, spacing: 8) {
+            if showsDateIcon {
+              Image(systemName: "clock.arrow.trianglehead.counterclockwise.rotate.90")
+                .qsFont(14, weight: .bold)
+            }
+            Text(dateText)
+              .qsFont(14, weight: .bold, design: .rounded)
+              .tracking(1.2)
+              .lineLimit(1)
+              .fixedSize(horizontal: true, vertical: true)
+          }
+          .opacity(0.72)
+        }
+      }
+      .foregroundStyle(ink)
+      .frame(maxWidth: .infinity, alignment: .leading)
+      .padding(.top, 16)
+      .padding(.horizontal, 12)
+      .padding(.bottom, 20)
+      .background(fill, in: shape)
+      .overlay {
+        shape.strokeBorder(rim, lineWidth: 1.5)
+      }
+    }
+    .buttonStyle(WatchTilePressStyle(depth: depth))
+    .background(alignment: .top) {
+      shape
+        .fill(slab)
+        .offset(y: depth)
+    }
+    .padding(.bottom, depth)
+    .frame(maxWidth: .infinity)
+    .accessibilityLabel(title)
   }
 }
+
+private struct WatchTilePressStyle: ButtonStyle {
+  var depth: CGFloat
+
+  func makeBody(configuration: Configuration) -> some View {
+    configuration.label
+      .offset(y: configuration.isPressed ? depth * 0.45 : 0)
+      .animation(.spring(duration: 0.18, bounce: 0.12), value: configuration.isPressed)
+  }
+}
+
+#if DEBUG
+private struct WatchHomePreviewHost: View {
+  @State private var store = WatchStore(previewRoutines: WatchPreviewData.routines)
+
+  var body: some View {
+    NavigationStack {
+      WatchHomeView(
+        watchStore: store,
+        onOpen: { _ in }
+      )
+    }
+    .onAppear {
+      UserDefaults.standard.set("BENSINHO", forKey: AppPreferenceKey.characterName)
+      UserDefaults.standard.set(2, forKey: AppPreferenceKey.weeklySessionCount)
+    }
+  }
+}
+
+#Preview("Home") {
+  WatchHomePreviewHost()
+}
+#endif

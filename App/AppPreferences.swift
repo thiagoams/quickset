@@ -36,6 +36,39 @@ enum AppPreferenceKey {
   static let hapticsEnabled = "qs.hapticsEnabled"
   static let restNotificationsEnabled = "qs.restNotificationsEnabled"
   static let onboardingCompleted = "qs.onboardingCompleted"
+  /// Line the home character says right after onboarding. Empty once it's been resolved.
+  static let onboardingSpeech = "qs.onboardingSpeech"
+  /// Routine count when that line was set. The setup line clears only after a new routine is added.
+  static let onboardingSpeechRoutineCount = "qs.onboardingSpeechRoutineCount"
+  static let characterEnabled = "qs.characterEnabled"
+  static let characterName = "qs.characterName"
+  static let characterCatchphrase = "qs.characterCatchphrase"
+  static let characterCategory = "qs.characterCategory"
+  /// Latest iPhone history count for the current calendar week, mirrored to Watch.
+  static let weeklySessionCount = "qs.weeklySessionCount"
+  /// 0 = automatic (routine sets × 12 sessions). Any other value is a manual override.
+  static let characterMonthlySetGoal = "qs.characterMonthlySetGoal"
+  /// iCloud backup/sync for routines, history, and character. Default on.
+  static let iCloudSyncEnabled = "qs.iCloudSyncEnabled"
+  /// User tapped Continue on the Health sheet, so the system prompt was shown.
+  static let healthPrepromptAnswered = "qs.healthPrepromptAnswered"
+  /// User closed the first Home Health sheet without connecting.
+  static let healthHomePromptDismissed = "qs.healthHomePromptDismissed"
+}
+
+enum CharacterDefaults {
+  static let name = "BENSINHO"
+  static let catchphrase = "VOCÊ QUER ISSO AQUI?"
+  static let category = "FIGHTER"
+  static let expectedSessionsPerMonth = 12
+  /// Fallback when there is no routine yet.
+  static let monthlySetGoal = 375
+
+  static func suggestedMonthlySetGoal(setsPerSession: Int) -> Int {
+    let sets = max(0, setsPerSession)
+    guard sets > 0 else { return monthlySetGoal }
+    return sets * expectedSessionsPerMonth
+  }
 }
 
 enum WeightFormatting {

@@ -16,7 +16,11 @@ struct ContentView: View {
         mainApp
       } else {
         WatchOnboardingView {
-          Task { await finishOnboarding() }
+          onboardingCompleted = true
+          Task {
+            await hkManager.requestAuthorization()
+            await WatchPermissions.requestNotifications()
+          }
         }
       }
     }
@@ -29,8 +33,11 @@ struct ContentView: View {
           WatchSessionView(
             routine: routine,
             initiallyStarted: didStartSession,
+            isPresented: showingSession,
             onBegin: { beginWorkout(routine: routine) },
-            onEnd: { endWorkout(keepingScreen: true) },
+            onEnd: { counts, startedAt in
+              endWorkout(keepingScreen: true, counts: counts, startedAt: startedAt)
+            },
             onFinish: {
               if didStartSession {
                 showingSession = false
@@ -39,9 +46,9 @@ struct ContentView: View {
                 showingSession = false
               }
             },
-            onComplete: {
+            onComplete: { counts, startedAt in
               celebrateWeekMark = true
-              endWorkout(keepingScreen: false)
+              endWorkout(keepingScreen: false, counts: counts, startedAt: startedAt)
             }
           )
           .opacity(showingSession ? 1 : 0)
@@ -51,7 +58,6 @@ struct ContentView: View {
         if !showingSession {
           WatchHomeView(
             watchStore: watchStore,
-            onStart: startWorkout(routine:),
             onOpen: openWorkout(routine:),
             activeSession: didStartSession ? activeRoutine : nil,
             onResumeSession: { showingSession = true },
@@ -61,7 +67,6 @@ struct ContentView: View {
           )
         }
       }
-      .animation(.spring(duration: 0.35), value: showingSession)
     }
     .environment(watchStore)
     .environmentObject(hkManager)
@@ -78,12 +83,14 @@ struct ContentView: View {
       showingSession = true
     }
     .onReceive(NotificationCenter.default.publisher(for: .quickSetRemoteSessionEnd)) { note in
-      guard let rid = note.object as? UUID else { return }
+      let rid = note.object as? UUID
+      guard let rid else { return }
       guard activeRoutine?.id == rid else { return }
       if didStartSession { hkManager.stopWorkout() }
       activeRoutine = nil
       didStartSession = false
       showingSession = false
+      WatchSyncService.shared.isWorkoutSessionPresented = false
     }
     // iPhone called startWatchApp — system already brought us frontmost; ensure HK runs.
     .onReceive(NotificationCenter.default.publisher(for: .quickSetHandleWorkoutConfiguration)) { note in
@@ -98,18 +105,11 @@ struct ContentView: View {
     }
     .task {
       WatchSyncService.shared.bind(store: watchStore)
-      try? await Task.sleep(for: .milliseconds(400))
       WatchSyncService.shared.activate()
     }
   }
 
-  private func finishOnboarding() async {
-    await hkManager.requestAuthorization()
-    await WatchPermissions.requestNotifications()
-    onboardingCompleted = true
-  }
-
-  /// Green routine card — open preview without HealthKit / sync start.
+  /// Home tile — open the workout screen. HealthKit starts only from Start Workout.
   private func openWorkout(routine: WorkoutRoutine) {
     if didStartSession {
       showingSession = true
@@ -120,34 +120,36 @@ struct ContentView: View {
     showingSession = true
   }
 
-  /// Blue home tile — start immediately.
-  private func startWorkout(routine: WorkoutRoutine) {
-    if didStartSession {
-      showingSession = true
-      return
-    }
-    beginWorkout(routine: routine)
-    activeRoutine = routine
-    showingSession = true
-  }
-
   private func beginWorkout(routine: WorkoutRoutine) {
     watchStore.markSessionStarted(routine)
-    hkManager.startWorkout()
-    WatchSyncService.shared.pushSessionStart(routine)
     didStartSession = true
+    WatchSyncService.shared.isWorkoutSessionPresented = true
+    // Tell the phone immediately. HealthKit prepare stays off this turn so
+    // the home can paint, and so a slow prepare cannot drop the start.
+    WatchSyncService.shared.pushSessionStart(routine)
+    Task { @MainActor in
+      await Task.yield()
+      hkManager.startWorkout()
+    }
   }
 
-  private func endWorkout(keepingScreen: Bool) {
+  private func endWorkout(
+    keepingScreen: Bool,
+    counts: [UUID: Int] = [:],
+    startedAt: Date? = nil
+  ) {
     if didStartSession, let routine = activeRoutine {
       WatchSyncService.shared.pushSessionEnd(
         routineId: routine.id,
-        activeCalories: hkManager.activeCalories
+        activeCalories: hkManager.activeCalories,
+        completedByExercise: counts,
+        startedAt: startedAt
       )
       hkManager.stopWorkout()
     }
     didStartSession = false
     showingSession = keepingScreen
+    WatchSyncService.shared.isWorkoutSessionPresented = false
     if !keepingScreen {
       activeRoutine = nil
     }

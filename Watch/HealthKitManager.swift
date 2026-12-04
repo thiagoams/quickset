@@ -16,6 +16,9 @@ class HealthKitManager: NSObject, ObservableObject {
   private var estimatedMaximumHeartRate: Double?
   private var isFinishing = false
   private var heartRateQuery: HKQuery?
+  private var didBeginActivity = false
+  private var didStartMirroring = false
+  private var lastPublishedHeartRateAt = Date.distantPast
 #if DEBUG
   // DEBUG ONLY: tap BPM on rest to cycle zones 1...5, then once more for live data.
   private var debugHeartRateZone: HeartRateZone?
@@ -77,16 +80,39 @@ class HealthKitManager: NSObject, ObservableObject {
       builder?.dataSource = dataSource
       session?.delegate = self
       builder?.delegate = self
+      // startActivity before the session is prepared blocks the main thread.
+      // The delegate starts the activity once HealthKit reports .prepared.
       session?.prepare()
-      let now = Date()
-      workoutStartDate = now
-      session?.startActivity(with: now)
-      builder?.beginCollection(withStart: now) { _, _ in }
-      startHeartRateQuery(from: now)
-      isSessionRunning = true
     } catch {
       print("HealthKit workout start failed: \(error)")
       cleanupSessionState()
+    }
+  }
+
+  private func beginActivity(at date: Date) {
+    guard !didBeginActivity, !isFinishing, let session else { return }
+    didBeginActivity = true
+    let start = workoutStartDate ?? date
+    workoutStartDate = start
+    session.startActivity(with: start)
+    builder?.beginCollection(withStart: start) { _, _ in }
+    startMirroring(session)
+    startHeartRateQuery(from: start)
+    isSessionRunning = true
+  }
+
+  /// After `startActivity`. Mirroring is what launches the iPhone in the background.
+  /// WatchConnectivity stays in place as the fallback if this fails.
+  private func startMirroring(_ session: HKWorkoutSession) {
+    guard !didStartMirroring else { return }
+    didStartMirroring = true
+    Task {
+      do {
+        try await session.startMirroringToCompanionDevice()
+        print("Workout mirroring started")
+      } catch {
+        print("Workout mirroring failed: \(error.localizedDescription)")
+      }
     }
   }
 
@@ -99,6 +125,14 @@ class HealthKitManager: NSObject, ObservableObject {
     }
     guard !isFinishing else { return }
     isFinishing = true
+    // Activity never started (still preparing). stopActivity does not emit
+    // .stopped, so the session stays alive and the next home launch recovers
+    // it on the main thread.
+    if !didBeginActivity {
+      session.end()
+      cleanupSessionState()
+      return
+    }
     session.stopActivity(with: Date())
   }
 
@@ -127,6 +161,9 @@ class HealthKitManager: NSObject, ObservableObject {
         self.workoutStartDate = self.builder?.startDate ?? recovered.startDate
         self.isSessionRunning = recovered.state == .running || recovered.state == .prepared
         self.startHeartRateQuery(from: self.workoutStartDate ?? Date())
+        if recovered.state == .running {
+          self.startMirroring(recovered)
+        }
       }
     }
   }
@@ -164,6 +201,9 @@ class HealthKitManager: NSObject, ObservableObject {
     builder = nil
     isSessionRunning = false
     isFinishing = false
+    didBeginActivity = false
+    didStartMirroring = false
+    lastPublishedHeartRateAt = .distantPast
     workoutStartDate = nil
     heartRate = nil
     activeCalories = nil
@@ -204,10 +244,23 @@ class HealthKitManager: NSObject, ObservableObject {
 #if DEBUG
       if self.debugHeartRateZone != nil { return }
 #endif
-      guard let sanitized = Self.sanitize(raw, max: 300) else { return }
-      self.heartRate = sanitized
-      self.updateHeartRateZone()
+      self.publishHeartRate(raw)
     }
+  }
+
+  /// Heart-rate samples arrive many times a second. Each publish rebuilds the
+  /// whole session, so the screen only moves when the number actually changes.
+  private func publishHeartRate(_ raw: Double) {
+    guard let sanitized = Self.sanitize(raw, max: 300) else { return }
+    let now = Date()
+    if let heartRate,
+       now.timeIntervalSince(lastPublishedHeartRateAt) < 1,
+       abs(heartRate - sanitized) < 2 {
+      return
+    }
+    lastPublishedHeartRateAt = now
+    heartRate = sanitized
+    updateHeartRateZone()
   }
 
   private static func defaultConfiguration() -> HKWorkoutConfiguration {
@@ -298,8 +351,11 @@ extension HealthKitManager: HKWorkoutSessionDelegate {
     date: Date
   ) {
     DispatchQueue.main.async {
+      guard workoutSession === self.session else { return }
       switch toState {
-      case .running, .prepared:
+      case .prepared:
+        self.beginActivity(at: date)
+      case .running:
         self.isSessionRunning = true
         if self.workoutStartDate == nil {
           self.workoutStartDate = self.builder?.startDate ?? date
@@ -340,16 +396,17 @@ extension HealthKitManager: HKLiveWorkoutBuilderDelegate {
           if let raw = stats?.mostRecentQuantity()?.doubleValue(for: bpm) {
 #if DEBUG
             if self.debugHeartRateZone == nil {
-              self.heartRate = Self.sanitize(raw, max: 300)
+              self.publishHeartRate(raw)
             }
 #else
-            self.heartRate = Self.sanitize(raw, max: 300)
+            self.publishHeartRate(raw)
 #endif
-            self.updateHeartRateZone()
           }
         case HKQuantityType(.activeEnergyBurned):
-          if let raw = stats?.sumQuantity()?.doubleValue(for: .kilocalorie()) {
-            self.activeCalories = Self.sanitize(raw, max: 50_000)
+          if let raw = stats?.sumQuantity()?.doubleValue(for: .kilocalorie()),
+             let kcal = Self.sanitize(raw, max: 50_000),
+             self.activeCalories.map({ Int($0) }) != Int(kcal) {
+            self.activeCalories = kcal
           }
         default: break
         }

@@ -7,6 +7,9 @@
 
 import Foundation
 import SwiftUI
+#if os(iOS)
+import UIKit
+#endif
 
 /// Tap-BPM zone cycling. Toggle from the button lab; tap BPM / rest in a session.
 enum HeartRateZoneDebug {
@@ -96,6 +99,34 @@ extension ShapeStyle where Self == Color {
     static var characterOrange: Color { Color.characterOrange }
 }
 
+/// Default rest kicker, plus shuffled Easter eggs every 2–3 rests.
+/// Shared with the Live Activity so Lock Screen copy matches the session sheet.
+enum RestTimerCopy {
+  static let plain = "RESTING"
+  static let eggs = [
+    "TEXT YOUR PARENTS FOR",
+    "MISS BEING ASLEEP FOR",
+    "BREATHE LIKE CRAZY FOR",
+    "DO NOTHING FOR",
+    "IGNORE YOUR PHONE FOR",
+    "PRETEND TO STRETCH FOR",
+    "REGRET LEG DAY FOR",
+    "PRETEND YOU'RE FINE FOR",
+    "NEGOTIATE WITH YOUR LUNGS FOR",
+    "BE A COUCH POTATO FOR",
+    "RECONSIDER EVERYTHING FOR",
+    "TEXT YOUR PARENTS FOR",
+    "LIE TO YOURSELF FOR",
+    "THINK ABOUT DINNER OPTIONS FOR",
+    "PRETEND THAT DIDN’T HURT FOR",
+  ]
+
+  static func egg(avoiding last: String?) -> String {
+    let pool = eggs.filter { $0 != last }
+    return (pool.isEmpty ? eggs : pool).randomElement() ?? plain
+  }
+}
+
 extension HeartRateZone {
   var shortLabel: String { "Z\(rawValue)" }
   var title: String { "Zone \(rawValue)" }
@@ -152,11 +183,140 @@ extension HeartRateZone {
 }
 
 extension Font {
-    /// SF Pro Rounded — default Bold for numeric UI (reps, kg, sets, timers, BPM…).
+    /// SF Pro Rounded at a fixed point size. Use for glyphs inside a fixed box
+    /// (set squares, week marks). App copy should use `qsFont` / `qsNumberFont`.
     static func qsNumber(_ size: CGFloat, weight: Font.Weight = .bold) -> Font {
         .system(size: size, weight: weight, design: .rounded)
     }
+
+#if os(iOS)
+    /// Same point size at default Dynamic Type; scales with the user's setting.
+    static func qsScaled(
+        size: CGFloat,
+        weight: Font.Weight = .regular,
+        design: Font.Design = .default,
+        relativeTo style: TextStyle? = nil
+    ) -> Font {
+        let textStyle = style ?? .qsRelative(for: size)
+        let base = UIFont.systemFont(ofSize: size, weight: weight.qsUIFontWeight)
+        let designed: UIFont
+        if let descriptor = base.fontDescriptor.withDesign(design.qsUIFontDesign) {
+            designed = UIFont(descriptor: descriptor, size: size)
+        } else {
+            designed = base
+        }
+        return Font(UIFontMetrics(forTextStyle: textStyle.qsUIKitStyle).scaledFont(for: designed))
+    }
+#endif
 }
+
+extension Font.TextStyle {
+    static func qsRelative(for size: CGFloat) -> Font.TextStyle {
+        switch size {
+        case 34...: return .largeTitle
+        case 28..<34: return .title
+        case 22..<28: return .title2
+        case 20..<22: return .title3
+        case 16..<20: return .headline
+        case 14..<16: return .subheadline
+        case 12..<14: return .footnote
+        case 10..<12: return .caption
+        default: return .caption2
+        }
+    }
+}
+
+private struct QSScaledFontModifier: ViewModifier {
+    var weight: Font.Weight
+    var design: Font.Design
+    @ScaledMetric private var size: CGFloat
+
+    init(size: CGFloat, weight: Font.Weight, design: Font.Design, relativeTo: Font.TextStyle) {
+        self.weight = weight
+        self.design = design
+        _size = ScaledMetric(wrappedValue: size, relativeTo: relativeTo)
+    }
+
+    func body(content: Content) -> some View {
+        content.font(.system(size: size, weight: weight, design: design))
+    }
+}
+
+extension View {
+    /// Same point size at default Dynamic Type; grows and hugs with the user's setting.
+    func qsFont(
+        _ size: CGFloat,
+        weight: Font.Weight = .regular,
+        design: Font.Design = .default,
+        relativeTo style: Font.TextStyle? = nil
+    ) -> some View {
+        modifier(
+            QSScaledFontModifier(
+                size: size,
+                weight: weight,
+                design: design,
+                relativeTo: style ?? .qsRelative(for: size)
+            )
+        )
+    }
+
+    func qsNumberFont(
+        _ size: CGFloat,
+        weight: Font.Weight = .bold,
+        relativeTo style: Font.TextStyle? = nil
+    ) -> some View {
+        qsFont(size, weight: weight, design: .rounded, relativeTo: style)
+    }
+}
+
+#if os(iOS)
+private extension Font.Weight {
+    var qsUIFontWeight: UIFont.Weight {
+        switch self {
+        case .ultraLight: return .ultraLight
+        case .thin: return .thin
+        case .light: return .light
+        case .regular: return .regular
+        case .medium: return .medium
+        case .semibold: return .semibold
+        case .bold: return .bold
+        case .heavy: return .heavy
+        case .black: return .black
+        default: return .regular
+        }
+    }
+}
+
+private extension Font.Design {
+    var qsUIFontDesign: UIFontDescriptor.SystemDesign {
+        switch self {
+        case .rounded: return .rounded
+        case .serif: return .serif
+        case .monospaced: return .monospaced
+        default: return .default
+        }
+    }
+}
+
+private extension Font.TextStyle {
+    var qsUIKitStyle: UIFont.TextStyle {
+        switch self {
+        case .largeTitle: return .largeTitle
+        case .title: return .title1
+        case .title2: return .title2
+        case .title3: return .title3
+        case .headline: return .headline
+        case .body: return .body
+        case .callout: return .callout
+        case .subheadline: return .subheadline
+        case .footnote: return .footnote
+        case .caption: return .caption1
+        case .caption2: return .caption2
+        default: return .body
+        }
+    }
+}
+#endif
 
 /// 3D set square from the iPhone session — shared with Watch.
 struct SessionSetMark: View {
@@ -212,28 +372,38 @@ struct SessionSetCircles: View {
   var isResting: Bool = false
   var size: CGFloat = 48
   var showsLabel: Bool = true
+  /// When false, circles pack leading (Live Activity lock screen).
+  var centersHorizontally: Bool = true
+  /// Live Activity / widgets: plain marks only (interactive Buttons can blank the activity).
+  var interactive: Bool = true
   var onSelect: (Int) -> Void = { _ in }
 
   var body: some View {
-    VStack(spacing: size < 36 ? 4 : 8) {
+    VStack(alignment: centersHorizontally ? .center : .leading, spacing: size < 36 ? 4 : 8) {
       if showsLabel {
         Text("SETS")
-          .font(.system(size: 13, weight: .bold))
+          .qsFont(13, weight: .bold)
           .tracking(1.4)
           .foregroundStyle(.white.opacity(0.72))
+          .fixedSize(horizontal: false, vertical: true)
       }
 
       HStack {
-        Spacer(minLength: 0)
+        if centersHorizontally { Spacer(minLength: 0) }
         HStack(spacing: size * 12 / 56) {
           ForEach(0..<max(count, 1), id: \.self) { index in
-            Button {
-              onSelect(index)
-            } label: {
-              SessionSetMark(phase: phase(for: index), number: index + 1, size: size)
+            let mark = SessionSetMark(phase: phase(for: index), number: index + 1, size: size)
+              .accessibilityLabel(accessibilityLabel(for: index))
+            if interactive {
+              Button {
+                onSelect(index)
+              } label: {
+                mark
+              }
+              .buttonStyle(.plain)
+            } else {
+              mark
             }
-            .buttonStyle(.plain)
-            .accessibilityLabel(accessibilityLabel(for: index))
           }
         }
         Spacer(minLength: 0)
@@ -272,6 +442,7 @@ private struct QSLargeTitleModifier: ViewModifier {
         content
             .navigationBarTitleDisplayMode(.large)
             .toolbarTitleDisplayMode(.large)
+            .toolbarColorScheme(.dark, for: .navigationBar)
             .scrollEdgeEffectStyle(.soft, for: .top)
             .contentMargins(.top, 32, for: .scrollContent)
         #else

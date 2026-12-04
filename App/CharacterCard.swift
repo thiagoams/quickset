@@ -2,6 +2,8 @@ import ImageIO
 import SwiftUI
 #if os(iOS)
 import UIKit
+#elseif os(watchOS)
+import WatchKit
 #endif
 
 /// Session HP / later monthly compound. `imageName` is the hook for per-stage GIFs.
@@ -25,16 +27,75 @@ struct CharacterProgress: Equatable {
 
 enum CharacterSpeechLine {
   static let start = "LET'S LIFT,\nCHAMP!"
+  /// Default / fallback log-set line.
   static let logSet = "AW YEAH"
+  /// Add a line here to take a turn when logging a set.
+  static let logSetLines = [
+    logSet,
+    "HELL YEAH",
+    "uuuuuuuuu",
+    "AJDSAIJDNC",
+    "Let's go!",
+    "UFS",
+  ]
   static let liftPrompt = "LIFT! LIFT! LIFT!"
+
+  static func nextLogSetLine() -> String {
+    logSetLines.randomElement() ?? logSet
+  }
+
+  static func isLogSetLine(_ text: String) -> Bool {
+    logSetLines.contains(text)
+  }
 }
 
 enum CharacterArt {
   static let placeholder = "CharacterPlaceholder"
   static let home = "CharacterHome"
   static let rest = "CharacterRest"
+  /// Idle pose while the rest timer is still running. Back to `home` when it ends.
+  static let resting = "CharacterResting1"
+  /// Log-set burst. Add a name here to take a turn with the others.
+  static let restPoses = [
+    rest,
+    "CharacterRest2",
+    "CharacterRest3",
+  ]
+  /// Bench press etc. — wider than the standing poses. Keep the list tiny.
+  private static let wideRestPoses: Set<String> = ["CharacterRest3"]
+  /// Native aspect of CharacterRest3 (width / height).
+  private static let wideRestPoseAspect: CGFloat = 1119.0 / 1007.0
+
+  static func isWideRestPose(_ name: String) -> Bool {
+    wideRestPoses.contains(name)
+  }
+
+  /// Stage frame width so a wide pose fills height like Home under aspect-fit.
+  static func sessionArtWidth(for name: String?, height: CGFloat, defaultWidth: CGFloat) -> CGFloat {
+    guard let name, isWideRestPose(name) else { return defaultWidth }
+    return height * wideRestPoseAspect
+  }
+  static let stageBackground = "SessionRingBackground"
+  /// Add a name here when a new scene ships in both asset catalogs.
+  static let workoutScenes = [
+    stageBackground,
+    "WorkoutSceneThailand",
+    "WorkoutSceneAmsterdam",
+  ]
+
+  private static var restPoseCursor = 0
+
+  static func nextRestPose() -> String {
+    let name = restPoses[restPoseCursor % restPoses.count]
+    restPoseCursor += 1
+    return name
+  }
+
+  static func randomWorkoutScene() -> String {
+    workoutScenes.randomElement() ?? stageBackground
+  }
   static let restBurstDuration: TimeInterval = 10
-  /// Session Log Set pose — short burst, then back to the idle GIF.
+  /// Session Log Set pose — short burst, then the resting pose until the timer ends.
   static let sessionRestPoseDuration: TimeInterval = 3
   /// Watch rest overlay (GIF + HP) — short celebration without leaving the timer.
   static let watchRestOverlayDuration: TimeInterval = 3.5
@@ -53,7 +114,8 @@ enum CharacterArt {
       || name.hasPrefix("CharacterMonth")
       || name == "CharacterCelebrate"
       || name == home
-      || name == rest
+      || name == resting
+      || restPoses.contains(name)
   }
 
   static var hasRestGIF: Bool {
@@ -122,12 +184,23 @@ struct CharacterProgressCard: View {
   /// When set, an End button sits inside the phone card (not used on Watch).
   var onEnd: (() -> Void)? = nil
   var showsLiveStats: Bool = true
+  /// Watch session card: hide the name so a control can sit in that slot.
+  var showsName: Bool = true
+  /// Watch character art height. Default matches the session hero.
+  var stageHeight: CGFloat = 110
+  /// Scene behind the character. One pick for the whole workout.
+  var stageBackground: String = CharacterArt.stageBackground
+  /// Log-set pose for this rest. Picked once when the timer starts.
+  var restPose: String = CharacterArt.rest
+  /// Stats ink on the rest pager. Nil keeps the hero card white-on-black.
+  var statsInk: Color? = nil
   /// Morphs the phone art into the floating bubble while the card is off-screen.
   var heroNamespace: Namespace.ID? = nil
   var heroCollapsed: Bool = false
 
   @EnvironmentObject private var hkManager: HealthKitManager
   @State private var showingRestPose = false
+  @State private var dismissedResting = false
   @State private var shownFraction: Double = 0
   /// Gain effects: bar squash, glowing tip and a shimmer sweep across the fill.
   @State private var gainBump = false
@@ -142,6 +215,9 @@ struct CharacterProgressCard: View {
       case .phone: phoneCard
       case .watch: watchPage
       }
+    }
+    .onChange(of: restStartedAt) { _, _ in
+      dismissedResting = false
     }
     .task(id: restStartedAt) {
       guard let remaining = CharacterArt.restBurstRemaining(since: restStartedAt) else {
@@ -214,40 +290,130 @@ struct CharacterProgressCard: View {
     }
   }
 
+  @ViewBuilder
   private var watchPage: some View {
-    VStack(spacing: 0) {
-      art
-        .frame(maxWidth: .infinity)
-        .frame(height: 96)
-        .overlay(alignment: .bottom) {
-          hpRow
-            .padding(.horizontal, 8)
-            .padding(.bottom, 6)
-        }
+    if showsLiveStats {
+      watchSessionCard
+    } else {
+      watchPreviewCard
+    }
+  }
 
-      VStack(spacing: 6) {
-        if showsLiveStats {
-          watchSessionStats
-        }
-        Text(name.uppercased())
-          .font(.system(size: 16, weight: .black))
-          .foregroundStyle(.black)
-          .lineLimit(1)
-          .minimumScaleFactor(0.7)
-          .frame(maxWidth: .infinity)
-        if let onEnd {
-          endButton(action: onEnd)
+  /// Ring background + transparent home GIF + HP, full width of the page.
+  private var watchCharacterStage: some View {
+    ZStack {
+      Image(stageBackground)
+        .resizable()
+        .scaledToFill()
+
+      CharacterGIFArt(name: watchStageGIF, fit: true)
+        .scaleEffect(CharacterArt.isWideRestPose(watchStageGIF) ? 0.72 : 0.45)
+        .offset(y: 10)
+    }
+    .frame(maxWidth: .infinity)
+    .frame(height: stageHeight)
+    .clipped()
+    .contentShape(Rectangle())
+    .onTapGesture {
+      guard isShowingResting else { return }
+      dismissRestingPose()
+    }
+    .overlay(alignment: .bottomLeading) {
+      watchHPBar
+        .padding(.leading, 10)
+        .padding(.bottom, 6)
+        .allowsHitTesting(false)
+    }
+    .overlay {
+      Rectangle()
+        .strokeBorder(Color.black, lineWidth: 2)
+        .allowsHitTesting(false)
+    }
+  }
+
+  private var isShowingResting: Bool {
+    !showingRestPose && restStartedAt != nil && !dismissedResting
+  }
+
+  private func dismissRestingPose() {
+    dismissedResting = true
+    let hapticsOn = UserDefaults.standard.object(forKey: AppPreferenceKey.hapticsEnabled) as? Bool ?? true
+    guard hapticsOn else { return }
+    #if os(watchOS)
+    WKInterfaceDevice.current().play(.failure)
+    #else
+    UINotificationFeedbackGenerator().notificationOccurred(.error)
+    #endif
+  }
+
+  private var watchHPBar: some View {
+    let barWidth: CGFloat = 12
+    let barHeight: CGFloat = stageHeight * 72 / 110
+    let inset: CGFloat = 2
+    return VStack(spacing: 3) {
+      GeometryReader { geo in
+        let innerW = max(0, geo.size.width - inset * 2)
+        let innerMaxH = max(0, geo.size.height - inset * 2)
+        let fillH = innerMaxH * max(0.04, shownFraction)
+        ZStack(alignment: .bottom) {
+          RoundedRectangle(cornerRadius: 3, style: .continuous)
+            .fill(.black)
+          RoundedRectangle(cornerRadius: 1.5, style: .continuous)
+            .fill(Color.brandYellow)
+            .frame(width: innerW, height: fillH)
+            .padding(.horizontal, inset)
+            .padding(.bottom, inset)
         }
       }
-      .padding(8)
+      .frame(width: barWidth, height: barHeight)
+
+      Text("HP")
+        .qsFont(8, weight: .black)
+        .foregroundStyle(.white)
+    }
+  }
+
+  private var watchStageGIF: String {
+    if showingRestPose { return restPose }
+    if isShowingResting { return CharacterArt.resting }
+    return CharacterArt.home
+  }
+
+  private var watchCardName: some View {
+    Text(name.uppercased())
+      .qsFont(20, weight: .black)
+      .fontDesign(.rounded)
+      .foregroundStyle(.white)
+      .lineLimit(2)
+      .multilineTextAlignment(.center)
+      .fixedSize(horizontal: false, vertical: true)
       .frame(maxWidth: .infinity)
-      .background(Color(red: 251 / 255, green: 251 / 255, blue: 1 / 255))
+  }
+
+  private var watchPreviewCard: some View {
+    VStack(spacing: 4) {
+      watchCharacterStage
+      watchCardName
     }
-    .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
-    .overlay {
-      RoundedRectangle(cornerRadius: 8, style: .continuous)
-        .strokeBorder(Color.black, lineWidth: 2)
+    .frame(maxWidth: .infinity)
+    .accessibilityLabel("Character")
+  }
+
+  private var watchSessionCard: some View {
+    VStack(spacing: showsName ? 10 : 4) {
+      if let onEnd {
+        endButton(action: onEnd)
+      }
+
+      watchCharacterStage
+
+      watchSessionStats
+
+      if showsName {
+        watchCardName
+      }
     }
+    .frame(maxWidth: .infinity)
     .overlay(alignment: .topTrailing) {
       CharacterSpeechOverlay(
         token: startSpeechToken,
@@ -264,23 +430,34 @@ struct CharacterProgressCard: View {
   private var watchSessionStats: some View {
     HStack(spacing: 0) {
       watchStat(label: "TIME", value: watchElapsedText)
+      watchStatDivider
       watchStat(label: "BPM", value: bpmText)
+      watchStatDivider
       watchStat(label: "KCAL", value: watchCalorieText)
     }
+  }
+
+  private var watchStatInk: Color { statsInk ?? .white }
+
+  private var watchStatDivider: some View {
+    Rectangle()
+      .fill(watchStatInk.opacity(0.35))
+      .frame(width: 1)
+      .padding(.vertical, 2)
   }
 
   private func watchStat(label: String, value: String) -> some View {
     VStack(spacing: 1) {
       Text(label)
-        .font(.system(size: 9, weight: .bold))
+        .qsFont(9, weight: .bold)
         .tracking(0.8)
-        .foregroundStyle(.black.opacity(0.7))
+        .foregroundStyle(watchStatInk.opacity(0.7))
       Text(value)
-        .font(.qsNumber(13, weight: .black))
+        .qsNumberFont(13, weight: .black)
         .monospacedDigit()
-        .foregroundStyle(.black)
+        .foregroundStyle(watchStatInk)
         .lineLimit(1)
-        .minimumScaleFactor(0.7)
+        .fixedSize(horizontal: false, vertical: true)
     }
     .frame(maxWidth: .infinity)
   }
@@ -290,7 +467,7 @@ struct CharacterProgressCard: View {
   }
 
   private var speechHoldDuration: TimeInterval {
-    if speechText == CharacterSpeechLine.logSet {
+    if CharacterSpeechLine.isLogSetLine(speechText) {
       return CharacterArt.restBurstRemaining(since: restStartedAt)
         ?? CharacterArt.restBurstDuration
     }
@@ -332,12 +509,12 @@ struct CharacterProgressCard: View {
   }
 
   private var hpRow: some View {
-    let barHeight: CGFloat = 32
+    let barHeight: CGFloat = style == .watch ? 14 : 32
     let insetY: CGFloat = 4
     let insetX: CGFloat = 2
     return HStack(spacing: 8) {
       Text("HP")
-        .font(.system(size: style == .watch ? 12 : 15, weight: .black))
+        .qsFont(style == .watch ? 12 : 15, weight: .black)
         .foregroundStyle(.black)
         .scaleEffect(gainBump ? 1.18 : 1)
       RoundedRectangle(cornerRadius: 4, style: .continuous)
@@ -413,12 +590,12 @@ struct CharacterProgressCard: View {
   private var identity: some View {
     VStack(alignment: .leading, spacing: 1) {
       Text(name.uppercased())
-        .font(.system(size: style == .watch ? 13 : 18, weight: .black))
+        .qsFont(style == .watch ? 13 : 18, weight: .black)
         .foregroundStyle(.black)
-        .lineLimit(1)
-        .minimumScaleFactor(0.7)
+        .lineLimit(2)
+        .fixedSize(horizontal: false, vertical: true)
       Text("\(progress.completedSets)/\(max(progress.totalSets, 0)) SETS")
-        .font(.system(size: style == .watch ? 10 : 12, weight: .bold))
+        .qsFont(style == .watch ? 10 : 12, weight: .bold)
         .foregroundStyle(.black.opacity(0.85))
         .lineLimit(1)
     }
@@ -449,8 +626,11 @@ struct CharacterProgressCard: View {
       tint: .red,
       ink: .black,
       controlSize: style == .watch ? .regular : .large,
+      titleFont: .headline.weight(.bold),
       action: action
     )
+    .lineLimit(1)
+    .minimumScaleFactor(0.75)
     .accessibilityLabel("End workout")
   }
 
@@ -474,12 +654,12 @@ struct CharacterProgressCard: View {
   ) -> some View {
     HStack(spacing: style == .watch ? 3 : 5) {
       Image(systemName: icon)
-        .font(.system(size: style == .watch ? 9 : 13, weight: .bold))
+        .qsFont(style == .watch ? 9 : 13, weight: .bold)
       Text(text)
-        .font(.qsNumber(style == .watch ? 13 : 15))
+        .qsNumberFont(style == .watch ? 13 : 15)
         .monospacedDigit()
         .lineLimit(1)
-        .minimumScaleFactor(0.7)
+        .fixedSize(horizontal: false, vertical: true)
     }
     .foregroundStyle(ink)
     .frame(maxWidth: .infinity)
@@ -561,21 +741,21 @@ struct CharacterFloatingBubble: View {
 
       HStack(spacing: 4) {
         Image(systemName: "heart.fill")
-          .font(.system(size: 11, weight: .bold))
+          .qsFont(11, weight: .bold)
         Text(bpmText)
-          .font(.qsNumber(13))
+          .qsNumberFont(13)
           .monospacedDigit()
           .lineLimit(1)
-          .minimumScaleFactor(0.7)
+          .fixedSize(horizontal: false, vertical: true)
       }
       .foregroundStyle(.black)
       .debugHeartRateZoneControl(hkManager)
 
       Text(name.uppercased())
-        .font(.system(size: 15, weight: .black))
+        .qsFont(15, weight: .black)
         .foregroundStyle(.black)
-        .lineLimit(1)
-        .minimumScaleFactor(0.7)
+        .lineLimit(2)
+        .fixedSize(horizontal: false, vertical: true)
     }
     .padding(.horizontal, 10)
     .padding(.top, 10)
@@ -656,7 +836,7 @@ struct CharacterFloatingBubble: View {
   }
 
   private var speechHoldDuration: TimeInterval {
-    if speechText == CharacterSpeechLine.logSet {
+    if CharacterSpeechLine.isLogSetLine(speechText) {
       return CharacterArt.restBurstRemaining(since: restStartedAt)
         ?? CharacterArt.restBurstDuration
     }
@@ -677,7 +857,7 @@ struct CharacterFloatingBubble: View {
   private var hpRow: some View {
     HStack(spacing: 5) {
       Text("HP")
-        .font(.system(size: 10, weight: .black))
+        .qsFont(10, weight: .black)
         .foregroundStyle(.black)
       RoundedRectangle(cornerRadius: 2, style: .continuous)
         .fill(.black)
@@ -721,13 +901,6 @@ private struct DebugHeartRateZoneTapModifier: ViewModifier {
       content
         .contentShape(Rectangle())
         .onTapGesture {
-          // #region agent log
-          QSAgentDebug.log(
-            location: "DebugHeartRateZoneTapModifier",
-            message: "debug target tapped",
-            hypothesisId: "A"
-          )
-          // #endregion
           manager.cycleDebugHeartRateZone()
         }
     } else {
@@ -783,7 +956,7 @@ struct CharacterSpeechOverlay: View {
       Task { await play() }
     }
     .onChange(of: restPoseActive) { _, active in
-      guard text == CharacterSpeechLine.logSet, !active, visible else { return }
+      guard CharacterSpeechLine.isLogSetLine(text), !active, visible else { return }
       Task { await dismiss() }
     }
   }
@@ -858,7 +1031,7 @@ struct HomeSpeechCallout: View {
   var body: some View {
     VStack(alignment: .trailing, spacing: compact ? -2 : 0) {
       Text(line.replacingOccurrences(of: "\n", with: " "))
-        .font(.system(size: compact ? 11 : 18, weight: .black))
+        .qsFont(compact ? 11 : 18, weight: .black)
         .fontWidth(.expanded)
         .foregroundStyle(.white)
         .multilineTextAlignment(.trailing)
@@ -879,39 +1052,30 @@ struct ComicSpeechBubble: View {
   var compact: Bool = false
 
   var body: some View {
-    let fontSize: CGFloat = compact ? 9 : 13
-    let tailW: CGFloat = compact ? 8 : 11
-    let tailH: CGFloat = compact ? 12 : 16
+    let fontSize: CGFloat = compact ? 11 : 16
+    let tailW: CGFloat = compact ? 12 : 18
+    let tailH: CGFloat = compact ? 22 : 32
 
-    HStack(alignment: .center, spacing: 0) {
-      ComicBubbleTail()
-        .fill(Color.white)
-        .frame(width: compact ? 12 : 16, height: compact ? 8 : 11)
-        .rotationEffect(.degrees(90))
-        .frame(width: tailW, height: tailH)
-        .offset(x: 1)
-
-      Text(line)
+    VStack(alignment: .leading, spacing: compact ? -4 : -6) {
+      Text(line.replacingOccurrences(of: "\n", with: " "))
         .font(.system(size: fontSize, weight: .black))
         .foregroundStyle(.black)
         .multilineTextAlignment(.leading)
         .fixedSize(horizontal: true, vertical: true)
-        .padding(.horizontal, compact ? 6 : 10)
-        .padding(.vertical, compact ? 5 : 8)
-        .background(Color.white, in: RoundedRectangle(cornerRadius: 4, style: .continuous))
+        .padding(.horizontal, compact ? 10 : 14)
+        .padding(.vertical, compact ? 6 : 10)
+        .background(Color.white, in: Capsule())
+
+      Image("HomeSpeechTail")
+        .resizable()
+        .renderingMode(.template)
+        .foregroundStyle(.white)
+        .scaledToFit()
+        .frame(width: tailW, height: tailH)
+        .padding(.leading, compact ? 12 : 18)
+        .offset(y: compact ? -2 : -4)
     }
     .accessibilityLabel(line.replacingOccurrences(of: "\n", with: " "))
-  }
-}
-
-private struct ComicBubbleTail: Shape {
-  func path(in rect: CGRect) -> Path {
-    var path = Path()
-    path.move(to: CGPoint(x: rect.minX, y: rect.minY))
-    path.addLine(to: CGPoint(x: rect.maxX * 0.55, y: rect.maxY))
-    path.addLine(to: CGPoint(x: rect.maxX, y: rect.minY))
-    path.closeSubpath()
-    return path
   }
 }
 
@@ -929,13 +1093,45 @@ struct CharacterGIFArt: View {
   }
 }
 
-private struct CharacterGIFClip {
+/// Poster plus full frames, off the main thread. Safe to call when a screen opens.
+func prewarmCharacterGIFs(_ names: [String]) async {
+  let unique = Array(Set(names.filter { !$0.isEmpty }))
+  await Task.detached(priority: .userInitiated) {
+    await CharacterGIFCache.shared.prewarm(unique)
+  }.value
+}
+
+func prewarmWorkoutCharacterGIFs(currentAsset: String?) {
+  var names = [
+    CharacterArt.home,
+    CharacterArt.resting,
+    CharacterArt.rest,
+    "CharacterRest2",
+    "CharacterRest3",
+  ]
+  if let currentAsset { names.append(currentAsset) }
+  Task.detached(priority: .userInitiated) {
+    await prewarmCharacterGIFs(names)
+  }
+}
+
+func characterGIFDuration(named name: String) async -> TimeInterval {
+  await CharacterGIFCache.shared.clip(named: name)?.duration ?? 1
+}
+
+private struct CharacterGIFClip: @unchecked Sendable {
   var frames: [CGImage]
   var delays: [TimeInterval]
   var duration: TimeInterval
 
   var frameInterval: TimeInterval {
     max(0.05, delays.min() ?? 0.1)
+  }
+
+  func frame(at elapsed: TimeInterval) -> CGImage? {
+    guard let first = frames.first else { return nil }
+    let index = frameIndex(at: elapsed)
+    return frames.indices.contains(index) ? frames[index] : first
   }
 
   func frameIndex(at timeline: TimeInterval) -> Int {
@@ -950,31 +1146,143 @@ private struct CharacterGIFClip {
   }
 }
 
-private final class CharacterGIFCache {
-  static let shared = CharacterGIFCache()
-  private var cache: [String: CharacterGIFClip] = [:]
+private struct GIFPoster: @unchecked Sendable {
+  #if os(iOS)
+  var image: UIImage
+  init(image cgImage: CGImage) { image = UIImage(cgImage: cgImage) }
+  #else
+  var image: CGImage
+  init(image cgImage: CGImage) { image = cgImage }
+  #endif
+}
 
-  func clip(named name: String) -> CharacterGIFClip? {
-    if let cached = cache[name] { return cached }
-    guard let url = Bundle.main.url(forResource: name, withExtension: "gif"),
+/// Decoded GIFs. Posters are one frame, stored strongly, and readable on the
+/// thread that creates the view. Full clips decode off the main thread.
+private final class CharacterGIFCache: @unchecked Sendable {
+  static let shared = CharacterGIFCache()
+  private let lock = NSLock()
+  private var clips: [String: CharacterGIFClip] = [:]
+  private var posters: [String: GIFPoster] = [:]
+  private static let decodeNow = [kCGImageSourceShouldCacheImmediately: true] as CFDictionary
+
+  func cachedPoster(named name: String) -> GIFPoster? {
+    lock.lock()
+    defer { lock.unlock() }
+    return posters[name]
+  }
+
+  func loadPoster(named name: String) async -> GIFPoster? {
+    if let cached = cachedPoster(named: name) { return cached }
+    let made = await Task.detached(priority: .userInitiated) {
+      Self.makePoster(named: name)
+    }.value
+    guard let made else { return nil }
+    lock.lock()
+    if let existing = posters[name] {
+      lock.unlock()
+      return existing
+    }
+    posters[name] = made
+    lock.unlock()
+    return made
+  }
+
+  func poster(named name: String) -> GIFPoster? {
+    lock.lock()
+    if let existing = posters[name] {
+      lock.unlock()
+      return existing
+    }
+    lock.unlock()
+    guard let made = Self.makePoster(named: name) else { return nil }
+    lock.lock()
+    if let existing = posters[name] {
+      lock.unlock()
+      return existing
+    }
+    posters[name] = made
+    lock.unlock()
+    return made
+  }
+
+  func cachedClip(named name: String) -> CharacterGIFClip? {
+    lock.lock()
+    defer { lock.unlock() }
+    return clips[name]
+  }
+
+  func clip(named name: String) async -> CharacterGIFClip? {
+    if let cached = cachedClip(named: name) { return cached }
+    let loaded = await Task.detached(priority: .userInitiated) {
+      Self.load(named: name)
+    }.value
+    guard let loaded else { return nil }
+    return store(loaded, named: name)
+  }
+
+  func prewarm(_ names: [String]) async {
+    for name in names {
+      _ = poster(named: name)
+      _ = await clip(named: name)
+    }
+  }
+
+  private func store(_ loaded: CharacterGIFClip, named name: String) -> CharacterGIFClip {
+    lock.lock()
+    defer { lock.unlock() }
+    if posters[name] == nil, let first = loaded.frames.first {
+      posters[name] = GIFPoster(image: first)
+    }
+    if let existing = clips[name] { return existing }
+    clips[name] = loaded
+    return loaded
+  }
+
+  private static func load(named name: String) -> CharacterGIFClip? {
+    guard let url = gifURL(named: name),
+          let data = try? Data(contentsOf: url) else { return nil }
+    return clip(from: data)
+  }
+
+  private static func makePoster(named name: String) -> GIFPoster? {
+    guard let url = gifURL(named: name),
           let data = try? Data(contentsOf: url),
-          let clip = Self.clip(from: data) else { return nil }
-    cache[name] = clip
-    return clip
+          let source = CGImageSourceCreateWithData(data as CFData, nil),
+          let cgImage = CGImageSourceCreateImageAtIndex(source, 0, decodeNow) else { return nil }
+    return GIFPoster(image: downscaleIfNeeded(cgImage))
+  }
+
+  private static func gifURL(named name: String) -> URL? {
+    Bundle.main.url(forResource: name, withExtension: "gif")
+      ?? Bundle.main.url(forResource: name, withExtension: "GIF")
   }
 
   private static func clip(from data: Data) -> CharacterGIFClip? {
     guard let source = CGImageSourceCreateWithData(data as CFData, nil) else { return nil }
     let count = CGImageSourceGetCount(source)
+    #if os(watchOS)
+    let step = max(1, Int((Double(count) / 12).rounded(.up)))
+    #else
+    let step = 1
+    #endif
     var frames: [CGImage] = []
     var delays: [TimeInterval] = []
     var duration: Double = 0
-    for index in 0..<count {
-      guard let cgImage = CGImageSourceCreateImageAtIndex(source, index, nil) else { continue }
-      let delay = frameDelay(source: source, index: index)
+    var index = 0
+    while index < count {
+      guard let cgImage = CGImageSourceCreateImageAtIndex(source, index, decodeNow) else {
+        index += step
+        continue
+      }
+      let end = min(count, index + step)
+      var delay = 0.0
+      for sub in index..<end {
+        delay += frameDelay(source: source, index: sub)
+      }
       duration += delay
       frames.append(downscaleIfNeeded(cgImage))
       delays.append(delay)
+      index += step
     }
     guard !frames.isEmpty else { return nil }
     return CharacterGIFClip(frames: frames, delays: delays, duration: max(duration, 0.1))
@@ -982,7 +1290,7 @@ private final class CharacterGIFCache {
 
   private static func downscaleIfNeeded(_ image: CGImage) -> CGImage {
     #if os(watchOS)
-    let maxWidth = 240
+    let maxWidth = 160
     guard image.width > maxWidth else { return image }
     let height = max(1, Int((Double(image.height) / Double(image.width)) * Double(maxWidth)))
     let colorSpace = CGColorSpaceCreateDeviceRGB()
@@ -1016,68 +1324,88 @@ private final class CharacterGIFCache {
   }
 }
 
-#if os(iOS)
-private struct AnimatedGIFView: UIViewRepresentable {
-  let name: String
-  var fit: Bool = false
-
-  func makeUIView(context: Context) -> UIImageView {
-    let view = UIImageView()
-    view.contentMode = fit ? .scaleAspectFit : .scaleAspectFill
-    view.clipsToBounds = true
-    view.isOpaque = false
-    view.backgroundColor = .clear
-    view.animationRepeatCount = 0
-    view.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-    view.setContentCompressionResistancePriority(.defaultLow, for: .vertical)
-    apply(name, to: view)
-    return view
-  }
-
-  func updateUIView(_ uiView: UIImageView, context: Context) {
-    apply(name, to: uiView)
-  }
-
-  private func apply(_ name: String, to view: UIImageView) {
-    guard view.accessibilityIdentifier != name else { return }
-    view.accessibilityIdentifier = name
-    guard let clip = CharacterGIFCache.shared.clip(named: name) else {
-      view.image = nil
-      view.animationImages = nil
-      return
-    }
-    let images = clip.frames.map { UIImage(cgImage: $0) }
-    view.image = images.first
-    if images.count > 1 {
-      view.animationImages = images
-      view.animationDuration = clip.duration
-      view.startAnimating()
-    } else {
-      view.animationImages = nil
-    }
-  }
-}
-#else
+/// The poster is in the first layout. It is removed after the animated frame
+/// has had a turn to draw, so a transparent GIF does not ghost frame 0.
 private struct AnimatedGIFView: View {
   let name: String
   var fit: Bool = false
+  @State private var poster: GIFPoster?
+  @State private var clip: CharacterGIFClip?
+  @State private var startedAt: Date
+  @State private var holdPoster = true
+
+  init(name: String, fit: Bool = false) {
+    self.name = name
+    self.fit = fit
+    #if os(watchOS)
+    _poster = State(initialValue: CharacterGIFCache.shared.cachedPoster(named: name))
+    #else
+    _poster = State(initialValue: CharacterGIFCache.shared.poster(named: name))
+    #endif
+    _clip = State(initialValue: CharacterGIFCache.shared.cachedClip(named: name))
+    _startedAt = State(initialValue: Date())
+  }
 
   var body: some View {
-    if let clip = CharacterGIFCache.shared.clip(named: name), let first = clip.frames.first {
-      TimelineView(.animation(minimumInterval: clip.frameInterval, paused: clip.frames.count < 2)) { context in
-        let index = clip.frameIndex(at: context.date.timeIntervalSinceReferenceDate)
-        let image = Image(decorative: clip.frames.indices.contains(index) ? clip.frames[index] : first, scale: 1, orientation: .up)
-          .resizable()
-        if fit {
-          image.scaledToFit()
-        } else {
-          image.scaledToFill()
+    ZStack {
+      if holdPoster, let poster {
+        posterImage(poster)
+      }
+      if let clip {
+        TimelineView(.animation(minimumInterval: playbackInterval(for: clip),
+                                paused: clip.frames.count < 2)) { context in
+          let elapsed = context.date.timeIntervalSince(startedAt)
+          if let cgImage = clip.frame(at: elapsed) {
+            cgImageView(cgImage)
+          } else if let poster {
+            posterImage(poster)
+          }
         }
       }
-    } else {
-      Rectangle()
-        .fill(Color(white: 0.72))
+    }
+    .task(id: name) {
+      if poster == nil {
+        #if os(watchOS)
+        poster = await CharacterGIFCache.shared.loadPoster(named: name)
+        #else
+        poster = CharacterGIFCache.shared.poster(named: name)
+        #endif
+      }
+      if clip == nil {
+        let loaded = await CharacterGIFCache.shared.clip(named: name)
+        startedAt = Date()
+        clip = loaded
+        if poster == nil, let first = loaded?.frames.first {
+          poster = GIFPoster(image: first)
+        }
+      }
+      await Task.yield()
+      holdPoster = false
     }
   }
+
+  private func playbackInterval(for clip: CharacterGIFClip) -> TimeInterval {
+    #if os(watchOS)
+    max(clip.frameInterval, 0.15)
+    #else
+    clip.frameInterval
+    #endif
+  }
+
+  @ViewBuilder
+  private func posterImage(_ poster: GIFPoster) -> some View {
+    #if os(iOS)
+    Image(uiImage: poster.image)
+      .resizable()
+      .aspectRatio(contentMode: fit ? .fit : .fill)
+    #else
+    cgImageView(poster.image)
+    #endif
+  }
+
+  private func cgImageView(_ cgImage: CGImage) -> some View {
+    Image(decorative: cgImage, scale: 1, orientation: .up)
+      .resizable()
+      .aspectRatio(contentMode: fit ? .fit : .fill)
+  }
 }
-#endif

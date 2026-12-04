@@ -1,6 +1,12 @@
 import SwiftUI
 import UIKit
 
+/// Post-onboarding setup that takes the place of the routine tiles.
+enum HomeSetupStage {
+    case choose(onChoose: (RoutineChoice) -> Void)
+    case connectHealth(onContinue: () -> Void)
+}
+
 struct HomeViewNew: View {
     // MARK: - Deps
     @Bindable var store: WorkoutStore
@@ -12,19 +18,25 @@ struct HomeViewNew: View {
     var morphProgress: CGFloat = 0
     /// False while a workout cover is up, so the week-mark fill plays on return.
     var isVisible: Bool = true
+    /// Replaces the speech bubble line without touching the stored onboarding speech.
+    var speechOverride: String? = nil
+    /// Hides the week score and swaps the routine tiles for a setup step.
+    var setupStage: HomeSetupStage? = nil
 
     // MARK: - State
     @State private var previewRoutine: WorkoutRoutine?
-    @State private var showButtonLab = false
     @State private var showAddRoutine = false
     @State private var showCharacterEditor = false
     @State private var editingRoutine: WorkoutRoutine?
+    @State private var routinePendingDelete: WorkoutRoutine?
     @State private var revealedWeekCount: Int?
     @State private var weekMarkTask: Task<Void, Never>?
     @State private var topSafeArea: CGFloat = StatusBarAppearance.windowTopInset
+    @State private var didPlayOnboardingSpeechHaptic = false
     @AppStorage(AppPreferenceKey.characterName) private var characterName = CharacterDefaults.name
     @AppStorage(AppPreferenceKey.characterCatchphrase) private var characterCatchphrase = CharacterDefaults.catchphrase
-    @AppStorage(AppPreferenceKey.characterCategory) private var characterCategory = CharacterDefaults.category
+    @AppStorage(AppPreferenceKey.onboardingSpeech) private var onboardingSpeech = ""
+    @AppStorage(AppPreferenceKey.onboardingSpeechRoutineCount) private var onboardingSpeechRoutineCount = 0
     @AppStorage(AppPreferenceKey.characterMonthlySetGoal) private var monthlySetGoalOverride = 0
 
     private static let screenBackground = Color(red: 10 / 255, green: 11 / 255, blue: 14 / 255)
@@ -34,6 +46,10 @@ struct HomeViewNew: View {
     private static let emptyPhrases = ["CHOOSE YOUR PAIN", "SHOW UP", "KEEP ON TRUCKIN'"]
     private static let cardRadius: CGFloat = 26
     private static let checkerHeight: CGFloat = 28
+    /// Entrances run per tile on appear, so swaps only need the exit.
+    private static let stageSwap = AsymmetricTransition(insertion: .identity, removal: GlassExitTransition())
+
+    private var usesGlassEntrance: Bool { speechOverride != nil }
 
     // MARK: - Body
     var body: some View {
@@ -43,34 +59,41 @@ struct HomeViewNew: View {
                     VStack(spacing: 0) {
                         scrollingTopChrome
 
-                        VStack(spacing: -24) {
-                            HomeTitleMark(onTitleTap: { showButtonLab = true })
-                                .padding(.horizontal, 24)
-                                .padding(.top, 12)
-                                .padding(.bottom, 10)
-                                .zIndex(1)
-
-                            HomeCheckerStripe(square: 14)
-                                .frame(height: Self.checkerHeight)
-                                .frame(width: 360, height: Self.checkerHeight)
-                                .accessibilityHidden(true)
-                        }
+                        HomeTitleMark()
+                            .padding(.horizontal, 48)
+                            .padding(.top, 12)
+                            .padding(.bottom, -10)
                     }
-                    .tileEntrance(delay: 0.04)
+                    .homeTileEntrance(glass: usesGlassEntrance, delay: 0.04)
 
                     characterWeekSection
                         .padding(.horizontal, 24)
-                        .tileEntrance(delay: 0.08)
+                        .homeTileEntrance(glass: usesGlassEntrance, delay: 0.08)
 
-                    routinesList
-                        .padding(.horizontal, 24)
+                    ZStack(alignment: .top) {
+                        switch setupStage {
+                        case .choose(let onChoose):
+                            setupChoicesList(onChoose: onChoose)
+                                .transition(Self.stageSwap)
+                        case .connectHealth(let onContinue):
+                            HomeHealthPrompt(onContinue: onContinue)
+                                .transition(Self.stageSwap)
+                        case nil:
+                            routinesList
+                                .transition(Self.stageSwap)
+                        }
+                    }
+                    .padding(.horizontal, 24)
 
-                    addRoutineBubble
-                        .padding(.horizontal, 24)
-                        .padding(.top, 8)
-                        .tileEntrance(delay: 0.28)
+                    if setupStage == nil, !store.routines.isEmpty {
+                        addRoutineBubble
+                            .padding(.horizontal, 24)
+                            .padding(.top, 8)
+                            .homeTileEntrance(glass: usesGlassEntrance, delay: 0.28)
+                    }
                 }
                 .padding(.bottom, 32)
+                .dynamicTypeSize(.xSmall ... .accessibility1)
             }
             .background(Self.screenBackground)
             .ignoresSafeArea(edges: .top)
@@ -82,28 +105,35 @@ struct HomeViewNew: View {
             .foregroundStyle(.white)
             .navigationTitle("")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar(showButtonLab ? .visible : .hidden, for: .navigationBar)
+            .toolbar(.hidden, for: .navigationBar)
             .onAppear {
                 topSafeArea = StatusBarAppearance.windowTopInset
                 StatusBarAppearance.setHomeChromeVisible(showsHomeChrome)
                 syncWeekMarks(animated: false)
+                playOnboardingSpeechHaptic()
+                clearOnboardingSpeechIfResolved()
             }
             .onChange(of: sessionsThisWeek) { _, _ in
                 if isVisible { syncWeekMarks(animated: true) }
             }
             .onChange(of: isVisible) { _, visible in
-                if visible { syncWeekMarks(animated: true) }
+                if visible {
+                    syncWeekMarks(animated: true)
+                    clearOnboardingSpeechIfResolved()
+                }
+            }
+            .onChange(of: store.routines.count) { _, _ in
+                clearOnboardingSpeechIfResolved()
+            }
+            .onChange(of: characterName) { _, _ in
+                clearOnboardingSpeechIfResolved()
             }
             .onChange(of: previewRoutine) { _, _ in StatusBarAppearance.setHomeChromeVisible(showsHomeChrome) }
-            .onChange(of: showButtonLab) { _, _ in StatusBarAppearance.setHomeChromeVisible(showsHomeChrome) }
             .navigationDestination(item: $previewRoutine) { routine in
                 RoutinePreviewView(routine: routine) {
                     let live = store.routines.first(where: { $0.id == routine.id }) ?? routine
                     onStart(live)
                 }
-            }
-            .navigationDestination(isPresented: $showButtonLab) {
-                ButtonCatalogView()
             }
             .sheet(isPresented: $showAddRoutine) {
                 RoutineFormView()
@@ -111,11 +141,31 @@ struct HomeViewNew: View {
             .sheet(item: $editingRoutine) { routine in
                 RoutineFormView(editing: routine)
             }
+            .alert(
+                "Delete this routine?",
+                isPresented: Binding(
+                    get: { routinePendingDelete != nil },
+                    set: { if !$0 { routinePendingDelete = nil } }
+                )
+            ) {
+                Button("Delete", role: .destructive) {
+                    if let routine = routinePendingDelete {
+                        if previewRoutine?.id == routine.id { previewRoutine = nil }
+                        if editingRoutine?.id == routine.id { editingRoutine = nil }
+                        store.deleteRoutine(id: routine.id)
+                    }
+                    routinePendingDelete = nil
+                }
+                Button("Cancel", role: .cancel) {
+                    routinePendingDelete = nil
+                }
+            } message: {
+                Text("This can’t be undone.")
+            }
             .sheet(isPresented: $showCharacterEditor) {
                 CharacterEditSheet(
                     name: $characterName,
                     catchphrase: $characterCatchphrase,
-                    category: $characterCategory,
                     monthlySetGoalOverride: $monthlySetGoalOverride,
                     suggestedGoal: suggestedMonthlySetGoal,
                     suggestedRoutineName: goalRoutine?.name,
@@ -165,13 +215,47 @@ struct HomeViewNew: View {
         revealedWeekCount ?? min(sessionsThisWeek, Self.weeklyGoal)
     }
 
+    private var homeSpeech: String {
+        if let speechOverride { return speechOverride }
+        let line = onboardingSpeech.trimmingCharacters(in: .whitespacesAndNewlines)
+        return line.isEmpty ? "Going strong, ahn?" : line
+    }
+
+    /// Sharp tap when the post-onboarding line first shows.
+    private func playOnboardingSpeechHaptic() {
+        guard !didPlayOnboardingSpeechHaptic else { return }
+        let line = onboardingSpeech.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !line.isEmpty else { return }
+        didPlayOnboardingSpeechHaptic = true
+        let hapticsOn = UserDefaults.standard.object(forKey: AppPreferenceKey.hapticsEnabled) as? Bool ?? true
+        guard hapticsOn else { return }
+        let impact = UIImpactFeedbackGenerator(style: .rigid)
+        impact.prepare()
+        impact.impactOccurred(intensity: 1)
+    }
+
+    /// Drops the post-onboarding line once the person does what it asks.
+    private func clearOnboardingSpeechIfResolved() {
+        guard speechOverride == nil else { return }
+        let line = onboardingSpeech.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !line.isEmpty else { return }
+        if line == "SET UP A ROUTINE, C'MON!" {
+            if store.routines.count > onboardingSpeechRoutineCount { onboardingSpeech = "" }
+            return
+        }
+        let name = characterName.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !name.isEmpty, name.caseInsensitiveCompare(CharacterDefaults.name) != .orderedSame {
+            onboardingSpeech = ""
+        }
+    }
+
     private var displayCharacterName: String {
         let trimmed = characterName.trimmingCharacters(in: .whitespacesAndNewlines)
         return (trimmed.isEmpty ? CharacterDefaults.name : trimmed).uppercased()
     }
 
     /// Black status-bar items while the yellow home chrome is on screen.
-    private var showsHomeChrome: Bool { previewRoutine == nil && !showButtonLab }
+    private var showsHomeChrome: Bool { previewRoutine == nil }
 
     private var scrollingTopChrome: some View {
         HomeCheckerStripe(square: 14)
@@ -196,17 +280,25 @@ struct HomeViewNew: View {
 
     // MARK: - Title + character
 
-    private var isCharacterEmpty: Bool { store.routines.isEmpty }
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    /// Larger type drops the week squares and lets the name, score and cards grow.
+    private var usesLargeType: Bool { dynamicTypeSize >= .xxLarge }
 
     private var characterWeekSection: some View {
         VStack(spacing: 0) {
-            Text("Going strong, ahn?")
-                .font(.title2.weight(.black))
-                .fontWidth(.expanded)
-                .foregroundStyle(.white)
-                .multilineTextAlignment(.center)
-                .frame(maxWidth: .infinity)
-                .zIndex(2)
+            ZStack {
+                Text(homeSpeech)
+                    .font(.title2.weight(.black))
+                    .fontWidth(.expanded)
+                    .foregroundStyle(.white)
+                    .multilineTextAlignment(.center)
+                    .lineLimit(2)
+                    .minimumScaleFactor(0.55)
+                    .frame(maxWidth: .infinity)
+                    .id(homeSpeech)
+                    .transition(.blurReplace)
+            }
+            .zIndex(2)
 
             Image("HomeSpeechTail")
                 .resizable()
@@ -224,52 +316,30 @@ struct HomeViewNew: View {
     private var characterWeekCard: some View {
         Button {
             UIImpactFeedbackGenerator(style: .light).impactOccurred()
-            if isCharacterEmpty {
+            guard speechOverride == nil else { return }
+            let askingForName = onboardingSpeech.trimmingCharacters(in: .whitespacesAndNewlines) == "GIMME ME A NAME & GO LIFT"
+            if askingForName {
                 showCharacterEditor = true
             } else {
                 onShowHistory()
             }
         } label: {
-            HStack(alignment: .bottom, spacing: 16) {
+            HStack(alignment: setupStage == nil ? .bottom : .center, spacing: 16) {
                 characterAvatar
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(isCharacterEmpty ? "SET NAME HERE" : displayCharacterName)
-                        .font(.system(size: 18, weight: .heavy))
+                    Text(displayCharacterName)
+                        .qsFont(usesLargeType ? 26 : 18, weight: .heavy)
                         .tracking(1)
                         .foregroundStyle(.white)
                         .lineLimit(1)
                         .minimumScaleFactor(0.7)
-                    if isCharacterEmpty {
-                        Text("SET YOUR WEEKLY GOAL")
-                            .font(.system(size: 12, weight: .bold, design: .rounded))
-                            .tracking(1.2)
-                            .foregroundStyle(.white.opacity(0.6))
-                    } else {
-                        HStack(spacing: 8) {
-                            Text("\(min(shownWeekCount, Self.weeklyGoal)) / \(Self.weeklyGoal)")
-                                .font(.qsNumber(28, weight: .black))
-                                .tracking(-1)
-                                .foregroundStyle(Self.weekMark)
-                                .lineLimit(1)
-                                .fixedSize(horizontal: true, vertical: false)
-                                .contentTransition(.numericText())
-                            Text("THIS\nWEEK")
-                                .font(.system(size: 11, weight: .bold, design: .rounded))
-                                .multilineTextAlignment(.leading)
-                                .tracking(1.2)
-                                .foregroundStyle(.white.opacity(0.8))
-                                .fixedSize(horizontal: true, vertical: true)
-                        }
+                    if setupStage == nil {
+                        weekScore
                     }
                 }
                 .frame(minWidth: 105, alignment: .leading)
-                if isCharacterEmpty {
-                    Spacer(minLength: 0)
-                    Image(systemName: "pencil")
-                        .font(.system(size: 24, weight: .bold))
-                        .foregroundStyle(.white)
-                        .frame(width: 28, height: 28)
-                } else {
+                .offset(y: setupStage == nil ? 0 : 32)
+                if setupStage == nil, !usesLargeType {
                     weekMarks
                 }
             }
@@ -278,11 +348,25 @@ struct HomeViewNew: View {
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(
-            isCharacterEmpty
-                ? "Set character name and weekly goal"
-                : "\(displayCharacterName), \(sessionsThisWeek) of \(Self.weeklyGoal) this week"
-        )
+        .accessibilityLabel(setupStage == nil ? "\(displayCharacterName), \(sessionsThisWeek) of \(Self.weeklyGoal) this week" : displayCharacterName)
+    }
+
+    private var weekScore: some View {
+        HStack(spacing: 8) {
+            Text("\(min(shownWeekCount, Self.weeklyGoal)) / \(Self.weeklyGoal)")
+                .qsNumberFont(usesLargeType ? 40 : 28, weight: .black)
+                .tracking(-1)
+                .foregroundStyle(Self.weekMark)
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+                .contentTransition(.numericText())
+            Text("THIS\nWEEK")
+                .qsFont(usesLargeType ? 14 : 11, weight: .bold, design: .rounded)
+                .multilineTextAlignment(.leading)
+                .tracking(1.2)
+                .foregroundStyle(.white.opacity(0.8))
+                .fixedSize(horizontal: true, vertical: true)
+        }
     }
 
     private var characterAvatar: some View {
@@ -393,11 +477,27 @@ struct HomeViewNew: View {
         VStack(spacing: 16) {
             ForEach(Array(listedRoutines.enumerated()), id: \.element.id) { index, routine in
                 routineCard(routine, isNext: suggestedNext?.id == routine.id)
-                    .tileEntrance(delay: 0.14 + Double(index) * 0.05)
+                    .homeTileEntrance(glass: usesGlassEntrance, delay: 0.14 + Double(index) * 0.05)
             }
             ForEach(0..<emptySlotCount, id: \.self) { slot in
                 emptyRoutineCard(phrase: Self.emptyPhrases[min(store.routines.count + slot, Self.emptyPhrases.count - 1)])
-                    .tileEntrance(delay: 0.16 + Double(store.routines.count + slot) * 0.05)
+                    .homeTileEntrance(glass: usesGlassEntrance, delay: 0.16 + Double(store.routines.count + slot) * 0.05)
+            }
+        }
+    }
+
+    private func setupChoicesList(onChoose: @escaping (RoutineChoice) -> Void) -> some View {
+        VStack(spacing: 16) {
+            ForEach(Array(RoutineChoice.allCases.enumerated()), id: \.element) { index, choice in
+                HomeSetupChoiceCard(
+                    choice: choice,
+                    symbol: routineSymbol(isNext: false, index: index),
+                    style: choice == .abc ? .upNext : .queued
+                ) {
+                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                    onChoose(choice)
+                }
+                .homeTileEntrance(glass: usesGlassEntrance, delay: 0.14 + Double(index) * 0.05)
             }
         }
     }
@@ -431,10 +531,6 @@ struct HomeViewNew: View {
             onOpen: {
                 UIImpactFeedbackGenerator(style: .light).impactOccurred()
                 previewRoutine = store.routines.first(where: { $0.id == routine.id }) ?? routine
-            },
-            onStart: {
-                UINotificationFeedbackGenerator().notificationOccurred(.success)
-                onStart(routine)
             }
         )
         .reportWorkoutCardFrame(id: routine.id)
@@ -443,6 +539,9 @@ struct HomeViewNew: View {
         .contextMenu {
             Button("Edit", systemImage: "square.and.pencil") {
                 editingRoutine = routine
+            }
+            Button("Delete", systemImage: "trash", role: .destructive) {
+                routinePendingDelete = routine
             }
         }
     }
@@ -454,18 +553,20 @@ struct HomeViewNew: View {
         } label: {
             HStack(spacing: 24) {
                 Image(systemName: "plus")
-                    .font(.system(size: 30, weight: .heavy))
+                    .qsFont(30, weight: .heavy)
                     .foregroundStyle(Color.routineGreen)
                     .frame(width: 64, height: 64)
                 Text(phrase)
-                    .font(.system(size: 20, weight: .bold, design: .rounded))
+                    .qsFont(20, weight: .bold, design: .rounded)
                     .tracking(1.2)
                     .foregroundStyle(Color.routineGreen)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.6)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
             .padding(18)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .frame(height: 100)
+            .frame(minHeight: 100)
             .background(Color.routineGreen.opacity(0.15))
             .overlay {
                 RoundedRectangle(cornerRadius: Self.cardRadius, style: .continuous)
@@ -485,28 +586,27 @@ struct HomeViewNew: View {
 
     private func dateLabel(_ date: Date?) -> String {
         guard let date else { return "NEW" }
+        return Self.dateFormatter.string(from: date).uppercased()
+    }
+
+    private static let dateFormatter: DateFormatter = {
         let df = DateFormatter()
         df.locale = Locale(identifier: "en_US_POSIX")
         df.dateFormat = "EEE, d MMM"
-        return df.string(from: date).uppercased()
-    }
+        return df
+    }()
 }
 
 // MARK: - Title SVG (wordmark + ribbon)
 
 private struct HomeTitleMark: View {
-    var onTitleTap: () -> Void
-
     var body: some View {
-        Button(action: onTitleTap) {
-            Image("HomeWordmark")
-                .resizable()
-                .scaledToFit()
-                .frame(maxWidth: .infinity)
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel("QuickSet")
-        .accessibilityHint("Opens the button lab")
+        Image("HomeWordmark")
+            .resizable()
+            .scaledToFit()
+            .frame(maxWidth: .infinity)
+            .frame(height: 156)
+            .accessibilityLabel("QuickSet")
     }
 }
 
@@ -553,14 +653,17 @@ private struct HomeRoutineCardLabel: View {
     let symbol: String
     let style: HomeRoutineStyle
     var onOpen: () -> Void
-    var onStart: () -> Void
 
-    @ScaledMetric(relativeTo: .title2) private var iconBox: CGFloat = 64
-    @ScaledMetric(relativeTo: .title) private var figureSize: CGFloat = 30
-    @ScaledMetric(relativeTo: .largeTitle) private var playSize: CGFloat = 40
-    @ScaledMetric(relativeTo: .body) private var tileMinHeight: CGFloat = 108
-    @ScaledMetric(relativeTo: .body) private var inset: CGFloat = 16
-    @ScaledMetric(relativeTo: .body) private var playHit: CGFloat = 72
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
+    private var usesLargeType: Bool { dynamicTypeSize >= .xxLarge }
+
+    private let iconBox: CGFloat = 64
+    private let figureSize: CGFloat = 30
+    private let playSize: CGFloat = 40
+    private let tileMinHeight: CGFloat = 108
+    private let inset: CGFloat = 16
+    private let playHit: CGFloat = 72
 
     private let radius: CGFloat = 26
     private var shape: RoundedRectangle {
@@ -568,54 +671,37 @@ private struct HomeRoutineCardLabel: View {
     }
 
     var body: some View {
-        ZStack(alignment: .trailing) {
-            Button(action: onOpen) {
-                HStack(spacing: 16) {
-                    routineIconBox(symbol: symbol, foreground: foreground, size: iconBox, figureSize: figureSize)
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text(title.uppercased())
-                            .font(.title2.weight(.black))
-                            .foregroundStyle(foreground)
-                            .lineLimit(2)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                        HStack(spacing: 8) {
-                            if showsDateIcon {
-                                Image(systemName: "clock.arrow.trianglehead.counterclockwise.rotate.90")
-                                    .font(.caption.weight(.bold))
-                            }
-                            Text(dateText)
+        Button(action: onOpen) {
+            HStack(spacing: 16) {
+                routineIconBox(symbol: symbol, foreground: foreground, size: iconBox, figureSize: figureSize)
+                VStack(alignment: .leading, spacing: 8) {
+                    Text(title.uppercased())
+                        .font((usesLargeType ? Font.title : Font.title2).weight(.black))
+                        .foregroundStyle(foreground)
+                        .multilineTextAlignment(.leading)
+                        .lineLimit(2)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    HStack(spacing: 8) {
+                        if showsDateIcon {
+                            Image(systemName: "clock.arrow.trianglehead.counterclockwise.rotate.90")
                                 .font(.caption.weight(.bold))
-                                .fontDesign(.rounded)
-                                .tracking(1.2)
-                                .lineLimit(1)
-                                .fixedSize(horizontal: true, vertical: false)
                         }
-                        .foregroundStyle(foreground.opacity(0.7))
+                        Text(dateText)
+                            .font(.caption.weight(.bold))
+                            .fontDesign(.rounded)
+                            .tracking(1.2)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.7)
                     }
-                    Spacer(minLength: 0)
-                    Color.clear
-                        .frame(width: playHit)
+                    .foregroundStyle(foreground.opacity(0.7))
                 }
-                .foregroundStyle(foreground)
-                .padding(inset)
-                .frame(maxWidth: .infinity, minHeight: tileMinHeight, alignment: .leading)
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.glassProminent)
-            .buttonBorderShape(.roundedRectangle(radius: radius))
-            .buttonSizing(.flexible)
-            .controlSize(.small)
-            .tint(background)
-            .foregroundStyle(foreground)
-            .accessibilityLabel(title)
-
-            Button(action: onStart) {
+                Spacer(minLength: 0)
                 VStack(spacing: 2) {
                     Image(systemName: "play.circle.fill")
                         .font(.system(size: playSize, weight: .regular))
                         .symbolRenderingMode(.palette)
                         .foregroundStyle(foreground, foreground.opacity(0.10))
-                    if style == .upNext {
+                    if style == .upNext, !usesLargeType {
                         Text("UP NEXT")
                             .font(.caption.weight(.bold))
                             .fontDesign(.rounded)
@@ -623,20 +709,28 @@ private struct HomeRoutineCardLabel: View {
                     }
                 }
                 .frame(minWidth: playHit)
-                .padding(.vertical, 8)
-                .contentShape(Rectangle())
+                .accessibilityHidden(true)
             }
-            .buttonStyle(TilePressStyle())
-            .padding(.trailing, inset)
-            .zIndex(1)
-            .accessibilityLabel("Start \(title)")
+            .foregroundStyle(foreground)
+            .padding(inset)
+            .frame(maxWidth: .infinity, minHeight: usesLargeType ? 132 : tileMinHeight, alignment: .leading)
+            .contentShape(Rectangle())
         }
+        .buttonStyle(.glassProminent)
+        .buttonBorderShape(.roundedRectangle(radius: radius))
+        .buttonSizing(.flexible)
+        .controlSize(.small)
+        .tint(background)
+        .foregroundStyle(foreground)
+        .accessibilityLabel(title)
         .overlay {
             shape
                 .strokeBorder(border, lineWidth: 3)
                 .allowsHitTesting(false)
         }
         .clipShape(shape)
+        .containerShape(shape)
+        .padding(.horizontal, 16)
     }
 
     private var background: Color {
@@ -658,6 +752,150 @@ private func routineIconBox(symbol: String, foreground: Color, size: CGFloat = 6
         .foregroundStyle(foreground)
         .frame(width: size, height: size)
         .background(Color.black.opacity(0.1), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+}
+
+// MARK: - Setup
+
+/// Routine card chrome carrying an onboarding plan choice instead of a routine.
+private struct HomeSetupChoiceCard: View {
+    let choice: RoutineChoice
+    let symbol: String
+    let style: HomeRoutineStyle
+    var onChoose: () -> Void
+
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
+    private var usesLargeType: Bool { dynamicTypeSize >= .xxLarge }
+
+    private let radius: CGFloat = 26
+    private var shape: RoundedRectangle {
+        RoundedRectangle(cornerRadius: radius, style: .continuous)
+    }
+
+    var body: some View {
+        Button(action: onChoose) {
+            HStack(alignment: .top, spacing: 16) {
+                routineIconBox(symbol: symbol, foreground: foreground)
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                        Text(choice.title.uppercased())
+                            .font((usesLargeType ? Font.title : Font.title2).weight(.black))
+                            .lineLimit(2)
+                            .minimumScaleFactor(0.7)
+                        Spacer(minLength: 0)
+                        if let cadence = choice.cadence {
+                            Text(cadence)
+                                .font(.caption.weight(.bold))
+                                .fontDesign(.rounded)
+                                .tracking(1.2)
+                                .lineLimit(1)
+                                .foregroundStyle(foreground.opacity(0.7))
+                        }
+                    }
+                    Text(choice.blurb)
+                        .font(.caption.weight(.bold))
+                        .fontDesign(.rounded)
+                        .tracking(1.2)
+                        .foregroundStyle(foreground.opacity(0.7))
+                        .multilineTextAlignment(.leading)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            .foregroundStyle(foreground)
+            .padding(16)
+            .frame(maxWidth: .infinity, minHeight: usesLargeType ? 132 : 108, alignment: .leading)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.glassProminent)
+        .buttonBorderShape(.roundedRectangle(radius: radius))
+        .buttonSizing(.flexible)
+        .controlSize(.small)
+        .tint(background)
+        .foregroundStyle(foreground)
+        .overlay {
+            shape
+                .strokeBorder(border, lineWidth: 3)
+                .allowsHitTesting(false)
+        }
+        .clipShape(shape)
+        .containerShape(shape)
+        .frame(maxWidth: .infinity)
+        .accessibilityLabel(choice.title)
+    }
+
+    private var background: Color {
+        style == .upNext ? Color.brand : Color.routineGreen
+    }
+
+    private var foreground: Color {
+        style == .upNext ? .white : .black
+    }
+
+    private var border: Color {
+        style == .upNext ? Color.white.opacity(0.5) : Color.black.opacity(0.25)
+    }
+}
+
+/// Health connect copy from `HealthConnectSheet`, laid out as the home's empty state.
+private struct HomeHealthPrompt: View {
+    var onContinue: () -> Void
+
+    @State private var heartBeat = 0
+
+    var body: some View {
+        VStack(spacing: 0) {
+            Image(systemName: "heart.fill")
+                .font(.system(size: 28, weight: .semibold))
+                .foregroundStyle(Color(red: 1, green: 0.27, blue: 0.35))
+                .symbolEffect(.bounce, value: heartBeat)
+                .frame(width: 68, height: 68)
+                .background(.white, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                .glassEntrance(delay: 0.08, rise: 16, startScale: 0.6)
+
+            Text("Connect to Apple Health to start")
+                .font(.title.weight(.bold))
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.top, 24)
+                .glassEntrance(delay: 0.16, rise: 20)
+
+            Text("QuickSet needs access to Apple Health to track your gym activity and progress.")
+                .font(.body)
+                .foregroundStyle(.white.opacity(0.7))
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.top, 12)
+                .glassEntrance(delay: 0.22, rise: 20)
+
+            HStack(spacing: 6) {
+                Image(systemName: "lock.fill")
+                    .font(.caption.weight(.semibold))
+                Text("Your health data stays on your device.")
+                    .font(.subheadline)
+            }
+            .padding(.top, 40)
+            .glassEntrance(delay: 0.3, rise: 16)
+
+            Button(action: onContinue) {
+                Text("Continue")
+                    .font(.body.weight(.semibold))
+                    .foregroundStyle(.black)
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 54)
+                    .background(.white, in: Capsule())
+            }
+            .buttonStyle(TilePressStyle())
+            .padding(.top, 18)
+            .glassEntrance(delay: 0.36, rise: 24)
+        }
+        .task {
+            try? await Task.sleep(for: .milliseconds(520))
+            heartBeat += 1
+        }
+        .foregroundStyle(.white)
+        .padding(.horizontal, 16)
+        .padding(.top, 24)
+    }
 }
 
 // MARK: - TileButton (reutilizável)

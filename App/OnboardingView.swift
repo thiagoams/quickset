@@ -1,14 +1,15 @@
 import SwiftUI
+import UIKit
 import UserNotifications
 
 private enum OnboardingStep: Int, CaseIterable {
   case welcome
-  case character
   case routine
-  case permissions
+  case loading
 
   var previous: OnboardingStep? {
-    OnboardingStep(rawValue: rawValue - 1)
+    guard self == .routine else { return nil }
+    return .welcome
   }
 }
 
@@ -17,135 +18,127 @@ struct OnboardingView: View {
   var onFinish: () -> Void
 
   @Environment(WorkoutStore.self) private var store
-  @AppStorage(AppPreferenceKey.characterName) private var characterName = CharacterDefaults.name
-  @AppStorage(AppPreferenceKey.characterCatchphrase) private var characterCatchphrase = CharacterDefaults.catchphrase
-  @AppStorage(AppPreferenceKey.characterCategory) private var characterCategory = CharacterDefaults.category
 
-  @State private var step: OnboardingStep = .welcome
-  @State private var draftName = ""
-  @State private var draftCatchphrase = ""
-  @State private var draftCategory = ""
+  @State private var step: OnboardingStep = .loading
   @State private var routineChoice: RoutineChoice = .abc
-  @State private var showBuilder = false
-  @State private var isFinishing = false
   @State private var onboardingRoutineIDs: [UUID] = []
+  @State private var dotCount = 1
+  @State private var loadProgress: CGFloat = 0
+  @State private var dragOffset: CGFloat = 0
+  @State private var pageWidth: CGFloat = 1
 
   var body: some View {
     ZStack {
-      Color.black.ignoresSafeArea()
+      (step == .loading ? Self.loaderGreen : Color.black)
+        .ignoresSafeArea()
 
-      VStack(alignment: .leading, spacing: 0) {
-        stepDots
-          .padding(.top, 8)
-          .padding(.bottom, 16)
-
-        Group {
-          switch step {
-          case .welcome: welcomePage
-          case .character: characterPage
-          case .routine: routinePage
-          case .permissions: permissionsPage
+      if step == .loading {
+        loadingPage
+      } else {
+        GeometryReader { geo in
+          HStack(spacing: 0) {
+            welcomePage
+              .padding(.horizontal, 24)
+              .frame(width: geo.size.width, height: geo.size.height, alignment: .top)
+            routinePage
+              .padding(.horizontal, 24)
+              .frame(width: geo.size.width, height: geo.size.height, alignment: .top)
+          }
+          .offset(x: (step == .routine ? -geo.size.width : 0) + dragOffset)
+          .simultaneousGesture(carouselDrag)
+        }
+        .clipped()
+        .onGeometryChange(for: CGFloat.self) { proxy in
+          proxy.size.width
+        } action: { width in
+          pageWidth = max(width, 1)
+        }
+        .overlay(alignment: .topLeading) {
+          if step == .routine {
+            Button {
+              goBack(to: .welcome)
+            } label: {
+              Image(systemName: "chevron.left")
+                .font(.body.weight(.semibold))
+                .foregroundStyle(.white)
+                .frame(width: 44, height: 44)
+                .contentShape(Rectangle())
+            }
+            .padding(.leading, 8)
+            .accessibilityLabel("Back")
           }
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
       }
-      .padding(.horizontal, 24)
-      .animation(.easeInOut(duration: 0.22), value: step)
     }
     .preferredColorScheme(.dark)
-    .onAppear {
-      draftName = characterName
-      draftCatchphrase = characterCatchphrase
-      draftCategory = characterCategory
-    }
-    .sheet(isPresented: $showBuilder) {
-      RoutineFormView(onSaved: {
-        onboardingRoutineIDs = store.routines.map(\.id)
-        PhoneSyncService.shared.pushRoutines(store.routines)
-        go(to: .permissions)
-      })
-      .environment(store)
-    }
   }
 
-  private var stepDots: some View {
-    HStack(spacing: 12) {
-      if let previous = step.previous {
-        Button {
-          goBack(to: previous)
-        } label: {
-          Image(systemName: "chevron.left")
-            .font(.body.weight(.semibold))
-            .foregroundStyle(.white)
-            .frame(width: 32, height: 32)
-            .contentShape(Rectangle())
-        }
-        .accessibilityLabel("Back")
-      }
-
-      HStack(spacing: 8) {
-        ForEach(OnboardingStep.allCases, id: \.rawValue) { item in
-          Capsule()
-            .fill(item == step ? Color.brand : Color.white.opacity(0.18))
-            .frame(width: item == step ? 22 : 8, height: 8)
+  private var carouselDrag: some Gesture {
+    DragGesture(minimumDistance: 16, coordinateSpace: .local)
+      .onChanged { value in
+        let dx = value.translation.width
+        let dy = value.translation.height
+        guard abs(dx) > abs(dy) else { return }
+        if step == .welcome, dx > 0 {
+          dragOffset = dx * 0.28
+        } else if step == .routine, dx < 0 {
+          dragOffset = dx * 0.28
+        } else {
+          dragOffset = dx
         }
       }
-
-      Spacer()
-    }
+      .onEnded { value in
+        let dx = value.translation.width
+        let predicted = value.predictedEndTranslation.width
+        let threshold = pageWidth * 0.22
+        withAnimation(.smooth(duration: 0.45, extraBounce: 0)) {
+          if step == .welcome, dx < -threshold || predicted < -pageWidth * 0.35 {
+            step = .routine
+          } else if step == .routine, dx > threshold || predicted > pageWidth * 0.35 {
+            removeOnboardingRoutines()
+            step = .welcome
+          }
+          dragOffset = 0
+        }
+      }
   }
 
   // MARK: - Welcome
 
   private var welcomePage: some View {
     VStack(alignment: .leading, spacing: 0) {
-      Text("QUICKSET")
-        .font(.system(size: 40, weight: .black))
-        .foregroundStyle(.white)
-
-      Text("Lift. Rest. Repeat.")
-        .font(.title2.bold())
-        .foregroundStyle(.white.opacity(0.9))
-        .padding(.top, 8)
-
-      Text("Strength training on iPhone and Apple Watch. Log sets, rest with a timer, and watch your character level up.")
-        .font(.subheadline)
-        .foregroundStyle(.secondary)
-        .padding(.top, 8)
-
-      Spacer(minLength: 24)
-
-      primaryButton("Get started") { go(to: .character) }
-        .padding(.bottom, 20)
-    }
-  }
-
-  // MARK: - Character
-
-  private var characterPage: some View {
-    VStack(alignment: .leading, spacing: 0) {
-      Text("YOUR CHARACTER")
-        .font(.system(size: 32, weight: .black))
-        .foregroundStyle(.white)
-        .minimumScaleFactor(0.7)
-        .lineLimit(1)
-
-      Text("A name for the card on History and on your Watch. You can change this later.")
-        .font(.subheadline)
-        .foregroundStyle(.secondary)
-        .padding(.top, 8)
-
-      VStack(spacing: 12) {
-        onboardingField("Name", text: $draftName, placeholder: CharacterDefaults.name)
-        onboardingField("Phrase", text: $draftCatchphrase, placeholder: CharacterDefaults.catchphrase)
-        onboardingField("Category", text: $draftCategory, placeholder: CharacterDefaults.category)
+      Color.clear
+        .frame(height: 44)
+      ZStack(alignment: .topTrailing) {
+        CharacterGIFArt(name: "CharacterRest3", fit: true)
+          .frame(maxWidth: .infinity)
+          .frame(height: 280)
+          .accessibilityLabel("Character bench pressing")
+        Image("BestForWatch")
+          .resizable()
+          .scaledToFit()
+          .frame(width: 108, height: 108)
+          .rotationEffect(.degrees(-8))
+          .offset(x: 8, y: -6)
+          .accessibilityLabel("Buzzes your wrist")
       }
-      .padding(.top, 24)
+      .padding(.top, 12)
+
+      Text("Don't waste a\nfucking second in\nthe gym")
+        .font(.system(size: 40, weight: .black, design: .rounded))
+        .foregroundStyle(.white)
+        .fixedSize(horizontal: false, vertical: true)
+        .padding(.top, 8)
+
+      Text("Set the timer.\nIt buzzes, you move.\nSay bye to the suckers who stay.")
+        .font(.subheadline)
+        .foregroundStyle(.white.opacity(0.85))
+        .padding(.top, 16)
 
       Spacer(minLength: 24)
 
-      primaryButton("Continue") {
-        saveCharacter()
+      QSGlassButton(title: "Let's Go", systemImage: "dumbbell.fill", tint: Color.brand, ink: .white) {
+        playOnboardingButtonHaptic()
         go(to: .routine)
       }
       .padding(.bottom, 20)
@@ -156,12 +149,15 @@ struct OnboardingView: View {
 
   private var routinePage: some View {
     VStack(alignment: .leading, spacing: 0) {
-      Text("HOW DO YOU TRAIN?")
-        .font(.system(size: 28, weight: .black))
+      Color.clear
+        .frame(height: 44)
+
+      Text("How do you\ntrain?")
+        .font(.system(size: 40, weight: .black, design: .rounded))
         .foregroundStyle(.white)
         .fixedSize(horizontal: false, vertical: true)
 
-      Text("Most people lift 3 days a week. Pick a split — QuickSet adds every workout. Edit weights later.")
+      Text("Choose your template, edit weights later.")
         .font(.subheadline)
         .foregroundStyle(.secondary)
         .padding(.top, 8)
@@ -182,152 +178,114 @@ struct OnboardingView: View {
       }
 
       primaryButton("Continue") {
+        playOnboardingButtonHaptic()
         confirmRoutineChoice()
       }
-      .padding(.bottom, 8)
-
-      Button("I’ll add one later") {
-        go(to: .permissions)
-      }
-      .font(.subheadline.bold())
-      .foregroundStyle(.secondary)
-      .frame(maxWidth: .infinity)
-      .padding(.bottom, 16)
+      .padding(.bottom, 20)
     }
   }
 
-  // MARK: - Permissions
-
-  private var permissionsPage: some View {
-    VStack(alignment: .leading, spacing: 0) {
-      Text("BEFORE YOU LIFT")
-        .font(.system(size: 32, weight: .black))
-        .foregroundStyle(.white)
-        .minimumScaleFactor(0.8)
-        .lineLimit(1)
-
-      Text("QuickSet needs a couple of permissions to track your session and ping you when rest is over.")
-        .font(.subheadline)
-        .foregroundStyle(.secondary)
-        .padding(.top, 8)
+  private var loadingPage: some View {
+    ZStack(alignment: .topLeading) {
+      CharacterGIFArt(name: "CharacterRest3")
+            .scaleEffect(1.15, anchor: .bottomLeading)
+        .offset(y: 155)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .accessibilityLabel("Character bench pressing")
 
       VStack(alignment: .leading, spacing: 16) {
-        permissionRow(
-          icon: "heart.fill",
-          tint: .red,
-          title: "Apple Health",
-          detail: "Heart rate, active calories, and saving workouts to Health."
-        )
-        permissionRow(
-          icon: "bell.badge.fill",
-          tint: Color.brandYellow,
-          title: "Notifications",
-          detail: "Alerts when your rest timer finishes — even if you leave the app."
-        )
+        GeometryReader { geo in
+          Capsule()
+            .fill(Color.black.opacity(0.50))
+            .overlay(alignment: .leading) {
+              Capsule()
+                    .fill(Color(red: 238/255, green: 127/255, blue: 98/255))
+                .frame(width: max(8, geo.size.width * loadProgress))
+            }
+        }
+        .frame(height: 16)
+        VStack(alignment: .leading, spacing: -10) {
+          Text("Trying to find")
+          Text("the will to")
+          Text("continue\(String(repeating: ".", count: dotCount))")
+        }
+        .font(.system(size: 48, weight: .black, design: .rounded).leading(.tight))
+        .foregroundStyle(.black)
+        .fixedSize(horizontal: false, vertical: true)
+        Text("(also, technically, loading the app)")
+          .font(.system(size: 16, weight: .semibold, design: .rounded))
+          .foregroundStyle(.black.opacity(0.75))
       }
-      .padding(.top, 28)
-
-      Spacer(minLength: 24)
-
-      primaryButton(isFinishing ? "Continuing…" : "Continue") {
-        guard !isFinishing else { return }
-        isFinishing = true
-        onFinish()
+      .padding(.horizontal, 24)
+      .padding(.top, 12)
+    }
+    .task {
+      withAnimation(.linear(duration: 5)) { loadProgress = 1 }
+      let hapticsOn = UserDefaults.standard.object(forKey: AppPreferenceKey.hapticsEnabled) as? Bool ?? true
+      let pulse = UIImpactFeedbackGenerator(style: .rigid)
+      if hapticsOn { pulse.prepare() }
+      while !Task.isCancelled {
+        if hapticsOn {
+          pulse.impactOccurred(intensity: 0.85)
+          pulse.prepare()
+        }
+        try? await Task.sleep(for: .milliseconds(280))
+        guard !Task.isCancelled else { return }
+        dotCount = dotCount % 3 + 1
       }
-      .disabled(isFinishing)
-      .padding(.bottom, 8)
-
-      Text("You can change these later in Settings.")
-        .font(.caption)
-        .foregroundStyle(.tertiary)
-        .frame(maxWidth: .infinity)
-        .padding(.bottom, 12)
     }
   }
+
+  private static let loaderGreen = Color(red: 0, green: 1, blue: 161.0 / 255.0)
 
   // MARK: - Pieces
 
   private func routineChoiceRow(_ choice: RoutineChoice) -> some View {
     let selected = choice == routineChoice
-    let titleColor: Color = selected ? .black : .white
-    let detailColor: Color = selected ? .black.opacity(0.72) : .white.opacity(0.55)
+    let ink: Color = selected ? .black : .white
+    let detail: Color = selected ? .black.opacity(0.72) : .white.opacity(0.62)
 
-    return HStack(alignment: .top, spacing: 12) {
+    return HStack(alignment: .center, spacing: 14) {
       Image(systemName: selected ? "circle.inset.filled" : "circle")
         .font(.title3)
-        .foregroundStyle(selected ? .black : .white.opacity(0.45))
-        .padding(.top, 2)
+        .foregroundStyle(ink.opacity(selected ? 1 : 0.7))
 
-      VStack(alignment: .leading, spacing: 8) {
-        HStack(alignment: .firstTextBaseline) {
-          Text(choice.title.uppercased())
-            .font(.system(size: 20, weight: .black))
-            .foregroundStyle(titleColor)
+      VStack(alignment: .leading, spacing: 4) {
+        HStack(alignment: .center, spacing: 8) {
+          Text(choice.title)
+            .font(.system(size: 22, weight: .black, design: .rounded))
+            .foregroundStyle(ink)
           Spacer(minLength: 8)
-          if let cadence = choice.cadence {
-            Text(cadence)
-              .font(.system(size: 11, weight: .black))
-              .foregroundStyle(detailColor)
+          if choice == .abc {
+            Text("RECOMMENDED")
+              .font(.system(size: 11, weight: .black, design: .rounded))
+              .foregroundStyle(.black)
+              .padding(.horizontal, 8)
+              .padding(.vertical, 5)
+              .background(Color.brandYellow, in: Capsule())
           }
         }
-
-        if let program = choice.program {
-          VStack(alignment: .leading, spacing: 4) {
-            ForEach(program.days, id: \.name) { day in
-              Text("\(day.name): \(day.lifts.joined(separator: " · "))")
-                .font(.caption.bold())
-                .foregroundStyle(detailColor)
-                .fixedSize(horizontal: false, vertical: true)
-            }
-          }
-        } else {
-          Text(choice.subtitle)
-            .font(.caption.bold())
-            .foregroundStyle(detailColor)
-            .fixedSize(horizontal: false, vertical: true)
+        if let cadence = choice.cadence {
+          Text(cadence)
+            .font(.system(size: 13, weight: .bold, design: .rounded))
+            .foregroundStyle(detail)
         }
+        Text(choice.blurb)
+          .font(.system(size: 13, weight: .bold, design: .rounded))
+          .foregroundStyle(detail)
+          .fixedSize(horizontal: false, vertical: true)
       }
     }
     .frame(maxWidth: .infinity, alignment: .leading)
     .padding(16)
+    .frame(minHeight: 108)
     .background(
-      selected ? Color.routineGreen : Color.white.opacity(0.1),
-      in: RoundedRectangle(cornerRadius: 12, style: .continuous)
+      selected ? Color.routineGreen : Color.white.opacity(0.08),
+      in: RoundedRectangle(cornerRadius: 26, style: .continuous)
     )
-  }
-
-  private func onboardingField(_ title: String, text: Binding<String>, placeholder: String) -> some View {
-    VStack(alignment: .leading, spacing: 6) {
-      Text(title.uppercased())
-        .font(.system(size: 11, weight: .black))
-        .foregroundStyle(.secondary)
-      TextField(placeholder, text: text)
-        .textInputAutocapitalization(.characters)
-        .font(.body.weight(.semibold))
-        .foregroundStyle(.white)
-        .padding(.horizontal, 16)
-        .padding(.vertical, 14)
-        .background(Color.white.opacity(0.1), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-    }
-  }
-
-  private func permissionRow(icon: String, tint: Color, title: String, detail: String) -> some View {
-    HStack(alignment: .top, spacing: 14) {
-      Image(systemName: icon)
-        .font(.title3.bold())
-        .foregroundStyle(tint)
-        .frame(width: 36, height: 36)
-        .background(tint.opacity(0.15), in: RoundedRectangle(cornerRadius: 10))
-
-      VStack(alignment: .leading, spacing: 4) {
-        Text(title)
-          .font(.headline.bold())
-          .foregroundStyle(.white)
-        Text(detail)
-          .font(.subheadline)
-          .foregroundStyle(.secondary)
-          .fixedSize(horizontal: false, vertical: true)
-      }
+    .overlay {
+      RoundedRectangle(cornerRadius: 26, style: .continuous)
+        .strokeBorder(selected ? Color.black.opacity(0.2) : Color.white.opacity(0.12), lineWidth: 3)
     }
   }
 
@@ -336,14 +294,39 @@ struct OnboardingView: View {
   }
 
   private func go(to next: OnboardingStep) {
-    step = next
+    withAnimation(.smooth(duration: 0.45, extraBounce: 0)) {
+      dragOffset = 0
+      step = next
+    }
+  }
+
+  private func playOnboardingButtonHaptic() {
+    let hapticsOn = UserDefaults.standard.object(forKey: AppPreferenceKey.hapticsEnabled) as? Bool ?? true
+    guard hapticsOn else { return }
+    let impact = UIImpactFeedbackGenerator(style: .heavy)
+    impact.prepare()
+    impact.impactOccurred(intensity: 1)
   }
 
   private func goBack(to previous: OnboardingStep) {
-    if step == .permissions {
+    if previous == .welcome {
       removeOnboardingRoutines()
     }
     go(to: previous)
+  }
+
+  private func presentPermissionsThenLoad() {
+    let speech = routineChoice.program == nil
+      ? "SET UP A ROUTINE, C'MON!"
+      : "GIMME ME A NAME & GO LIFT"
+    UserDefaults.standard.set(speech, forKey: AppPreferenceKey.onboardingSpeech)
+    UserDefaults.standard.set(store.routines.count, forKey: AppPreferenceKey.onboardingSpeechRoutineCount)
+    Task {
+      await AppPermissions.requestNotifications()
+      await MainActor.run { step = .loading }
+      try? await Task.sleep(for: .seconds(5))
+      await MainActor.run { onFinish() }
+    }
   }
 
   private func removeOnboardingRoutines() {
@@ -354,18 +337,12 @@ struct OnboardingView: View {
     PhoneSyncService.shared.pushRoutines(store.routines)
   }
 
-  private func saveCharacter() {
-    characterName = normalized(draftName, fallback: CharacterDefaults.name)
-    characterCatchphrase = normalized(draftCatchphrase, fallback: CharacterDefaults.catchphrase)
-    characterCategory = normalized(draftCategory, fallback: CharacterDefaults.category)
-    PhoneSyncService.shared.pushPreferences()
-  }
-
   private func confirmRoutineChoice() {
     if let program = routineChoice.program {
       adopt(program)
     } else {
-      showBuilder = true
+      removeOnboardingRoutines()
+      presentPermissionsThenLoad()
     }
   }
 
@@ -377,16 +354,11 @@ struct OnboardingView: View {
     }
     onboardingRoutineIDs = created.map(\.id)
     PhoneSyncService.shared.pushRoutines(store.routines)
-    go(to: .permissions)
-  }
-
-  private func normalized(_ value: String, fallback: String) -> String {
-    let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
-    return trimmed.isEmpty ? fallback : trimmed
+    presentPermissionsThenLoad()
   }
 }
 
-private enum RoutineChoice: String, CaseIterable, Identifiable {
+enum RoutineChoice: String, CaseIterable, Identifiable {
   case ab
   case abc
   case custom
@@ -405,8 +377,12 @@ private enum RoutineChoice: String, CaseIterable, Identifiable {
     program?.cadence
   }
 
-  var subtitle: String {
-    "Start from a blank workout. You can add more later."
+  var blurb: String {
+    switch self {
+    case .ab: return "BASIC UPPER | BASIC LOWER"
+    case .abc: return "PUSH | PULL | LEGS"
+    case .custom: return "START FROM A BLANK WORKOUT\nYou can add more later."
+    }
   }
 
   var program: StarterProgram? {
@@ -483,4 +459,5 @@ enum AppPermissions {
 #Preview {
   OnboardingView(onFinish: {})
     .environment(WorkoutStore())
+    .environmentObject(HealthKitManager())
 }

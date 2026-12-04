@@ -1,0 +1,23 @@
+{
+  "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/App/HealthKitManager.swift" : {
+    "const-values" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-iphonesimulator/QuickSet.build/Objects-normal/arm64/HealthKitManager.swiftconstvalues",
+    "dependencies" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-iphonesimulator/QuickSet.build/Objects-normal/arm64/HealthKitManager.d",
+    "diagnostics" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-iphonesimulator/QuickSet.build/Objects-normal/arm64/HealthKitManager.dia",
+    "object" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-iphonesimulator/QuickSet.build/Objects-normal/arm64/HealthKitManager.o",
+    "swift-dependencies" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-iphonesimulator/QuickSet.build/Objects-normal/arm64/HealthKitManager.swiftdeps"
+  },
+  "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/App/LiveActivity/WorkoutLiveAttributes.swift" : {
+    "const-values" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-iphonesimulator/QuickSet.build/Objects-normal/arm64/WorkoutLiveAttributes.swiftconstvalues",
+    "dependencies" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-iphonesimulator/QuickSet.build/Objects-normal/arm64/WorkoutLiveAttributes.d",
+    "diagnostics" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-iphonesimulator/QuickSet.build/Objects-normal/arm64/WorkoutLiveAttributes.dia",
+    "object" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-iphonesimulator/QuickSet.build/Objects-normal/arm64/WorkoutLiveAttributes.o",
+    "swift-dependencies" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-iphonesimulator/QuickSet.build/Objects-normal/arm64/WorkoutLiveAttributes.swiftdeps"
+  },
+  "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/App/PhoneSyncService.swift" : {
+    "const-values" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-iphonesimulator/QuickSet.build/Objects-normal/arm64/PhoneSyncService.swiftconstvalues",
+    "dependencies" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-iphonesimulator/QuickSet.build/Objects-normal/arm64/PhoneSyncService.d",
+    "diagnostics" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-iphonesimulator/QuickSet.build/Objects-normal/arm64/PhoneSyncService.dia",
+    "object" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-iphonesimulator/QuickSet.build/Objects-normal/arm64/PhoneSyncService.o",
+    "swift-dependencies" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/app/Build/Intermediates.noindex/QuickSet Watch.build/Debug-iphonesimulator/QuickSet.build/Objects-normal/arm64/PhoneSyncService.swiftdeps"
+  }
+}

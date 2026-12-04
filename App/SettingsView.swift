@@ -9,9 +9,11 @@ struct SettingsView: View {
   @AppStorage(AppPreferenceKey.soundEnabled) private var soundEnabled = true
   @AppStorage(AppPreferenceKey.hapticsEnabled) private var hapticsEnabled = true
   @AppStorage(AppPreferenceKey.restNotificationsEnabled) private var restNotificationsEnabled = true
-  @AppStorage(AppPreferenceKey.characterEnabled) private var characterEnabled = true
-  // @AppStorage(AppPreferenceKey.iCloudSyncEnabled) private var iCloudSyncEnabled = true
-  // @ObservedObject private var cloud = CloudSyncService.shared
+  @AppStorage(AppPreferenceKey.characterName) private var characterName = CharacterDefaults.name
+  @AppStorage(AppPreferenceKey.characterCatchphrase) private var characterCatchphrase = CharacterDefaults.catchphrase
+  @AppStorage(AppPreferenceKey.characterMonthlySetGoal) private var monthlySetGoalOverride = 0
+  @AppStorage(AppPreferenceKey.iCloudSyncEnabled) private var iCloudSyncEnabled = true
+  @ObservedObject private var cloud = CloudSyncService.shared
   @State private var showUnitsSheet = false
   @State private var showImporter = false
   @State private var shareURL: IdentifiedURL?
@@ -20,14 +22,75 @@ struct SettingsView: View {
   @State private var isImportingHealth = false
   @State private var confirmClearHistory = false
   @State private var confirmDeleteRoutines = false
+  @State private var showCharacterEditor = false
+  @State private var showHealthPermissions = false
+  @Environment(\.scenePhase) private var scenePhase
 
   private var measurementSystem: MeasurementSystem {
     MeasurementSystem(rawValue: measurementSystemRaw) ?? .metric
   }
 
+  private func settingsActionLabel(_ title: String, systemImage: String) -> some View {
+    Label {
+      Text(title)
+        .foregroundStyle(.white)
+    } icon: {
+      Image(systemName: systemImage)
+        .foregroundStyle(Color.brand)
+    }
+  }
+
+  private var goalRoutine: WorkoutRoutine? {
+    store.routines
+      .filter { $0.lastSessionDate != nil }
+      .max(by: { ($0.lastSessionDate ?? .distantPast) < ($1.lastSessionDate ?? .distantPast) })
+      ?? store.routines.first
+  }
+
+  private var suggestedMonthlySetGoal: Int {
+    CharacterDefaults.suggestedMonthlySetGoal(setsPerSession: goalRoutine?.targetSetsPerSession ?? 0)
+  }
+
+  private var monthlySetGoal: Int {
+    monthlySetGoalOverride > 0 ? monthlySetGoalOverride : suggestedMonthlySetGoal
+  }
+
   var body: some View {
     NavigationStack {
       Form {
+        Section {
+          SettingsCharacterCard(
+            name: characterName,
+            catchphrase: characterCatchphrase,
+            monthlySetGoal: monthlySetGoal,
+            onEdit: { showCharacterEditor = true }
+          )
+          .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 8, trailing: 0))
+          .listRowBackground(Color.clear)
+        }
+
+        Section {
+          FreakPackCarousel(name: characterName)
+            .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 8, trailing: 0))
+            .listRowBackground(Color.clear)
+            .listRowSeparator(.hidden)
+        }
+
+        #if DEBUG
+        Section("Developer") {
+          NavigationLink {
+            FreakPackLabView()
+          } label: {
+            settingsActionLabel("Card Lab", systemImage: "slider.horizontal.3")
+          }
+          NavigationLink {
+            OnboardingDemoLabView()
+          } label: {
+            settingsActionLabel("Onboarding demo", systemImage: "play.rectangle.fill")
+          }
+        }
+        #endif
+
         Section {
           Button {
             showUnitsSheet = true
@@ -49,11 +112,11 @@ struct SettingsView: View {
           Toggle(isOn: $soundEnabled) {
             Label("Sound", systemImage: "speaker.wave.2.fill")
           }
-          // .onChange(of: soundEnabled) { _, _ in CloudPrefsSync.push() }
+          .onChange(of: soundEnabled) { _, _ in CloudPrefsSync.push() }
           Toggle(isOn: $hapticsEnabled) {
             Label("Haptics", systemImage: "iphone.radiowaves.left.and.right")
           }
-          // .onChange(of: hapticsEnabled) { _, _ in CloudPrefsSync.push() }
+          .onChange(of: hapticsEnabled) { _, _ in CloudPrefsSync.push() }
           Toggle(isOn: $restNotificationsEnabled) {
             Label("Rest Timer Alerts", systemImage: "bell.badge.fill")
           }
@@ -70,51 +133,54 @@ struct SettingsView: View {
         }
 
         Section {
-          Toggle(isOn: $characterEnabled) {
-            Label("Character", systemImage: "figure.arms.open")
+          Button(action: { showHealthPermissions = true }) {
+            HStack {
+              Label("Apple Health", systemImage: "heart.fill")
+              Spacer()
+              Text(hkManager.isWorkoutSharingAuthorized ? "Connected" : "Not connected")
+                .foregroundStyle(.secondary)
+              Image(systemName: "chevron.right")
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(.tertiary)
+            }
           }
-          .onChange(of: characterEnabled) { _, _ in
-            PhoneSyncService.shared.pushPreferences()
-          }
-        } header: {
-          Text("Character")
-        } footer: {
-          Text("Shows the character card on workouts and History, plus the Watch rest character page and rest animation.")
+          .foregroundStyle(.primary)
         }
 
-        // Paid Apple Developer: restore iCloud
-        // Section {
-        //   Toggle(isOn: $iCloudSyncEnabled) {
-        //     Label("iCloud Sync", systemImage: "icloud.fill")
-        //   }
-        //   .onChange(of: iCloudSyncEnabled) { _, enabled in
-        //     CloudSyncService.shared.setEnabled(enabled)
-        //   }
-        //   HStack {
-        //     Text("Status")
-        //     Spacer()
-        //     Text(cloud.status.label)
-        //       .foregroundStyle(.secondary)
-        //   }
-        // } header: {
-        //   Text("iCloud")
-        // } footer: {
-        //   Text("Keeps routines, workout history, and your character backed up. Sign in with the same Apple ID to restore after reinstalling or on a new iPhone.")
-        // }
+        Section {
+          Toggle(isOn: $iCloudSyncEnabled) {
+            Label("iCloud Sync", systemImage: "icloud.fill")
+          }
+          .onChange(of: iCloudSyncEnabled) { _, enabled in
+            CloudSyncService.shared.setEnabled(enabled)
+          }
+          HStack {
+            Text("Status")
+            Spacer()
+            Text(cloud.status.label)
+              .foregroundStyle(.secondary)
+          }
+        } header: {
+          Text("iCloud")
+        } footer: {
+          Text("Keeps routines, workout history, and your character backed up. Sign in with the same Apple ID to restore after reinstalling or on a new iPhone.")
+        }
 
         Section {
           Button {
             exportRoutines()
           } label: {
-            Label("Export routines", systemImage: "square.and.arrow.up")
+            settingsActionLabel("Export routines", systemImage: "square.and.arrow.up")
           }
+          .buttonStyle(.plain)
           .disabled(store.routines.isEmpty)
 
           Button {
             showImporter = true
           } label: {
-            Label("Import routines", systemImage: "square.and.arrow.down")
+            settingsActionLabel("Import routines", systemImage: "square.and.arrow.down")
           }
+          .buttonStyle(.plain)
         } header: {
           Text("Routines")
         } footer: {
@@ -126,23 +192,24 @@ struct SettingsView: View {
             Task { await importHealthHistory() }
           } label: {
             HStack {
-              Label("Import from Apple Health", systemImage: "heart.text.square")
+              settingsActionLabel("Import from Apple Health", systemImage: "heart.text.square")
               Spacer()
               if isImportingHealth {
                 ProgressView()
               }
             }
           }
+          .buttonStyle(.plain)
           .disabled(isImportingHealth || !hkManager.isAvailable)
 
-          Button("Clear workout history", role: .destructive) {
+          Button("Delete workouts", role: .destructive) {
             confirmClearHistory = true
           }
-          .disabled(!store.hasTestSessions)
+          .disabled(store.sessions.isEmpty)
         } header: {
           Text("History")
         } footer: {
-          Text("Import Traditional Strength Training workouts from Apple Health into History. Clearing history only removes sessions under 15 minutes (test runs). Workouts 15 minutes or longer stay.")
+          Text("Import Traditional Strength Training workouts from Apple Health into History. Deleting workouts removes them from this iPhone only. An in-progress workout stays, and Apple Health is not changed.")
         }
 
         Section {
@@ -157,24 +224,53 @@ struct SettingsView: View {
         }
 
         Section("About") {
-          LabeledContent("Version", value: "1.0")
+          LabeledContent("Version", value: "1.5")
+          NavigationLink {
+            PrivacyPolicyView()
+          } label: {
+            Label("Privacy Policy", systemImage: "hand.raised.fill")
+          }
         }
 
         Section {
           MakerCard()
-            .listRowInsets(EdgeInsets())
+            .listRowInsets(EdgeInsets(top: 8, leading: 0, bottom: 8, trailing: 0))
             .listRowBackground(Color.clear)
-        } footer: {
-          Text("“In place of the old wants, satisfied by the production of the country, we find new wants, requiring for their satisfaction the products of distant lands and climes. In place of the old local and national seclusion and self-sufficiency, we have intercourse in every direction, universal inter-dependence of nations. Think about it. DO U FEEL ME?”")
         }
       }
       .navigationTitle("Settings")
       .qsLargeTitle()
       .preferredColorScheme(.dark)
-      // .onChange(of: measurementSystemRaw) { _, _ in CloudPrefsSync.push() }
+      .toolbarColorScheme(.dark, for: .navigationBar)
+      .background { LightStatusBar() }
+      .onAppear {
+        StatusBarAppearance.refresh()
+        hkManager.refreshSharingAuthorization()
+      }
+      .onChange(of: scenePhase) { _, phase in
+        if phase == .active {
+          hkManager.refreshSharingAuthorization()
+        }
+      }
+      .onChange(of: measurementSystemRaw) { _, _ in CloudPrefsSync.push() }
+      .alert("Apple Health", isPresented: $showHealthPermissions) {
+        Button("OK", role: .cancel) {}
+      } message: {
+        Text("You can manage your Apple Health permissions in Settings > Apps > Health > Data Access & Devices > QuickSet.")
+      }
       .sheet(isPresented: $showUnitsSheet) {
         UnitsOfMeasureSheet(selectionRaw: $measurementSystemRaw)
           .presentationDetents([.medium])
+      }
+      .sheet(isPresented: $showCharacterEditor) {
+        CharacterEditSheet(
+          name: $characterName,
+          catchphrase: $characterCatchphrase,
+          monthlySetGoalOverride: $monthlySetGoalOverride,
+          suggestedGoal: suggestedMonthlySetGoal,
+          suggestedRoutineName: goalRoutine?.name,
+          suggestedSetsPerSession: goalRoutine?.targetSetsPerSession ?? 0
+        )
       }
       .sheet(item: $shareURL) { item in
         ActivityShareSheet(items: [item.url])
@@ -202,13 +298,26 @@ struct SettingsView: View {
       } message: {
         Text(importError ?? "")
       }
-      .alert("Clear workout history?", isPresented: $confirmClearHistory) {
-        Button("Clear", role: .destructive) {
-          store.clearHistory()
+      .confirmationDialog("Delete workouts", isPresented: $confirmClearHistory, titleVisibility: .visible) {
+        Button("Today", role: .destructive) {
+          store.deleteSessions(startedOnOrAfter: Calendar.current.startOfDay(for: Date()))
+        }
+        Button("This week", role: .destructive) {
+          let start = Calendar.current.dateInterval(of: .weekOfYear, for: Date())?.start
+            ?? Calendar.current.startOfDay(for: Date())
+          store.deleteSessions(startedOnOrAfter: start)
+        }
+        Button("This month", role: .destructive) {
+          let start = Calendar.current.dateInterval(of: .month, for: Date())?.start
+            ?? Calendar.current.startOfDay(for: Date())
+          store.deleteSessions(startedOnOrAfter: start)
+        }
+        Button("Everything", role: .destructive) {
+          store.deleteSessions(startedOnOrAfter: nil)
         }
         Button("Cancel", role: .cancel) {}
       } message: {
-        Text("This removes sessions shorter than 15 minutes. Workouts that lasted 15 minutes or more stay in History.")
+        Text("Removes those workouts from History on this iPhone. An in-progress workout stays. Apple Health is not changed.")
       }
       .alert("Delete all routines?", isPresented: $confirmDeleteRoutines) {
         Button("Delete", role: .destructive) {
@@ -225,6 +334,13 @@ struct SettingsView: View {
     guard !isImportingHealth else { return }
     isImportingHealth = true
     defer { isImportingHealth = false }
+    if !hkManager.isWorkoutSharingAuthorized {
+      await hkManager.requestAuthorization()
+      guard hkManager.isWorkoutSharingAuthorized else {
+        openHealthAppAccess()
+        return
+      }
+    }
     do {
       let raw = try await hkManager.fetchTraditionalStrengthSessions()
       let incoming = await hkManager.enrichSessionsWithCalories(raw)
@@ -240,6 +356,25 @@ struct SettingsView: View {
       }
     } catch {
       importError = error.localizedDescription
+    }
+  }
+
+  /// Health permissions live under Settings → Apps → Health → Data Access & Devices,
+  /// not on this app's own Settings page.
+  private func openHealthAppAccess() {
+    let candidates = [
+      "settings-navigation://com.apple.Settings.Apps/com.apple.Health/SOURCES_ITEM",
+      "x-apple-health://",
+    ].compactMap(URL.init(string:))
+    openFirstAvailable(candidates)
+  }
+
+  private func openFirstAvailable(_ urls: [URL], index: Int = 0) {
+    guard urls.indices.contains(index) else { return }
+    UIApplication.shared.open(urls[index], options: [:]) { opened in
+      if !opened {
+        self.openFirstAvailable(urls, index: index + 1)
+      }
     }
   }
 
@@ -339,108 +474,403 @@ struct UnitsOfMeasureSheet: View {
   }
 }
 
+private struct SettingsCharacterCard: View {
+  var name: String
+  var catchphrase: String
+  var monthlySetGoal: Int
+  var onEdit: () -> Void
+
+  private struct Stage {
+    var title: String
+    var locked: Bool
+  }
+
+  private static let stages = [
+    Stage(title: "CHICKEN", locked: false),
+    Stage(title: "600 SETS", locked: true),
+    Stage(title: "1200 SETS", locked: true),
+  ]
+  private static let card = Color(white: 0.16)
+  private static let avatarYellow = Color(red: 251 / 255, green: 251 / 255, blue: 1 / 255)
+  private static let stageYellow = Color(red: 1, green: 0.90, blue: 0.12)
+  private static let phraseOrange = Color(red: 0.93, green: 0.42, blue: 0.05)
+  private static let reactionGIF = "SettingsCharacterTap"
+
+  @State private var playingReaction = false
+  @State private var reactionID = 0
+  @State private var reactionTask: Task<Void, Never>?
+  @State private var shiningIndex: Int?
+  @State private var shine: CGFloat = 0
+  @State private var shineTask: Task<Void, Never>?
+  @State private var reactionFeedback = UIImpactFeedbackGenerator(style: .medium)
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 16) {
+      profile
+      Rectangle()
+        .fill(Color.white.opacity(0.12))
+        .frame(height: 1)
+      evolution
+    }
+    .padding(.horizontal, 16)
+    .padding(.top, 16)
+    .padding(.bottom, 18)
+    .frame(maxWidth: .infinity, alignment: .leading)
+    .background(Self.card, in: RoundedRectangle(cornerRadius: 28, style: .continuous))
+    .overlay(alignment: .topTrailing) { pencil }
+    .buttonStyle(.plain)
+    .task {
+      // Warm the GIF cache and prepare haptic so first tap has no latency.
+      reactionFeedback.prepare()
+      await prewarmCharacterGIFs(["SettingsCharacter", Self.reactionGIF])
+    }
+  }
+
+  private var profile: some View {
+    HStack(alignment: .center, spacing: 16) {
+      Button(action: playReaction) {
+        avatar
+      }
+      .buttonStyle(.plain)
+      .accessibilityLabel("Poke \(displayName)")
+
+      Button(action: onEdit) {
+        VStack(alignment: .leading, spacing: 6) {
+          Text(displayName)
+            .font(.system(size: 28, weight: .bold, design: .rounded))
+            .foregroundStyle(.white)
+            .lineLimit(1)
+            .minimumScaleFactor(0.6)
+            .padding(.trailing, 40)
+          Text(displayPhrase)
+            .font(.system(size: 11, weight: .heavy, design: .rounded))
+            .foregroundStyle(.white)
+            .lineLimit(1)
+            .minimumScaleFactor(0.7)
+            .padding(.horizontal, 8)
+            .padding(.vertical, 4)
+            .background(Self.phraseOrange, in: RoundedRectangle(cornerRadius: 3, style: .continuous))
+          VStack(alignment: .leading, spacing: 1) {
+            Text("Goal")
+              .font(.system(size: 15, weight: .bold, design: .rounded))
+              .foregroundStyle(.white.opacity(0.45))
+            Text("\(monthlySetGoal) sets/month")
+              .font(.system(size: 20, weight: .bold, design: .rounded))
+              .foregroundStyle(.white)
+              .lineLimit(1)
+              .minimumScaleFactor(0.7)
+          }
+          .padding(.top, 2)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+      }
+      .buttonStyle(.plain)
+      .accessibilityLabel("Edit \(displayName)")
+    }
+  }
+
+  private var pencil: some View {
+    Button(action: onEdit) {
+      Image(systemName: "pencil")
+        .font(.system(size: 22, weight: .regular))
+        .foregroundStyle(.white)
+        .frame(width: 32, height: 32)
+        .contentShape(Rectangle())
+    }
+    .buttonStyle(.plain)
+    .accessibilityLabel("Edit \(displayName)")
+    .padding(.top, 12)
+    .padding(.trailing, 14)
+  }
+
+  private var evolution: some View {
+    VStack(alignment: .leading, spacing: 8) {
+      Text("Evolution")
+        .font(.system(size: 22, weight: .semibold, design: .rounded))
+        .foregroundStyle(.white)
+
+      HStack(alignment: .bottom, spacing: 0) {
+        ForEach(Self.stages.indices, id: \.self) { index in
+          if index > 0 {
+            dashedConnector
+          }
+          stageColumn(index)
+        }
+      }
+    }
+  }
+
+  private func playReaction() {
+    let hapticsOn = UserDefaults.standard.object(forKey: AppPreferenceKey.hapticsEnabled) as? Bool ?? true
+    if hapticsOn {
+      reactionFeedback.impactOccurred()
+      reactionFeedback.prepare()  // ready for next tap
+    }
+    reactionTask?.cancel()
+    reactionID += 1
+    playingReaction = true
+    let token = reactionID
+    reactionTask = Task { @MainActor in
+      let duration = await characterGIFDuration(named: Self.reactionGIF)
+      guard !Task.isCancelled, token == reactionID else { return }
+      try? await Task.sleep(for: .seconds(duration))
+      guard !Task.isCancelled, token == reactionID else { return }
+      playingReaction = false
+    }
+  }
+
+  /// Same yellow square as Home, cropped so the character sits in it.
+  private var avatar: some View {
+    Color.clear
+      .frame(width: 118, height: 96)
+      .overlay {
+          ZStack(alignment: .center) {
+          RoundedRectangle(cornerRadius: 4, style: .continuous)
+            .fill(Self.avatarYellow)
+            .frame(width: 104, height: 80)
+             .offset(y: 0)
+          Group {
+            if playingReaction {
+              CharacterGIFArt(name: Self.reactionGIF, fit: true)
+                .id(reactionID)
+            } else {
+              CharacterGIFArt(name: "SettingsCharacter", fit: true)
+            }
+          }
+          .frame(width: 116, height: 144)
+          .offset(y: -12)
+         
+        }
+          .frame(width: 118, height: 106, alignment: .center)
+      
+      }
+      .accessibilityHidden(true)
+  }
+
+  private var displayName: String {
+    let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+    let raw = trimmed.isEmpty ? CharacterDefaults.name : trimmed
+    let letters = raw.filter(\.isLetter)
+    if !letters.isEmpty, letters.allSatisfy(\.isUppercase) {
+      return raw.lowercased().capitalized
+    }
+    return raw
+  }
+
+  private var displayPhrase: String {
+    let trimmed = catchphrase.trimmingCharacters(in: .whitespacesAndNewlines)
+    let raw = trimmed.isEmpty ? CharacterDefaults.catchphrase : trimmed
+    return raw.uppercased()
+  }
+
+  private var dashedConnector: some View {
+    Rectangle()
+      .fill(.clear)
+      .frame(width: 18, height: 2)
+      .overlay {
+        Path { path in
+          path.move(to: CGPoint(x: 0, y: 1))
+          path.addLine(to: CGPoint(x: 18, y: 1))
+        }
+        .stroke(Color.white.opacity(0.85), style: StrokeStyle(lineWidth: 2, dash: [4, 4]))
+      }
+      .padding(.bottom, 12)
+  }
+
+  private func stageColumn(_ index: Int) -> some View {
+    Button {
+      pulse(index)
+    } label: {
+      VStack(spacing: 10) {
+        figure(Self.stages[index])
+          .frame(maxWidth: .infinity)
+          .frame(height: 112, alignment: .bottom)
+        tag(index)
+      }
+    }
+    .buttonStyle(.plain)
+    .frame(maxWidth: .infinity)
+    .accessibilityLabel(Self.stages[index].title)
+  }
+
+  @ViewBuilder
+  private func figure(_ stage: Stage) -> some View {
+    if stage.locked {
+      Image("EvolutionSilhouette")
+        .resizable()
+        .scaledToFit()
+        .frame(maxHeight: 100)
+        .overlay {
+          Image("EvolutionLock")
+            .resizable()
+            .scaledToFit()
+            .frame(width: 34, height: 34)
+        }
+    } else {
+      CharacterGIFArt(name: "EvolutionChicken", fit: true)
+        .frame(maxHeight: 84)
+    }
+  }
+
+  private func tag(_ index: Int) -> some View {
+    let stage = Self.stages[index]
+    let amount = shiningIndex == index ? shine : 0
+    return Text(stage.title)
+      .font(.system(size: 12, weight: .black, design: .rounded))
+      .foregroundStyle(.black)
+      .lineLimit(1)
+      .minimumScaleFactor(0.7)
+      .padding(.horizontal, 10)
+      .padding(.vertical, 8)
+      .background(stage.locked ? Color.white : Self.stageYellow, in: Capsule())
+      .overlay {
+        Capsule()
+          .fill(
+            LinearGradient(
+              colors: [.white.opacity(0), .white.opacity(0.9 * amount), .white.opacity(0)],
+              startPoint: .leading,
+              endPoint: .trailing
+            )
+          )
+          .offset(x: (amount * 2 - 1) * 36)
+          .allowsHitTesting(false)
+      }
+      .clipShape(Capsule())
+      .scaleEffect(1 + 0.04 * amount)
+  }
+
+  private func pulse(_ index: Int) {
+    let hapticsOn = UserDefaults.standard.object(forKey: AppPreferenceKey.hapticsEnabled) as? Bool ?? true
+    if hapticsOn {
+      let impact = UIImpactFeedbackGenerator(style: .soft)
+      impact.prepare()
+      impact.impactOccurred(intensity: 0.9)
+    }
+    shineTask?.cancel()
+    shiningIndex = index
+    shine = 0
+    withAnimation(.easeOut(duration: 0.28)) {
+      shine = 1
+    }
+    shineTask = Task { @MainActor in
+      try? await Task.sleep(for: .milliseconds(280))
+      guard !Task.isCancelled else { return }
+      withAnimation(.easeIn(duration: 0.45)) {
+        shine = 0
+      }
+    }
+  }
+}
+
 private enum MakerInfo {
   static let name = "Thiago A.M.S."
+  static let role = "Artist & UX designer"
+  static let bio = "I make zines. SPREAD THE WORD: READ COMICS, BE AWESOME."
   static let email = "thiagoams3@gmail.com"
   static let instagramURL = URL(string: "https://www.instagram.com/pizzariadofelix")
-  static let illustrationAsset = "MakerIllustration"
-
-  static let lines = [
-    "Same as it ever was",
-    "I've been designing since the macromedia flash days, pal. Those were the days",
-    "DO U READ COMICS? you should"
-  ]
+  static let portraitAsset = "MakerPortrait"
+  static let placeholders = Array(repeating: "TEXT TO BE WRITTEN", count: 7)
 }
 
 struct MakerCard: View {
-  @State private var lineIndex = 0
+  @State private var didCopyEmail = false
 
   private static let instagramPink = Color(red: 225/255, green: 48/255, blue: 108/255)
-
-  private var hasIllustration: Bool {
-    UIImage(named: MakerInfo.illustrationAsset) != nil
-  }
+  private static let card = Color(white: 0.11)
+  private static let chip = Color(white: 0.18)
 
   var body: some View {
-    VStack(alignment: .leading, spacing: 12) {
-      HStack(alignment: .top, spacing: 14) {
-        illustration
+    VStack(alignment: .leading, spacing: 18) {
+      Text("WHO MADE\nTHIS FUCKING\nSICKO ASS\nAPP?!")
+        .font(.system(size: 34, weight: .black))
+        .foregroundStyle(.white)
+        .fixedSize(horizontal: false, vertical: true)
 
-        VStack(alignment: .leading, spacing: 6) {
-          Text("MADE BY \(MakerInfo.name.uppercased())")
-            .font(.system(size: 13, weight: .black))
-            .tracking(0.5)
-            .foregroundStyle(Color.routineGreen)
+      Text("Hope you like this thing.")
+        .font(.system(size: 20, weight: .semibold))
+        .foregroundStyle(.white)
 
-          Text("“\(MakerInfo.lines[lineIndex])”")
-            .font(.footnote)
-            .foregroundStyle(.secondary)
-            .fixedSize(horizontal: false, vertical: true)
+      VStack(alignment: .leading, spacing: 2) {
+        ForEach(MakerInfo.placeholders.indices, id: \.self) { index in
+          Text(MakerInfo.placeholders[index])
+            .font(.system(size: 15, weight: .regular))
+            .foregroundStyle(.white.opacity(0.85))
         }
       }
-      .padding(16)
-      .frame(maxWidth: .infinity, alignment: .leading)
-      .background {
-        RoundedRectangle(cornerRadius: 14)
-          .fill(Color.routineGreen.opacity(0.06))
-          .onTapGesture { cycleLine() }
-          .accessibilityAddTraits(.isButton)
-          .accessibilityLabel("Another quote from the maker")
-      }
-      .clipShape(RoundedRectangle(cornerRadius: 14))
 
-      HStack(spacing: 8) {
-        if let mail = URL(string: "mailto:\(MakerInfo.email)?subject=QuickSet") {
-          pill(title: "Say hi", icon: "envelope.fill", tint: Color.brand, url: mail)
+      Text("Do you have feedback? Message me!\nIf I beat anxiety, I’ll reply it.")
+        .font(.system(size: 16, weight: .regular))
+        .foregroundStyle(.white)
+        .fixedSize(horizontal: false, vertical: true)
+
+      Button(action: copyEmail) {
+        HStack(spacing: 10) {
+          Text(MakerInfo.email)
+            .lineLimit(1)
+            .minimumScaleFactor(0.7)
+          Text("|")
+            .foregroundStyle(.white.opacity(0.35))
+          Image(systemName: didCopyEmail ? "checkmark" : "doc.on.doc")
+          Text(didCopyEmail ? "Copied" : "Copy E-mail")
         }
-        if let instagram = MakerInfo.instagramURL {
-          pill(title: "Instagram", icon: "camera.fill", tint: Self.instagramPink, url: instagram)
-        }
+        .font(.system(size: 14, weight: .medium))
+        .foregroundStyle(.white.opacity(0.9))
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 12)
+        .background(Self.chip, in: Capsule())
       }
-    }
-    .padding(.vertical, 4)
-  }
+      .buttonStyle(.plain)
+      .accessibilityLabel(didCopyEmail ? "Email copied" : "Copy email")
 
-  private func cycleLine() {
-    UIImpactFeedbackGenerator(style: .light).impactOccurred()
-    withAnimation(.spring(duration: 0.3)) {
-      lineIndex = (lineIndex + 1) % MakerInfo.lines.count
-    }
-  }
-
-  private var illustration: some View {
-    Group {
-      if hasIllustration {
-        Image(MakerInfo.illustrationAsset)
+      HStack(alignment: .center, spacing: 12) {
+        Image(MakerInfo.portraitAsset)
           .resizable()
           .scaledToFill()
-      } else {
-        VStack(spacing: 4) {
-          Image(systemName: "scribble.variable")
-            .font(.title3)
-          Text("YOUR\nART")
-            .font(.system(size: 9, weight: .black))
-            .multilineTextAlignment(.center)
+          .frame(width: 92, height: 92)
+          .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+          .accessibilityLabel("Photo of \(MakerInfo.name)")
+
+        VStack(alignment: .leading, spacing: 2) {
+          Text(MakerInfo.name)
+            .font(.system(size: 22, weight: .bold))
+            .foregroundStyle(.white)
+          Text(MakerInfo.role)
+            .font(.system(size: 16, weight: .semibold))
+            .foregroundStyle(.white.opacity(0.55))
+          Text(MakerInfo.bio)
+            .font(.system(size: 14, weight: .regular))
+            .italic()
+            .foregroundStyle(.white.opacity(0.8))
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(.top, 2)
         }
-        .foregroundStyle(Color.routineGreen.opacity(0.55))
+      }
+
+      HStack(spacing: 16) {
+        if let mail = URL(string: "mailto:\(MakerInfo.email)?subject=QuickSet") {
+          actionLink(title: "Say hi", icon: "envelope.fill", tint: Color.brand, url: mail)
+        }
+        if let instagram = MakerInfo.instagramURL {
+          actionLink(title: "Instagram", icon: "camera.fill", tint: Self.instagramPink, url: instagram)
+        }
       }
     }
-    .frame(width: 84, height: 84)
-    .background(Color.routineGreen.opacity(0.08))
-    .clipShape(RoundedRectangle(cornerRadius: 12))
-    .overlay {
-      if !hasIllustration {
-        RoundedRectangle(cornerRadius: 12)
-          .strokeBorder(
-            Color.routineGreen.opacity(0.35),
-            style: StrokeStyle(lineWidth: 1.5, dash: [5, 3])
-          )
-      }
-    }
-    .accessibilityLabel("Illustration by the maker")
+    .padding(20)
+    .frame(maxWidth: .infinity, alignment: .leading)
+    .background(Self.card, in: RoundedRectangle(cornerRadius: 28, style: .continuous))
   }
 
-  private func pill(title: String, icon: String, tint: Color, url: URL) -> some View {
+  private func copyEmail() {
+    UIPasteboard.general.string = MakerInfo.email
+    UIImpactFeedbackGenerator(style: .light).impactOccurred()
+    didCopyEmail = true
+    Task { @MainActor in
+      try? await Task.sleep(for: .seconds(1.5))
+      didCopyEmail = false
+    }
+  }
+
+  private func actionLink(title: String, icon: String, tint: Color, url: URL) -> some View {
     Link(destination: url) {
       HStack(spacing: 6) {
         Image(systemName: icon)
@@ -450,11 +880,48 @@ struct MakerCard: View {
       }
       .foregroundStyle(.white)
       .frame(maxWidth: .infinity)
-      .frame(minHeight: 44)
-      .background(tint, in: Capsule())
-      .contentShape(Capsule())
+      .frame(minHeight: 48)
+      .background(tint, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+      .contentShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
     }
     .buttonStyle(.plain)
+  }
+}
+
+private struct PrivacyPolicyView: View {
+  var body: some View {
+    ScrollView {
+      VStack(alignment: .leading, spacing: 22) {
+        Text("Privacy Policy")
+          .font(.largeTitle.bold())
+        Text("Updated October 7, 2026")
+          .foregroundStyle(.secondary)
+        policy("What QuickSet is", "QuickSet is a workout app for iPhone and Apple Watch. It logs sets, rest timers, and routines on your devices.")
+        policy("Health", "With your permission, QuickSet reads and saves workouts, heart rate, resting heart rate, active calories, and date of birth through Apple Health. This is used to record the session, show history, and color heart-rate zones. QuickSet does not send this data to a server.")
+        policy("iCloud", "If iCloud Sync is on, routines, workout history, and your character are stored in your personal iCloud. That copy is yours. QuickSet cannot read it.")
+        policy("Apple Music", "If you put a song on a share card, QuickSet can read what you recently played in Apple Music. The title is only used on that card.")
+        policy("Notifications", "Rest timer alerts are local notifications on your device. QuickSet does not run a notification server.")
+        policy("What we don’t do", "QuickSet does not track you, show ads, sell data, or ask you to make an account.")
+        policy("Your choices", "You can turn off Health access in Settings > Apps > Health > Data Access & Devices > QuickSet. You can turn off iCloud Sync and Rest Timer Alerts inside QuickSet. Deleting the app removes its on-device data. Your Apple Health records stay unless you delete them in the Health app.")
+        policy("Contact", "Thiago A.M.S. — thiagoams3@gmail.com")
+      }
+      .frame(maxWidth: .infinity, alignment: .leading)
+      .padding(24)
+    }
+    .background(Color(red: 10 / 255, green: 11 / 255, blue: 14 / 255).ignoresSafeArea())
+    .navigationTitle("Privacy Policy")
+    .navigationBarTitleDisplayMode(.inline)
+    .preferredColorScheme(.dark)
+  }
+
+  private func policy(_ title: String, _ body: String) -> some View {
+    VStack(alignment: .leading, spacing: 6) {
+      Text(title)
+        .font(.title3.bold())
+      Text(body)
+        .foregroundStyle(.secondary)
+        .fixedSize(horizontal: false, vertical: true)
+    }
   }
 }
 

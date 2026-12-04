@@ -1,0 +1,69 @@
+{
+  "" : {
+    "diagnostics" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/QuickSet Watch.build/Debug-iphoneos/QuickSet Live Activity.build/Objects-normal/arm64/QuickSet Live Activity-primary.dia",
+    "emit-module-dependencies" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/QuickSet Watch.build/Debug-iphoneos/QuickSet Live Activity.build/Objects-normal/arm64/QuickSet Live Activity-primary-emit-module.d",
+    "emit-module-diagnostics" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/QuickSet Watch.build/Debug-iphoneos/QuickSet Live Activity.build/Objects-normal/arm64/QuickSet Live Activity-primary-emit-module.dia",
+    "pch" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/QuickSet Watch.build/Debug-iphoneos/QuickSet Live Activity.build/Objects-normal/arm64/QuickSet Live Activity-primary-Bridging-header.pch",
+    "swift-dependencies" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/QuickSet Watch.build/Debug-iphoneos/QuickSet Live Activity.build/Objects-normal/arm64/QuickSet Live Activity-primary.swiftdeps"
+  },
+  "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/App/LiveActivity/LiveActivityCharacterKit.swift" : {
+    "const-values" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/QuickSet Watch.build/Debug-iphoneos/QuickSet Live Activity.build/Objects-normal/arm64/LiveActivityCharacterKit.swiftconstvalues",
+    "dependencies" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/QuickSet Watch.build/Debug-iphoneos/QuickSet Live Activity.build/Objects-normal/arm64/LiveActivityCharacterKit.d",
+    "diagnostics" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/QuickSet Watch.build/Debug-iphoneos/QuickSet Live Activity.build/Objects-normal/arm64/LiveActivityCharacterKit.dia",
+    "index-unit-output-path" : "/QuickSet Watch.build/Debug-iphoneos/QuickSet Live Activity.build/Objects-normal/arm64/LiveActivityCharacterKit.o",
+    "llvm-bc" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/QuickSet Watch.build/Debug-iphoneos/QuickSet Live Activity.build/Objects-normal/arm64/LiveActivityCharacterKit.bc",
+    "object" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/QuickSet Watch.build/Debug-iphoneos/QuickSet Live Activity.build/Objects-normal/arm64/LiveActivityCharacterKit.o",
+    "swift-dependencies" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/QuickSet Watch.build/Debug-iphoneos/QuickSet Live Activity.build/Objects-normal/arm64/LiveActivityCharacterKit.swiftdeps",
+    "swiftmodule" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/QuickSet Watch.build/Debug-iphoneos/QuickSet Live Activity.build/Objects-normal/arm64/LiveActivityCharacterKit~partial.swiftmodule"
+  },
+  "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/App/LiveActivity/StartRestLiveIntent.swift" : {
+    "const-values" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/QuickSet Watch.build/Debug-iphoneos/QuickSet Live Activity.build/Objects-normal/arm64/StartRestLiveIntent.swiftconstvalues",
+    "dependencies" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/QuickSet Watch.build/Debug-iphoneos/QuickSet Live Activity.build/Objects-normal/arm64/StartRestLiveIntent.d",
+    "diagnostics" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/QuickSet Watch.build/Debug-iphoneos/QuickSet Live Activity.build/Objects-normal/arm64/StartRestLiveIntent.dia",
+    "index-unit-output-path" : "/QuickSet Watch.build/Debug-iphoneos/QuickSet Live Activity.build/Objects-normal/arm64/StartRestLiveIntent.o",
+    "llvm-bc" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/QuickSet Watch.build/Debug-iphoneos/QuickSet Live Activity.build/Objects-normal/arm64/StartRestLiveIntent.bc",
+    "object" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/QuickSet Watch.build/Debug-iphoneos/QuickSet Live Activity.build/Objects-normal/arm64/StartRestLiveIntent.o",
+    "swift-dependencies" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/QuickSet Watch.build/Debug-iphoneos/QuickSet Live Activity.build/Objects-normal/arm64/StartRestLiveIntent.swiftdeps",
+    "swiftmodule" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/QuickSet Watch.build/Debug-iphoneos/QuickSet Live Activity.build/Objects-normal/arm64/StartRestLiveIntent~partial.swiftmodule"
+  },
+  "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/App/LiveActivity/WorkoutLiveAttributes.swift" : {
+    "const-values" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/QuickSet Watch.build/Debug-iphoneos/QuickSet Live Activity.build/Objects-normal/arm64/WorkoutLiveAttributes.swiftconstvalues",
+    "dependencies" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/QuickSet Watch.build/Debug-iphoneos/QuickSet Live Activity.build/Objects-normal/arm64/WorkoutLiveAttributes.d",
+    "diagnostics" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/QuickSet Watch.build/Debug-iphoneos/QuickSet Live Activity.build/Objects-normal/arm64/WorkoutLiveAttributes.dia",
+    "index-unit-output-path" : "/QuickSet Watch.build/Debug-iphoneos/QuickSet Live Activity.build/Objects-normal/arm64/WorkoutLiveAttributes.o",
+    "llvm-bc" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/QuickSet Watch.build/Debug-iphoneos/QuickSet Live Activity.build/Objects-normal/arm64/WorkoutLiveAttributes.bc",
+    "object" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/QuickSet Watch.build/Debug-iphoneos/QuickSet Live Activity.build/Objects-normal/arm64/WorkoutLiveAttributes.o",
+    "swift-dependencies" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/QuickSet Watch.build/Debug-iphoneos/QuickSet Live Activity.build/Objects-normal/arm64/WorkoutLiveAttributes.swiftdeps",
+    "swiftmodule" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/QuickSet Watch.build/Debug-iphoneos/QuickSet Live Activity.build/Objects-normal/arm64/WorkoutLiveAttributes~partial.swiftmodule"
+  },
+  "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/LiveActivityWidget/LiveActivityWidgetBundle.swift" : {
+    "const-values" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/QuickSet Watch.build/Debug-iphoneos/QuickSet Live Activity.build/Objects-normal/arm64/LiveActivityWidgetBundle.swiftconstvalues",
+    "dependencies" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/QuickSet Watch.build/Debug-iphoneos/QuickSet Live Activity.build/Objects-normal/arm64/LiveActivityWidgetBundle.d",
+    "diagnostics" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/QuickSet Watch.build/Debug-iphoneos/QuickSet Live Activity.build/Objects-normal/arm64/LiveActivityWidgetBundle.dia",
+    "index-unit-output-path" : "/QuickSet Watch.build/Debug-iphoneos/QuickSet Live Activity.build/Objects-normal/arm64/LiveActivityWidgetBundle.o",
+    "llvm-bc" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/QuickSet Watch.build/Debug-iphoneos/QuickSet Live Activity.build/Objects-normal/arm64/LiveActivityWidgetBundle.bc",
+    "object" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/QuickSet Watch.build/Debug-iphoneos/QuickSet Live Activity.build/Objects-normal/arm64/LiveActivityWidgetBundle.o",
+    "swift-dependencies" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/QuickSet Watch.build/Debug-iphoneos/QuickSet Live Activity.build/Objects-normal/arm64/LiveActivityWidgetBundle.swiftdeps",
+    "swiftmodule" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/QuickSet Watch.build/Debug-iphoneos/QuickSet Live Activity.build/Objects-normal/arm64/LiveActivityWidgetBundle~partial.swiftmodule"
+  },
+  "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/LiveActivityWidget/WorkoutLiveActivityWidget.swift" : {
+    "const-values" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/QuickSet Watch.build/Debug-iphoneos/QuickSet Live Activity.build/Objects-normal/arm64/WorkoutLiveActivityWidget.swiftconstvalues",
+    "dependencies" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/QuickSet Watch.build/Debug-iphoneos/QuickSet Live Activity.build/Objects-normal/arm64/WorkoutLiveActivityWidget.d",
+    "diagnostics" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/QuickSet Watch.build/Debug-iphoneos/QuickSet Live Activity.build/Objects-normal/arm64/WorkoutLiveActivityWidget.dia",
+    "index-unit-output-path" : "/QuickSet Watch.build/Debug-iphoneos/QuickSet Live Activity.build/Objects-normal/arm64/WorkoutLiveActivityWidget.o",
+    "llvm-bc" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/QuickSet Watch.build/Debug-iphoneos/QuickSet Live Activity.build/Objects-normal/arm64/WorkoutLiveActivityWidget.bc",
+    "object" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/QuickSet Watch.build/Debug-iphoneos/QuickSet Live Activity.build/Objects-normal/arm64/WorkoutLiveActivityWidget.o",
+    "swift-dependencies" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/QuickSet Watch.build/Debug-iphoneos/QuickSet Live Activity.build/Objects-normal/arm64/WorkoutLiveActivityWidget.swiftdeps",
+    "swiftmodule" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/QuickSet Watch.build/Debug-iphoneos/QuickSet Live Activity.build/Objects-normal/arm64/WorkoutLiveActivityWidget~partial.swiftmodule"
+  },
+  "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/Watch/Color+Brand.swift" : {
+    "const-values" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/QuickSet Watch.build/Debug-iphoneos/QuickSet Live Activity.build/Objects-normal/arm64/Color+Brand.swiftconstvalues",
+    "dependencies" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/QuickSet Watch.build/Debug-iphoneos/QuickSet Live Activity.build/Objects-normal/arm64/Color+Brand.d",
+    "diagnostics" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/QuickSet Watch.build/Debug-iphoneos/QuickSet Live Activity.build/Objects-normal/arm64/Color+Brand.dia",
+    "index-unit-output-path" : "/QuickSet Watch.build/Debug-iphoneos/QuickSet Live Activity.build/Objects-normal/arm64/Color+Brand.o",
+    "llvm-bc" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/QuickSet Watch.build/Debug-iphoneos/QuickSet Live Activity.build/Objects-normal/arm64/Color+Brand.bc",
+    "object" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/QuickSet Watch.build/Debug-iphoneos/QuickSet Live Activity.build/Objects-normal/arm64/Color+Brand.o",
+    "swift-dependencies" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/QuickSet Watch.build/Debug-iphoneos/QuickSet Live Activity.build/Objects-normal/arm64/Color+Brand.swiftdeps",
+    "swiftmodule" : "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/build/QuickSet Watch.build/Debug-iphoneos/QuickSet Live Activity.build/Objects-normal/arm64/Color+Brand~partial.swiftmodule"
+  }
+}

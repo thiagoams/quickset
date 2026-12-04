@@ -3,9 +3,7 @@ import WatchKit
 
 struct WatchHomeView: View {
   @Bindable var watchStore: WatchStore
-  /// Blue "START" tile — starts the next routine immediately.
-  var onStart: (WorkoutRoutine) -> Void
-  /// Green routine card — opens the workout screen without starting yet.
+  /// Every routine tile opens the workout screen. Start happens on that screen.
   var onOpen: (WorkoutRoutine) -> Void
   /// Live session the user left; nil when nothing is in progress.
   var activeSession: WorkoutRoutine? = nil
@@ -50,13 +48,13 @@ struct WatchHomeView: View {
   var body: some View {
     ScrollView {
       VStack(spacing: 10) {
-        watchHeader
-
-        characterWeekSection
-
         if let session = activeSession {
           activeSessionTile(session)
         }
+
+        watchHeader
+
+        characterWeekSection
 
         ForEach(listedRoutines) { routine in
           let isNext = upNext?.id == routine.id
@@ -67,12 +65,8 @@ struct WatchHomeView: View {
             symbol: routineSymbol(isNext: isNext, index: listedRoutines.firstIndex(where: { $0.id == routine.id }) ?? 0),
             isNext: isNext
           ) {
-            playHaptic(isNext ? .success : .click)
-            if isNext {
-              onStart(routine)
-            } else {
-              onOpen(routine)
-            }
+            playHaptic(.click)
+            onOpen(routine)
           }
         }
 
@@ -103,8 +97,9 @@ struct WatchHomeView: View {
           .font(.caption2)
           .foregroundStyle(.tertiary)
       }
-      .padding(.horizontal, 6)
-      .padding(.bottom, 8)
+      .padding(.horizontal, 10)
+      .padding(.bottom, 4)
+      .padding(.top, -16)
     }
     .background(Self.screenBackground)
     .navigationTitle("")
@@ -125,36 +120,30 @@ struct WatchHomeView: View {
   }
 
   private var watchHeader: some View {
-    VStack(spacing: -1) {
-      Image("HomeWordmark")
-        .resizable()
-        .scaledToFit()
-        .frame(width: 164, height: 44)
-
-      WatchCheckerStripe(square: 14)
-        .frame(width: 153, height: 28)
-    }
-    .frame(maxWidth: .infinity)
-    .padding(.top, 4)
-    .padding(.bottom, 4)
+    Image("HomeWordmark")
+      .resizable()
+      .scaledToFit()
+      .frame(maxWidth: .infinity)
+      .frame(height: 56)
+      .padding(.bottom, 12)
   }
 
   /// Figma Frame 390: quote + overflowing character + 2/3 + week marks.
   private var characterWeekSection: some View {
     VStack(spacing: 0) {
       Text("Going strong, ahn?")
-        .font(.system(size: 14, weight: .black))
+        .qsFont(14, weight: .black)
         .fontWidth(.expanded)
         .foregroundStyle(.white)
         .lineLimit(1)
-        .minimumScaleFactor(0.8)
+        .fixedSize(horizontal: false, vertical: true)
         .zIndex(2)
 
       Image("HomeSpeechTail")
         .resizable()
         .scaledToFit()
         .frame(width: 12, height: 22)
-        .offset(x: -32, y: 2)
+        .offset(x: -18, y: 2)
         .zIndex(2)
 
       VStack(spacing: 4) {
@@ -162,7 +151,7 @@ struct WatchHomeView: View {
           Color.clear
             .frame(width: 48, height: 41)
           characterStats
-            .frame(maxWidth: .infinity, alignment: .leading)
+            
         }
 
         weekMarks
@@ -171,24 +160,26 @@ struct WatchHomeView: View {
         characterAvatar
           .offset(y: -36)
       }
-      .padding(.top, 10)
+      .frame(maxWidth: .infinity, alignment: .center)
+      .padding(.top, 8)
+      .padding(.bottom, 20)
       .zIndex(1)
     }
     .frame(maxWidth: .infinity)
   }
 
   private var characterStats: some View {
-    VStack(alignment: .leading, spacing: 2) {
+    VStack(alignment: .leading, spacing: -4) {
       Text(displayCharacterName)
-        .font(.system(size: 14, weight: .heavy))
+        .qsFont(14, weight: .heavy)
         .tracking(1)
         .foregroundStyle(.white)
         .lineLimit(1)
-        .minimumScaleFactor(0.7)
+        .fixedSize(horizontal: false, vertical: true)
 
       HStack(spacing: 8) {
         Text("\(min(shownWeekCount, Self.weeklyGoal)) / \(Self.weeklyGoal)")
-          .font(.qsNumber(26, weight: .black))
+          .qsNumberFont(26, weight: .black)
           .tracking(-1)
           .foregroundStyle(Self.weekMark)
           .lineLimit(1)
@@ -196,17 +187,17 @@ struct WatchHomeView: View {
           .contentTransition(.numericText())
 
         Text("THIS\nWEEK")
-          .font(.system(size: 10, weight: .bold, design: .rounded))
+          .qsFont(10, weight: .bold, design: .rounded)
           .tracking(1.2)
           .foregroundStyle(.white.opacity(0.8))
           .multilineTextAlignment(.leading)
           .fixedSize(horizontal: true, vertical: true)
       }
     }
-    .padding(.bottom, 2)
+
   }
 
-  /// Same crop as iPhone, Watch frame 48×134, yellow 48×41.
+  /// O PERSONAGEM TA AQUI BIXAO
   private var characterAvatar: some View {
     Color.clear
       .frame(width: 48, height: 134)
@@ -220,24 +211,23 @@ struct WatchHomeView: View {
                 .strokeBorder(Color.black, lineWidth: 1)
             }
             .offset(y: 93)
-
+//AQUI QUE MEXE O ESCROTINHO
           CharacterGIFArt(name: "CharacterHome", fit: true)
-            .frame(width: 193, height: 193)
-        }
-        .frame(width: 48, height: 134, alignment: .top)
+            .frame(width: 193, height: 180)
+            .offset(x: -2, y: 57)
+                  }
+        .frame(width: 40, height: 130, alignment: .top)
         .clipped()
       }
       .accessibilityLabel("Character")
   }
 
   private var weekMarks: some View {
-    HStack(spacing: 10) {
+    HStack(spacing: 12) {
       ForEach(0..<Self.weeklyGoal, id: \.self) { index in
         weeklyMark(filled: index < shownWeekCount)
       }
     }
-    .padding(.bottom, 4)
-    .frame(maxWidth: .infinity)
   }
 
   private var shownWeekCount: Int {
@@ -250,6 +240,7 @@ struct WatchHomeView: View {
         .fill(Color(white: 0.73))
         .frame(width: 30, height: 30)
         .offset(y: 4)
+        .padding (.top, 4)
 
       RoundedRectangle(cornerRadius: 8, style: .continuous)
         .fill(.white)
@@ -278,6 +269,7 @@ struct WatchHomeView: View {
         .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
     }
     .frame(width: 30, height: 30, alignment: .top)
+      
   }
 
   private func syncWeekMarks(animated: Bool) {
@@ -369,10 +361,10 @@ struct WatchHomeView: View {
     let shape = RoundedRectangle(cornerRadius: 26, style: .continuous)
     return VStack(alignment: .leading, spacing: 4) {
       Image(systemName: "plus")
-        .font(.system(size: 16, weight: .heavy))
+        .qsFont(16, weight: .heavy)
         .frame(height: 20, alignment: .top)
       Text("ADD ROUTINE")
-        .font(.system(size: 14, weight: .bold, design: .rounded))
+        .qsFont(14, weight: .bold, design: .rounded)
         .tracking(1.2)
     }
     .foregroundStyle(Color.routineGreen)
@@ -389,11 +381,15 @@ struct WatchHomeView: View {
 
   private func dateLabel(_ date: Date?) -> String {
     guard let date else { return "NEW" }
+    return Self.dateFormatter.string(from: date).uppercased()
+  }
+
+  private static let dateFormatter: DateFormatter = {
     let df = DateFormatter()
     df.locale = Locale(identifier: "en_US_POSIX")
     df.dateFormat = "EEE, d MMM"
-    return df.string(from: date).uppercased()
-  }
+    return df
+  }()
 }
 
 /// Figma `start-workout-tile`: 178×130 hug, r26, pad 16/16/20/16, gap 4.
@@ -429,7 +425,7 @@ private struct WatchRoutineTile: View {
       VStack(alignment: .leading, spacing: 4) {
         HStack(alignment: .top, spacing: 0) {
           Image(systemName: symbol)
-            .font(.system(size: 16, weight: .heavy))
+            .qsFont(16, weight: .heavy)
             .symbolRenderingMode(.monochrome)
             .frame(height: 16, alignment: .center)
           Spacer(minLength: 0)
@@ -438,23 +434,22 @@ private struct WatchRoutineTile: View {
 
         VStack(alignment: .leading, spacing: 4) {
           Text(title.uppercased())
-            .font(.system(size: 22, weight: .black))
+            .qsFont(22, weight: .black)
             .tracking(-0.5)
             .lineLimit(2)
-            .minimumScaleFactor(0.7)
             .multilineTextAlignment(.leading)
             .fixedSize(horizontal: false, vertical: true)
 
           HStack(alignment: .center, spacing: 8) {
             if showsDateIcon {
               Image(systemName: "clock.arrow.trianglehead.counterclockwise.rotate.90")
-                .font(.system(size: 14, weight: .bold))
+                .qsFont(14, weight: .bold)
             }
             Text(dateText)
-              .font(.system(size: 14, weight: .bold, design: .rounded))
+              .qsFont(14, weight: .bold, design: .rounded)
               .tracking(1.2)
               .lineLimit(1)
-              .minimumScaleFactor(0.7)
+              .fixedSize(horizontal: true, vertical: true)
           }
           .opacity(0.72)
         }
@@ -462,7 +457,7 @@ private struct WatchRoutineTile: View {
       .foregroundStyle(ink)
       .frame(maxWidth: .infinity, alignment: .leading)
       .padding(.top, 16)
-      .padding(.horizontal, 16)
+      .padding(.horizontal, 12)
       .padding(.bottom, 20)
       .background(fill, in: shape)
       .overlay {
@@ -476,6 +471,7 @@ private struct WatchRoutineTile: View {
         .offset(y: depth)
     }
     .padding(.bottom, depth)
+    .frame(maxWidth: .infinity)
     .accessibilityLabel(title)
   }
 }
@@ -490,31 +486,25 @@ private struct WatchTilePressStyle: ButtonStyle {
   }
 }
 
-private struct WatchCheckerStripe: View {
-  var square: CGFloat
-
-  private let yellow = Color(red: 251 / 255, green: 251 / 255, blue: 1 / 255)
-  private let dark = Color(red: 10 / 255, green: 11 / 255, blue: 14 / 255)
+#if DEBUG
+private struct WatchHomePreviewHost: View {
+  @State private var store = WatchStore(previewRoutines: WatchPreviewData.routines)
 
   var body: some View {
-    Canvas { context, size in
-      let columns = Int(ceil(size.width / square))
-      let rows = Int(ceil(size.height / square))
-      for row in 0..<rows {
-        for column in 0..<columns {
-          let color = (row + column).isMultiple(of: 2) ? dark : yellow
-          context.fill(
-            Path(CGRect(
-              x: CGFloat(column) * square,
-              y: CGFloat(row) * square,
-              width: square,
-              height: square
-            )),
-            with: .color(color)
-          )
-        }
-      }
+    NavigationStack {
+      WatchHomeView(
+        watchStore: store,
+        onOpen: { _ in }
+      )
     }
-    .clipped()
+    .onAppear {
+      UserDefaults.standard.set("BENSINHO", forKey: AppPreferenceKey.characterName)
+      UserDefaults.standard.set(2, forKey: AppPreferenceKey.weeklySessionCount)
+    }
   }
 }
+
+#Preview("Home") {
+  WatchHomePreviewHost()
+}
+#endif

@@ -1,0 +1,236 @@
+[
+  {
+    "typeName": "QuickSet_Live_Activity.StartRestLiveIntent",
+    "mangledTypeName": "22QuickSet_Live_Activity09StartRestC6IntentV",
+    "kind": "struct",
+    "file": "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/App/LiveActivity/StartRestLiveIntent.swift",
+    "line": 5,
+    "conformances": [
+      "AppIntents.LiveActivityIntent",
+      "AppIntents.SystemIntent",
+      "AppIntents.AppIntent",
+      "AppIntents.PersistentlyIdentifiable",
+      "AppIntents._SupportsAppDependencies",
+      "Swift.Sendable",
+      "Swift.SendableMetatype",
+      "Swift.BitwiseCopyable"
+    ],
+    "allConformances": [
+      {
+        "protocolName": "AppIntents.LiveActivityIntent",
+        "conformanceDefiningModule": "QuickSet_Live_Activity"
+      },
+      {
+        "protocolName": "AppIntents.SystemIntent",
+        "conformanceDefiningModule": "QuickSet_Live_Activity"
+      },
+      {
+        "protocolName": "AppIntents.AppIntent",
+        "conformanceDefiningModule": "QuickSet_Live_Activity"
+      },
+      {
+        "protocolName": "AppIntents.PersistentlyIdentifiable",
+        "conformanceDefiningModule": "QuickSet_Live_Activity"
+      },
+      {
+        "protocolName": "AppIntents._SupportsAppDependencies",
+        "conformanceDefiningModule": "QuickSet_Live_Activity"
+      },
+      {
+        "protocolName": "Swift.Sendable",
+        "conformanceDefiningModule": "QuickSet_Live_Activity"
+      },
+      {
+        "protocolName": "Swift.SendableMetatype",
+        "conformanceDefiningModule": "QuickSet_Live_Activity"
+      },
+      {
+        "protocolName": "Swift.BitwiseCopyable",
+        "conformanceDefiningModule": "QuickSet_Live_Activity"
+      }
+    ],
+    "associatedTypeAliases": [
+      {
+        "typeAliasName": "PerformResult",
+        "substitutedTypeName": "some AppIntents.IntentResult",
+        "substitutedMangledTypeName": "22QuickSet_Live_Activity09StartRestC6IntentV7performQryYaKFQOy_Qo_",
+        "opaqueTypeProtocolRequirements": [
+          "AppIntents.IntentResult"
+        ],
+        "opaqueTypeSameTypeRequirements": []
+      },
+      {
+        "typeAliasName": "SummaryContent",
+        "substitutedTypeName": "some AppIntents.ParameterSummary",
+        "substitutedMangledTypeName": "10AppIntents0A6IntentPAAE16parameterSummaryQrvpZQOy22QuickSet_Live_Activity09StartResthC0V_Qo_",
+        "opaqueTypeProtocolRequirements": [
+          "AppIntents.ParameterSummary"
+        ],
+        "opaqueTypeSameTypeRequirements": []
+      }
+    ],
+    "properties": [
+      {
+        "label": "title",
+        "type": "Foundation.LocalizedStringResource",
+        "mangledTypeName": "n/a - deprecated",
+        "isStatic": "true",
+        "isComputed": "false",
+        "file": "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/App/LiveActivity/StartRestLiveIntent.swift",
+        "line": 6,
+        "valueKind": "RawLiteral",
+        "value": "Start Rest"
+      },
+      {
+        "label": "description",
+        "type": "AppIntents.IntentDescription",
+        "mangledTypeName": "n/a - deprecated",
+        "isStatic": "true",
+        "isComputed": "false",
+        "file": "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/App/LiveActivity/StartRestLiveIntent.swift",
+        "line": 7,
+        "valueKind": "RawLiteral",
+        "value": "Log the set and start the rest timer."
+      },
+      {
+        "label": "openAppWhenRun",
+        "type": "Swift.Bool",
+        "mangledTypeName": "n/a - deprecated",
+        "isStatic": "true",
+        "isComputed": "false",
+        "file": "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/App/LiveActivity/StartRestLiveIntent.swift",
+        "line": 8,
+        "valueKind": "RawLiteral",
+        "value": "false"
+      },
+      {
+        "label": "isDiscoverable",
+        "type": "Swift.Bool",
+        "mangledTypeName": "n/a - deprecated",
+        "isStatic": "true",
+        "isComputed": "false",
+        "file": "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/App/LiveActivity/StartRestLiveIntent.swift",
+        "line": 9,
+        "valueKind": "RawLiteral",
+        "value": "false"
+      }
+    ]
+  },
+  {
+    "typeName": "QuickSet_Live_Activity.SkipRestLiveIntent",
+    "mangledTypeName": "22QuickSet_Live_Activity08SkipRestC6IntentV",
+    "kind": "struct",
+    "file": "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/App/LiveActivity/StartRestLiveIntent.swift",
+    "line": 17,
+    "conformances": [
+      "AppIntents.LiveActivityIntent",
+      "AppIntents.SystemIntent",
+      "AppIntents.AppIntent",
+      "AppIntents.PersistentlyIdentifiable",
+      "AppIntents._SupportsAppDependencies",
+      "Swift.Sendable",
+      "Swift.SendableMetatype",
+      "Swift.BitwiseCopyable"
+    ],
+    "allConformances": [
+      {
+        "protocolName": "AppIntents.LiveActivityIntent",
+        "conformanceDefiningModule": "QuickSet_Live_Activity"
+      },
+      {
+        "protocolName": "AppIntents.SystemIntent",
+        "conformanceDefiningModule": "QuickSet_Live_Activity"
+      },
+      {
+        "protocolName": "AppIntents.AppIntent",
+        "conformanceDefiningModule": "QuickSet_Live_Activity"
+      },
+      {
+        "protocolName": "AppIntents.PersistentlyIdentifiable",
+        "conformanceDefiningModule": "QuickSet_Live_Activity"
+      },
+      {
+        "protocolName": "AppIntents._SupportsAppDependencies",
+        "conformanceDefiningModule": "QuickSet_Live_Activity"
+      },
+      {
+        "protocolName": "Swift.Sendable",
+        "conformanceDefiningModule": "QuickSet_Live_Activity"
+      },
+      {
+        "protocolName": "Swift.SendableMetatype",
+        "conformanceDefiningModule": "QuickSet_Live_Activity"
+      },
+      {
+        "protocolName": "Swift.BitwiseCopyable",
+        "conformanceDefiningModule": "QuickSet_Live_Activity"
+      }
+    ],
+    "associatedTypeAliases": [
+      {
+        "typeAliasName": "PerformResult",
+        "substitutedTypeName": "some AppIntents.IntentResult",
+        "substitutedMangledTypeName": "22QuickSet_Live_Activity08SkipRestC6IntentV7performQryYaKFQOy_Qo_",
+        "opaqueTypeProtocolRequirements": [
+          "AppIntents.IntentResult"
+        ],
+        "opaqueTypeSameTypeRequirements": []
+      },
+      {
+        "typeAliasName": "SummaryContent",
+        "substitutedTypeName": "some AppIntents.ParameterSummary",
+        "substitutedMangledTypeName": "10AppIntents0A6IntentPAAE16parameterSummaryQrvpZQOy22QuickSet_Live_Activity08SkipResthC0V_Qo_",
+        "opaqueTypeProtocolRequirements": [
+          "AppIntents.ParameterSummary"
+        ],
+        "opaqueTypeSameTypeRequirements": []
+      }
+    ],
+    "properties": [
+      {
+        "label": "title",
+        "type": "Foundation.LocalizedStringResource",
+        "mangledTypeName": "n/a - deprecated",
+        "isStatic": "true",
+        "isComputed": "false",
+        "file": "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/App/LiveActivity/StartRestLiveIntent.swift",
+        "line": 18,
+        "valueKind": "RawLiteral",
+        "value": "Skip Rest"
+      },
+      {
+        "label": "description",
+        "type": "AppIntents.IntentDescription",
+        "mangledTypeName": "n/a - deprecated",
+        "isStatic": "true",
+        "isComputed": "false",
+        "file": "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/App/LiveActivity/StartRestLiveIntent.swift",
+        "line": 19,
+        "valueKind": "RawLiteral",
+        "value": "Skip the rest timer and continue."
+      },
+      {
+        "label": "openAppWhenRun",
+        "type": "Swift.Bool",
+        "mangledTypeName": "n/a - deprecated",
+        "isStatic": "true",
+        "isComputed": "false",
+        "file": "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/App/LiveActivity/StartRestLiveIntent.swift",
+        "line": 20,
+        "valueKind": "RawLiteral",
+        "value": "false"
+      },
+      {
+        "label": "isDiscoverable",
+        "type": "Swift.Bool",
+        "mangledTypeName": "n/a - deprecated",
+        "isStatic": "true",
+        "isComputed": "false",
+        "file": "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/App/LiveActivity/StartRestLiveIntent.swift",
+        "line": 21,
+        "valueKind": "RawLiteral",
+        "value": "false"
+      }
+    ]
+  }
+]

@@ -1,0 +1,10 @@
+Target dependency graph (5 targets)
+Target 'QuickSet' in project 'QuickSet Watch'
+➜ Explicit dependency on target 'QuickSet Watch' in project 'QuickSet Watch'
+➜ Explicit dependency on target 'QuickSet Live Activity' in project 'QuickSet Watch'
+➜ Explicit dependency on target 'QuickSet Clip' in project 'QuickSet Watch'
+Target 'QuickSet Clip' in project 'QuickSet Watch' (no dependencies)
+Target 'QuickSet Live Activity' in project 'QuickSet Watch' (no dependencies)
+Target 'QuickSet Watch' in project 'QuickSet Watch'
+➜ Explicit dependency on target 'QuickSet Watch Widgets' in project 'QuickSet Watch'
+Target 'QuickSet Watch Widgets' in project 'QuickSet Watch' (no dependencies)

@@ -60,7 +60,6 @@
             BuildableIdentifier = "primary"
             BlueprintIdentifier = "5475AC7A6726D202B79DEE72"
             BuildableName = "QuickSet Watch.app"
-            BlueprintName = "QuickSet Watch"
             ReferencedContainer = "container:QuickSet Watch.xcodeproj">
          </BuildableReference>
       </BuildableProductRunnable>
@@ -77,7 +76,6 @@
             BuildableIdentifier = "primary"
             BlueprintIdentifier = "5475AC7A6726D202B79DEE72"
             BuildableName = "QuickSet Watch.app"
-            BlueprintName = "QuickSet Watch"
             ReferencedContainer = "container:QuickSet Watch.xcodeproj">
          </BuildableReference>
       </BuildableProductRunnable>

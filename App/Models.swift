@@ -5,6 +5,7 @@ import Foundation
 // Keep it that way: any field added here is automatically available on both ends of the
 // WatchConnectivity sync, avoiding silent Codable decode failures from drifted structs.
 
+
 struct WorkoutRoutine: Codable, Identifiable, Hashable {
   var id: UUID = UUID()
   var name: String
@@ -114,7 +115,7 @@ extension Array where Element == ExerciseTemplate {
   }
 }
 
-struct WorkoutSession: Codable, Identifiable, Equatable {
+struct WorkoutSession: Identifiable, Equatable {
   var id: UUID = UUID()
   var routineId: UUID
   var routineName: String
@@ -125,6 +126,9 @@ struct WorkoutSession: Codable, Identifiable, Equatable {
   var activeCalories: Double? = nil
   /// Apple Health workout UUID — used to dedupe imports.
   var healthKitUUID: UUID? = nil
+  /// Song the user put on the share card. Kept so History can show it again.
+  var songTitle: String? = nil
+  var songArtist: String? = nil
 
   /// Wall-clock length. Unfinished sessions count up to now.
   var duration: TimeInterval {
@@ -133,6 +137,41 @@ struct WorkoutSession: Codable, Identifiable, Equatable {
 
   /// Short enough to treat as a QA/test run, not a real workout.
   var isTestSession: Bool { duration < 15 * 60 }
+}
+
+extension WorkoutSession: Codable {
+  enum CodingKeys: String, CodingKey {
+    case id, routineId, routineName, startDate, endDate, entries
+    case activeCalories, healthKitUUID, songTitle, songArtist
+  }
+
+  init(from decoder: Decoder) throws {
+    let c = try decoder.container(keyedBy: CodingKeys.self)
+    id = try c.decodeIfPresent(UUID.self, forKey: .id) ?? UUID()
+    routineId = try c.decode(UUID.self, forKey: .routineId)
+    routineName = try c.decode(String.self, forKey: .routineName)
+    startDate = try c.decodeIfPresent(Date.self, forKey: .startDate) ?? Date()
+    endDate = try c.decodeIfPresent(Date.self, forKey: .endDate)
+    entries = try c.decodeIfPresent([SetEntry].self, forKey: .entries) ?? []
+    activeCalories = try c.decodeIfPresent(Double.self, forKey: .activeCalories)
+    healthKitUUID = try c.decodeIfPresent(UUID.self, forKey: .healthKitUUID)
+    songTitle = try c.decodeIfPresent(String.self, forKey: .songTitle)
+    songArtist = try c.decodeIfPresent(String.self, forKey: .songArtist)
+  }
+
+  func encode(to encoder: Encoder) throws {
+    var c = encoder.container(keyedBy: CodingKeys.self)
+    try c.encode(id, forKey: .id)
+    try c.encode(routineId, forKey: .routineId)
+    try c.encode(routineName, forKey: .routineName)
+    try c.encode(startDate, forKey: .startDate)
+    try c.encodeIfPresent(endDate, forKey: .endDate)
+    try c.encode(entries, forKey: .entries)
+    try c.encodeIfPresent(activeCalories, forKey: .activeCalories)
+    try c.encodeIfPresent(healthKitUUID, forKey: .healthKitUUID)
+    try c.encodeIfPresent(songTitle, forKey: .songTitle)
+    try c.encodeIfPresent(songArtist, forKey: .songArtist)
+  }
 }
 
 struct SetEntry: Codable, Identifiable, Equatable {
@@ -160,12 +199,18 @@ struct SessionSyncPayload: Codable, Equatable {
   var restGeneration: UInt64?
   /// Live BPM from the device that owns HealthKit (usually Watch).
   var heartRate: Double?
+  /// Stage backdrop for this session. Both devices keep the same pick.
+  var workoutScene: String?
 }
 
-/// End-of-workout handoff so the phone History can store Watch-collected calories.
+/// End-of-workout handoff so the phone History can store a Watch finish
+/// even when the in-memory iPhone session is already gone.
+/// New fields stay optional so an older Watch build still decodes.
 struct SessionEndPayload: Codable, Equatable {
   var routineId: UUID
   var activeCalories: Double?
+  var completedByExercise: [UUID: Int]?
+  var startedAt: Date?
 }
 
 struct RoutinesWirePayload: Codable {
@@ -184,45 +229,8 @@ extension Notification.Name {
   static let quickSetLiveStartRest = Notification.Name("quickSet.live.startRest")
   /// iPhone: Live Activity "Skip Rest" was tapped.
   static let quickSetLiveSkipRest = Notification.Name("quickSet.live.skipRest")
+  /// Watch: phone just became reachable during a workout — resend the live session.
+  static let quickSetResendWatchSession = Notification.Name("quickSet.resendWatchSession")
   static let quickSetWatchAvailability = Notification.Name("quickSet.watch.availability")
 }
 
-// #region agent log
-enum QSAgentDebug {
-  static func log(
-    location: String,
-    message: String,
-    data: [String: Any] = [:],
-    hypothesisId: String
-  ) {
-    let payload: [String: Any] = [
-      "sessionId": "07c303",
-      "location": location,
-      "message": message,
-      "data": data,
-      "timestamp": Date().timeIntervalSince1970 * 1000,
-      "hypothesisId": hypothesisId,
-      "runId": "pre-fix"
-    ]
-    guard let body = try? JSONSerialization.data(withJSONObject: payload) else { return }
-    if let url = URL(string: "http://127.0.0.1:7312/ingest/f1b6e856-c71d-486d-acf9-71412521d8a6") {
-      var req = URLRequest(url: url)
-      req.httpMethod = "POST"
-      req.setValue("application/json", forHTTPHeaderField: "Content-Type")
-      req.setValue("07c303", forHTTPHeaderField: "X-Debug-Session-Id")
-      req.httpBody = body
-      URLSession.shared.dataTask(with: req).resume()
-    }
-    let path = "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/.cursor/debug-07c303.log"
-    var line = body
-    line.append(contentsOf: Data("\n".utf8))
-    if FileManager.default.fileExists(atPath: path), let handle = FileHandle(forWritingAtPath: path) {
-      handle.seekToEndOfFile()
-      handle.write(line)
-      try? handle.close()
-    } else {
-      try? line.write(to: URL(fileURLWithPath: path), options: .atomic)
-    }
-  }
-}
-// #endregion

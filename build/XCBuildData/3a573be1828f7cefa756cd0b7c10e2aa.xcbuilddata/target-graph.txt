@@ -1,0 +1,2 @@
+Target dependency graph (1 target)
+Target 'QuickSet Live Activity' in project 'QuickSet Watch' (no dependencies)

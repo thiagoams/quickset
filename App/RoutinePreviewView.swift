@@ -7,6 +7,7 @@ struct RoutinePreviewView: View {
 
     @Environment(WorkoutStore.self) private var store
     @State private var showRoutineForm = false
+    @State private var expandedExerciseID: UUID?
 
     private static let screenBackground = Color(red: 10 / 255, green: 11 / 255, blue: 14 / 255)
 
@@ -47,11 +48,11 @@ struct RoutinePreviewView: View {
 
     private var header: some View {
         Text(currentRoutine.name.uppercased())
-            .font(.system(size: 48, weight: .black))
-            .tracking(-3.2)
+            .qsFont(36, weight: .black)
+            .tracking(-0.4)
             .foregroundStyle(.white)
-            .lineLimit(2)
-            .minimumScaleFactor(0.5)
+            .lineLimit(3)
+            .fixedSize(horizontal: false, vertical: true)
             .padding(.horizontal, 8)
     }
 
@@ -77,6 +78,16 @@ struct RoutinePreviewView: View {
                     previewCard(row[0])
                 }
             }
+
+            QSGlassButton(
+                title: "Add Exercise",
+                systemImage: "plus",
+                tint: Color(white: 0.17),
+                ink: Color.brand
+            ) {
+                addExercise()
+            }
+            .padding(.top, 8)
         }
     }
 
@@ -114,7 +125,7 @@ struct RoutinePreviewView: View {
             ownsRest: false,
             restCountdown: nil,
             isOtherRestActive: false,
-            startsExpanded: false,
+            startsExpanded: exercise.id == expandedExerciseID,
             showsLogActions: false,
             onLogSet: { _, _ in },
             onToggleSet: { _, _, _ in },
@@ -122,8 +133,27 @@ struct RoutinePreviewView: View {
             onApplyToAllSets: { reps, kg in
                 saveExercise(exercise, reps: reps, weightKg: kg)
             },
+            onDeleteExercise: { deleteExercise(id: exercise.id) },
             onSave: { saveExercise($0) }
         )
+    }
+
+    private func deleteExercise(id: UUID) {
+        guard var next = store.routines.first(where: { $0.id == routine.id }) else { return }
+        next.exercises.removeAll { $0.id == id }
+        next.exercises.normalizeSupersets()
+        if expandedExerciseID == id {
+            expandedExerciseID = nil
+        }
+        store.updateRoutine(next)
+    }
+
+    private func addExercise() {
+        var next = currentRoutine
+        let exercise = ExerciseTemplate(name: "")
+        next.exercises.append(exercise)
+        expandedExerciseID = exercise.id
+        store.updateRoutine(next)
     }
 
     private func saveExercise(_ updated: ExerciseTemplate) {

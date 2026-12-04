@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>logFormatVersion</key>
+	<integer>12</integer>
+	<key>logs</key>
+	<dict>
+		<key>BCA1EC65-BDD7-4DCB-BCA0-5E0A1834464D</key>
+		<dict>
+			<key>className</key>
+			<string>IDECommandLineBuildLog</string>
+			<key>documentTypeString</key>
+			<string>&lt;nil&gt;</string>
+			<key>domainType</key>
+			<string>Xcode.IDEActivityLogDomainType.BuildLog</string>
+			<key>fileName</key>
+			<string>BCA1EC65-BDD7-4DCB-BCA0-5E0A1834464D.xcactivitylog</string>
+			<key>hasPrimaryLog</key>
+			<true/>
+			<key>primaryObservable</key>
+			<dict>
+				<key>highLevelStatus</key>
+				<string>W</string>
+				<key>totalNumberOfAnalyzerIssues</key>
+				<integer>0</integer>
+				<key>totalNumberOfErrors</key>
+				<integer>0</integer>
+				<key>totalNumberOfTestFailures</key>
+				<integer>0</integer>
+				<key>totalNumberOfWarnings</key>
+				<integer>1</integer>
+			</dict>
+			<key>schemeIdentifier-containerName</key>
+			<string>QuickSet Watch project</string>
+			<key>schemeIdentifier-schemeName</key>
+			<string>QuickSet Clip</string>
+			<key>schemeIdentifier-sharedScheme</key>
+			<integer>1</integer>
+			<key>signature</key>
+			<string>Building project QuickSet Watch with scheme QuickSet Clip</string>
+			<key>timeStartedRecording</key>
+			<real>812461448.25053895</real>
+			<key>timeStoppedRecording</key>
+			<real>812461460.02686501</real>
+			<key>title</key>
+			<string>Building project QuickSet Watch with scheme QuickSet Clip</string>
+			<key>uniqueIdentifier</key>
+			<string>BCA1EC65-BDD7-4DCB-BCA0-5E0A1834464D</string>
+		</dict>
+	</dict>
+</dict>
+</plist>

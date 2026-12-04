@@ -1,0 +1,12 @@
+{
+  "images" : [
+    {
+      "filename" : "freak-pack-monster.png",
+      "idiom" : "universal"
+    }
+  ],
+  "info" : {
+    "author" : "xcode",
+    "version" : 1
+  }
+}

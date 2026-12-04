@@ -1,0 +1,24 @@
+{
+  "source": "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/Watch/Color+Brand.swift",
+  "tables": {
+    "Localizable": [
+      {
+        "comment": "",
+        "key": "%lld",
+        "location": {
+          "startingColumn": 14,
+          "startingLine": 331
+        }
+      },
+      {
+        "comment": "",
+        "key": "SETS",
+        "location": {
+          "startingColumn": 14,
+          "startingLine": 352
+        }
+      }
+    ]
+  },
+  "version": 1
+}

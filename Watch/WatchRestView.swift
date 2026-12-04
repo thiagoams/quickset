@@ -2,7 +2,7 @@ import SwiftUI
 import WatchKit
 
 /// Rest timer screen, pushed when the user opens an exercise from the session.
-/// The action button cycles through the set: Rest (start) -> Skip Rest (counting) -> GO LIFT (done).
+/// The action button is Log Set while idle, Skip Rest while the countdown runs.
 struct WatchRestView: View {
   let exercise: ExerciseTemplate
   @Binding var completedSets: [UUID: Int]
@@ -19,6 +19,7 @@ struct WatchRestView: View {
   var onGoLift: () -> Void
   /// Tap a completed set square (0-based) to undo that set and any after it.
   var onUncompleteSet: (Int) -> Void = { _ in }
+  var restPose: String = CharacterArt.rest
 
   private var completed: Int { completedSets[exercise.id] ?? 0 }
   private var allSetsDone: Bool { completed >= exercise.targetSets }
@@ -28,11 +29,12 @@ struct WatchRestView: View {
   @State private var showBurst = false
   @State private var burstToken = 0
   @State private var burstDuration: TimeInterval = CharacterArt.watchRestOverlayDuration
+  @ScaledMetric(relativeTo: .largeTitle) private var restDigitSize: CGFloat = 52
 
   private enum Phase: Equatable {
     case idle      // waiting to start the next rest
     case resting   // countdown running
-    case finished  // hit zero -> brief "GO LIFT" flash, then back to idle
+    case finished  // hit zero, then immediately back to idle
   }
 
   private var phase: Phase {
@@ -76,20 +78,18 @@ struct WatchRestView: View {
             totalSets: sessionTargetSets
           ),
           duration: burstDuration,
-          speechText: CharacterSpeechLine.logSet,
+          speechText: speechText,
           speechToken: burstToken,
+          pose: restPose,
           onDismiss: finishBurst
         )
       }
     }
-    .navigationTitle(exercise.name)
-    .navigationBarTitleDisplayMode(.inline)
     .navigationBarBackButtonHidden(false)
     .toolbarColorScheme(zoneChromeScheme, for: .navigationBar)
     .animation(.easeInOut(duration: 0.25), value: hkManager.heartRateZone)
     .task(id: phase) {
       guard phase == .finished else { return }
-      try? await Task.sleep(for: .seconds(1.5))
       onGoLift()
     }
     .task(id: restTimer.isActive ? restTimer.startedAt : nil) {
@@ -121,7 +121,8 @@ struct WatchRestView: View {
   }
 
   private var restPage: some View {
-    VStack(spacing: 6) {
+    VStack(spacing: 0)
+      {
       SessionSetCircles(
         count: exercise.targetSets,
         completed: completed,
@@ -132,32 +133,42 @@ struct WatchRestView: View {
           onUncompleteSet(index)
         }
       )
+      .padding(.top, 22)
+
+      Spacer(minLength: 0)
 
       Text(bigNumber)
-        .font(.qsNumber(64, weight: .black))
+        .font(.system(size: restDigitSize, weight: .black, design: .rounded))
         .fontWidth(.compressed)
         .monospacedDigit()
         .foregroundStyle(zoneForeground)
         .lineLimit(1)
-        .minimumScaleFactor(0.4)
+        .minimumScaleFactor(0.5)
         .contentTransition(.numericText(countsDown: true))
         .animation(.linear(duration: 0.1), value: bigNumber)
         .frame(maxWidth: .infinity)
-        .frame(height: 52)
+        .frame(minHeight: restDigitSize)
         .debugHeartRateZoneControl(hkManager)
 
+      Spacer(minLength: 2)
+
       actionButton
+        .padding(.horizontal, 6)
+
+      Spacer(minLength: 0)
 
       if let nextExerciseName, !nextExerciseName.isEmpty {
         Text("Next: \(nextExerciseName)")
-          .font(.system(size: 11, weight: .semibold))
+          .qsFont(12, weight: .bold)
+          .textCase(.uppercase)
           .foregroundStyle(zoneForeground.opacity(0.7))
-          .lineLimit(1)
-          .minimumScaleFactor(0.7)
+          .lineLimit(2)
+          .fixedSize(horizontal: false, vertical: true)
           .frame(maxWidth: .infinity)
+          .padding(.top, 2)
       }
     }
-    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+    .frame(maxWidth: .infinity, maxHeight: .infinity)
     .animation(.easeInOut(duration: 0.2), value: phase)
     .containerBackground(zoneColor, for: .navigation)
     .id(hkManager.heartRateZone?.rawValue ?? -1)
@@ -165,29 +176,7 @@ struct WatchRestView: View {
 
   @ViewBuilder
   private var actionButton: some View {
-    switch phase {
-    case .idle:
-      if allSetsDone {
-        QSGlassButton(
-          title: "Completed",
-          systemImage: "checkmark",
-          tint: .white,
-          ink: onWhite,
-          controlSize: .regular
-        ) {}
-        .disabled(true)
-      } else {
-        QSGlassButton(
-          title: "Log Set",
-          systemImage: "play.fill",
-          tint: .white,
-          ink: onWhite,
-          controlSize: .regular,
-          action: onRest
-        )
-      }
-
-    case .resting:
+    if phase == .resting {
       QSGlassButton(
         title: "Skip Rest",
         systemImage: "forward.fill",
@@ -196,18 +185,29 @@ struct WatchRestView: View {
         controlSize: .regular,
         action: onSkip
       )
-
-    case .finished:
+    } else if allSetsDone {
       QSGlassButton(
-        title: "GO LIFT",
+        title: "Completed",
+        systemImage: "checkmark",
         tint: .white,
         ink: onWhite,
         controlSize: .regular
       ) {}
       .disabled(true)
+    } else {
+      QSGlassButton(
+        title: "Log Set",
+        systemImage: "play.fill",
+        tint: .white,
+        ink: onWhite,
+        controlSize: .regular,
+        action: onRest
+      )
     }
   }
+    
 }
+
 
 /// Free-floating rest modal (no exercise / set binding). Opened when the iPhone
 /// starts a loose rest timer, or when the shared timer has no exercise id.
@@ -215,6 +215,8 @@ struct WatchFreeRestView: View {
   var restTimer: RestTimerManager
   var sessionCompletedSets: Int = 0
   var sessionTargetSets: Int = 0
+  var stageBackground: String = CharacterArt.stageBackground
+  var restPose: String = CharacterArt.rest
   var onSkip: () -> Void
   var onDone: () -> Void
 
@@ -226,6 +228,7 @@ struct WatchFreeRestView: View {
   @State private var showBurst = false
   @State private var burstToken = 0
   @State private var burstDuration: TimeInterval = CharacterArt.watchRestOverlayDuration
+  @ScaledMetric(relativeTo: .largeTitle) private var restDigitSize: CGFloat = 52
 
   private var isResting: Bool { restTimer.isActive }
   private var isFinished: Bool { restTimer.isFinished }
@@ -268,7 +271,9 @@ struct WatchFreeRestView: View {
             zone: hkManager.heartRateZone,
             style: .watch,
             activeCalories: hkManager.activeCalories,
-            restStartedAt: restTimer.isActive ? restTimer.startedAt : nil
+            restStartedAt: restTimer.isActive ? restTimer.startedAt : nil,
+            stageBackground: stageBackground,
+            restPose: restPose
           )
           .containerBackground(Color.characterPurple, for: .navigation)
           .tag(1)
@@ -286,6 +291,7 @@ struct WatchFreeRestView: View {
             totalSets: sessionTargetSets
           ),
           duration: burstDuration,
+          pose: restPose,
           onDismiss: finishBurst
         )
       }
@@ -295,7 +301,6 @@ struct WatchFreeRestView: View {
     .toolbarColorScheme(zoneChromeScheme, for: .navigationBar)
     .task(id: isFinished) {
       guard isFinished else { return }
-      try? await Task.sleep(for: .seconds(1.5))
       onDone()
       dismiss()
     }
@@ -328,23 +333,27 @@ struct WatchFreeRestView: View {
   }
 
   private var freeRestPage: some View {
-    VStack(spacing: 8) {
+    VStack(spacing: 0) {
       Text(isFinished ? "DONE" : "RESTING")
         .font(.caption.bold())
         .tracking(1)
         .foregroundStyle(zoneForeground.opacity(0.9))
 
+      Spacer(minLength: 4)
+
       Text(bigNumber)
-        .font(.qsNumber(64, weight: .black))
+        .font(.system(size: restDigitSize, weight: .black, design: .rounded))
         .fontWidth(.compressed)
         .monospacedDigit()
         .foregroundStyle(zoneForeground)
         .lineLimit(1)
-        .minimumScaleFactor(0.4)
+        .minimumScaleFactor(0.5)
         .contentTransition(.numericText(countsDown: true))
         .animation(.linear(duration: 0.1), value: bigNumber)
         .frame(maxWidth: .infinity)
-        .frame(height: 52)
+        .frame(minHeight: restDigitSize)
+
+      Spacer(minLength: 4)
 
       if isResting {
         QSGlassButton(
@@ -355,22 +364,16 @@ struct WatchFreeRestView: View {
           controlSize: .regular,
           action: onSkip
         )
-      } else if isFinished {
-        QSGlassButton(
-          title: "GO LIFT",
-          tint: .white,
-          ink: onWhite,
-          controlSize: .regular
-        ) {}
-        .disabled(true)
       }
+
+      Spacer(minLength: 2)
 
       HStack(spacing: 2) {
         Image(systemName: "heart.fill")
           .font(.caption2.bold())
           .foregroundStyle(zoneForeground.opacity(0.85))
         Text(bpmText)
-          .font(.qsNumber(13))
+          .qsNumberFont(13)
           .monospacedDigit()
           .foregroundStyle(zoneForeground)
         Text("BPM")
@@ -381,7 +384,7 @@ struct WatchFreeRestView: View {
       .padding(.bottom, 4)
       .debugHeartRateZoneControl(hkManager)
     }
-    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+    .frame(maxWidth: .infinity, maxHeight: .infinity)
     .containerBackground(zoneColor, for: .navigation)
     .id(hkManager.heartRateZone?.rawValue ?? -1)
   }
@@ -397,6 +400,7 @@ private struct WatchRestBurstOverlay: View {
   var duration: TimeInterval
   var speechText: String? = nil
   var speechToken: Int = 1
+  var pose: String = CharacterArt.rest
   var onDismiss: () -> Void
 
   @State private var landed = false
@@ -435,13 +439,8 @@ private struct WatchRestBurstOverlay: View {
           Color.clear
             .frame(width: artSide, height: artSide)
             .overlay {
-              CharacterGIFArt(name: CharacterArt.rest)
+              CharacterGIFArt(name: pose)
                 .scaledToFill()
-            }
-            .clipped()
-            .overlay {
-              Rectangle()
-                .strokeBorder(Color.black, lineWidth: 2)
             }
             .overlay {
               Color.white.opacity(flash)
@@ -462,7 +461,8 @@ private struct WatchRestBurstOverlay: View {
           restPoseActive: landed && !launched,
           popAnchor: .bottom
         )
-        .padding(.top, 2)
+        .padding(.leading, 94)
+        .padding(.top, 30)
       }
     }
     .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -537,7 +537,7 @@ private struct WatchRestBurstOverlay: View {
   private var hpBar: some View {
     HStack(spacing: 6) {
       Text("HP")
-        .font(.system(size: 11, weight: .black))
+        .qsFont(11, weight: .black)
         .foregroundStyle(.white)
         .shadow(color: .black.opacity(0.55), radius: 1, y: 1)
         .scaleEffect(gainBump ? 1.16 : 1)
@@ -645,3 +645,44 @@ private struct WatchRestBurstOverlay: View {
     WKInterfaceDevice.current().play(.click)
   }
 }
+
+#if DEBUG
+private struct WatchRestPreviewHost: View {
+  @State private var completed: [UUID: Int]
+  @State private var restTimer = RestTimerManager()
+  private let exercise: ExerciseTemplate
+
+  init() {
+    let exercise = WatchPreviewData.deadlift
+    self.exercise = exercise
+    _completed = State(initialValue: [exercise.id: 1])
+  }
+
+  var body: some View {
+    NavigationStack {
+      WatchRestView(
+        exercise: exercise,
+        completedSets: $completed,
+        isActiveExercise: true,
+        restTimer: restTimer,
+        sessionCompletedSets: 1,
+        sessionTargetSets: 9,
+        nextExerciseName: "Supino Reto inclinado",
+        onRest: {},
+        onSkip: { restTimer.skip() },
+        onGoLift: { restTimer.reset() }
+      )
+    }
+    .environmentObject(HealthKitManager())
+    .onAppear {
+      if !restTimer.isActive {
+        restTimer.start(duration: 120)
+      }
+    }
+  }
+}
+
+#Preview("Rest timer") {
+  WatchRestPreviewHost()
+}
+#endif

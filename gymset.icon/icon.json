@@ -1,0 +1,165 @@
+{
+  "fill" : {
+    "linear-gradient" : [
+      "srgb:0.94288,1.00000,0.30559,1.00000",
+      "srgb:1.00000,0.84427,0.16180,1.00000"
+    ],
+    "orientation" : {
+      "start" : {
+        "x" : 0.5,
+        "y" : 1
+      },
+      "stop" : {
+        "x" : 0.5,
+        "y" : 0.3
+      }
+    }
+  },
+  "groups" : [
+    {
+      "layers" : [
+        {
+          "glass" : true,
+          "hidden" : false,
+          "image-name" : "LET_IT_RIP_4-Screenshot_21741662 2.png",
+          "name" : "LET_IT_RIP_4-Screenshot_21741662 2",
+          "position" : {
+            "scale" : 0.45,
+            "translation-in-points" : [
+              -13.5,
+              -26.1
+            ]
+          }
+        },
+        {
+          "glass" : false,
+          "image-name" : "LET_IT_RIP_4-Screenshot_21741662.png",
+          "name" : "LET_IT_RIP_4-Screenshot_21741662",
+          "position" : {
+            "scale" : 0.45,
+            "translation-in-points" : [
+              -13.472031249999986,
+              -26.05000000000001
+            ]
+          }
+        },
+        {
+          "blend-mode" : "normal",
+          "fill" : {
+            "solid" : "srgb:0.62992,0.00000,0.24641,1.00000"
+          },
+          "glass" : false,
+          "hidden" : false,
+          "image-name" : "sombra 2.png",
+          "name" : "sombra 2",
+          "opacity" : 0.3,
+          "position" : {
+            "scale" : 0.48,
+            "translation-in-points" : [
+              -20,
+              152
+            ]
+          }
+        },
+        {
+          "glass" : false,
+          "hidden" : true,
+          "image-name" : "tool-output-333220 1.png",
+          "name" : "tool-output-333220 1",
+          "position" : {
+            "scale" : 1.52,
+            "translation-in-points" : [
+              -60,
+              -100
+            ]
+          }
+        },
+        {
+          "glass" : false,
+          "hidden" : true,
+          "image-name" : "LET IT RIP 4-Screenshot 21741662.png",
+          "name" : "LET IT RIP 4-Screenshot 21741662",
+          "position" : {
+            "scale" : 0.55,
+            "translation-in-points" : [
+              6.5,
+              -14.025000000000091
+            ]
+          }
+        }
+      ],
+      "shadow" : {
+        "kind" : "neutral",
+        "opacity" : 0.5
+      },
+      "translucency" : {
+        "enabled" : true,
+        "value" : 0.5
+      }
+    },
+    {
+      "layers" : [
+        {
+          "blend-mode" : "normal",
+          "fill" : {
+            "solid" : "srgb:0.62992,0.00000,0.24641,1.00000"
+          },
+          "glass" : false,
+          "hidden" : true,
+          "image-name" : "sombra 2.png",
+          "name" : "sombra 2",
+          "opacity" : 0.4,
+          "position" : {
+            "scale" : 0.55,
+            "translation-in-points" : [
+              10,
+              160
+            ]
+          }
+        },
+        {
+          "blend-mode" : "normal",
+          "glass" : false,
+          "hidden" : true,
+          "image-name" : "LET IT RIP 4-Screenshot 2174095.png",
+          "name" : "LET IT RIP 4-Screenshot 2174095",
+          "position" : {
+            "scale" : 0.65,
+            "translation-in-points" : [
+              -33.479400760455974,
+              -76.7097934134406
+            ]
+          }
+        },
+        {
+          "blend-mode" : "normal",
+          "glass" : true,
+          "hidden" : true,
+          "image-name" : "LET IT RIP 2-Screenshot 2173472.png",
+          "name" : "LET IT RIP 2-Screenshot 2173472",
+          "position" : {
+            "scale" : 1.2,
+            "translation-in-points" : [
+              92.94446810222314,
+              62.304164389054904
+            ]
+          }
+        }
+      ],
+      "shadow" : {
+        "kind" : "neutral",
+        "opacity" : 0.5
+      },
+      "translucency" : {
+        "enabled" : true,
+        "value" : 0.5
+      }
+    }
+  ],
+  "supported-platforms" : {
+    "circles" : [
+      "watchOS"
+    ],
+    "squares" : "shared"
+  }
+}

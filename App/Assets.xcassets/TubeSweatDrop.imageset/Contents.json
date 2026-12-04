@@ -1,0 +1,12 @@
+{
+  "images" : [
+    {
+      "filename" : "tube-sweat-drop.png",
+      "idiom" : "universal"
+    }
+  ],
+  "info" : {
+    "author" : "xcode",
+    "version" : 1
+  }
+}

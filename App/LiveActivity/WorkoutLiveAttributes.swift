@@ -1,6 +1,19 @@
 import Foundation
 import ActivityKit
 
+enum WorkoutLiveDeepLink {
+  static let scheme = "quickset"
+  static let host = "session"
+
+  static func url(routineId: UUID) -> URL {
+    URL(string: "\(scheme)://\(host)/\(routineId.uuidString)")!
+  }
+
+  static func matches(_ url: URL) -> Bool {
+    url.scheme?.lowercased() == scheme && url.host?.lowercased() == host
+  }
+}
+
 struct WorkoutLiveAttributes: ActivityAttributes {
   var routineId: UUID
   var routineName: String
@@ -10,18 +23,30 @@ struct WorkoutLiveAttributes: ActivityAttributes {
     var exerciseId: UUID
     var exerciseIndex: Int
     var exerciseCount: Int
+    var nextExerciseName: String
     var completedSets: Int
     var targetSets: Int
+    var sessionCompletedSets: Int
+    var sessionTargetSets: Int
     var restSeconds: Int
     var restStartDate: Date?
     var restEndDate: Date?
     var isResting: Bool
     var isRestFinished: Bool
     var allExercisesDone: Bool
+    /// Rest kicker from `RestTimerCopy` (plain / easter egg).
+    var restCaption: String
+    /// `HeartRateZone.rawValue` when known — drives Lock Screen tint.
+    var heartRateZoneRaw: Int?
 
     var restRange: ClosedRange<Date>? {
       guard isResting, let start = restStartDate, let end = restEndDate, start < end else { return nil }
       return start...end
+    }
+
+    var heartRateZone: HeartRateZone? {
+      guard let heartRateZoneRaw else { return nil }
+      return HeartRateZone(rawValue: heartRateZoneRaw)
     }
   }
 }
@@ -44,6 +69,11 @@ enum WorkoutLiveSnapshot {
     var restEndDate: Date?
     var isResting: Bool
     var isRestFinished: Bool
+    var restCaption: String = RestTimerCopy.plain
+    var heartRateZoneRaw: Int? = nil
+    var lastRestEgg: String? = nil
+    var restCopyCount: Int = 0
+    var nextRestEggAt: Int = 2
 
     struct Exercise: Codable, Hashable, Identifiable {
       var id: UUID
@@ -65,6 +95,37 @@ enum WorkoutLiveSnapshot {
       exercises.allSatisfy { $0.completedSets >= $0.targetSets }
     }
 
+    var sessionCompletedSets: Int {
+      exercises.reduce(0) { $0 + min($1.completedSets, $1.targetSets) }
+    }
+
+    var sessionTargetSets: Int {
+      exercises.reduce(0) { $0 + max(0, $1.targetSets) }
+    }
+
+    var nextExerciseName: String {
+      guard !exercises.isEmpty else { return "" }
+      let start = min(currentIndex + 1, exercises.count)
+      if let nextOpen = exercises[start...].first(where: { $0.completedSets < $0.targetSets }) {
+        return nextOpen.name
+      }
+      if let next = exercises[start...].first {
+        return next.name
+      }
+      return ""
+    }
+
+    mutating func rollRestCaption() {
+      restCopyCount += 1
+      if restCopyCount < nextRestEggAt {
+        restCaption = RestTimerCopy.plain
+        return
+      }
+      restCaption = RestTimerCopy.egg(avoiding: lastRestEgg)
+      lastRestEgg = restCaption
+      nextRestEggAt = restCopyCount + Int.random(in: 2...3)
+    }
+
     func contentState() -> WorkoutLiveAttributes.ContentState {
       let ex = current
       return .init(
@@ -72,14 +133,19 @@ enum WorkoutLiveSnapshot {
         exerciseId: ex?.id ?? currentExerciseId,
         exerciseIndex: currentIndex,
         exerciseCount: exercises.count,
+        nextExerciseName: nextExerciseName,
         completedSets: ex?.completedSets ?? 0,
         targetSets: max(ex?.targetSets ?? 1, 1),
+        sessionCompletedSets: sessionCompletedSets,
+        sessionTargetSets: max(sessionTargetSets, 1),
         restSeconds: max(ex?.restSeconds ?? 60, 1),
         restStartDate: restStartDate,
         restEndDate: restEndDate,
         isResting: isResting,
         isRestFinished: isRestFinished,
-        allExercisesDone: allExercisesDone
+        allExercisesDone: allExercisesDone,
+        restCaption: restCaption,
+        heartRateZoneRaw: heartRateZoneRaw
       )
     }
   }

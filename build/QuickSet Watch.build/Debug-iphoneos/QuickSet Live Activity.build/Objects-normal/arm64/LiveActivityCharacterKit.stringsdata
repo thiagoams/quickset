@@ -1,0 +1,24 @@
+{
+  "source": "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/App/LiveActivity/LiveActivityCharacterKit.swift",
+  "tables": {
+    "Localizable": [
+      {
+        "comment": "",
+        "key": "HP %lld percent",
+        "location": {
+          "startingColumn": 25,
+          "startingLine": 117
+        }
+      },
+      {
+        "comment": "",
+        "key": "HP",
+        "location": {
+          "startingColumn": 12,
+          "startingLine": 112
+        }
+      }
+    ]
+  },
+  "version": 1
+}

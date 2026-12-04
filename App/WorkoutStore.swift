@@ -1,5 +1,14 @@
 import Foundation
 
+enum RemoteFinishEffect {
+  /// Another routine is in progress. Leave History and its Live Activity alone.
+  case ignored
+  /// This finish was written to History.
+  case finished
+  /// The same workout was already saved. Do not append it again.
+  case alreadyRecorded
+}
+
 @Observable
 class WorkoutStore {
   var routines: [WorkoutRoutine] = []
@@ -9,6 +18,7 @@ class WorkoutStore {
   @ObservationIgnored private let storeURL: URL
   @ObservationIgnored private static let clearedSeedKey = "quickset_clearedSeed_v1"
   @ObservationIgnored private var deletedRoutineIDs: [UUID] = []
+  @ObservationIgnored private var deletedSessionIDs: [UUID] = []
   @ObservationIgnored private var historyGeneration: Int = 0
 
   init() {
@@ -19,6 +29,15 @@ class WorkoutStore {
   }
 
 #if DEBUG
+  @ObservationIgnored private var isSandbox = false
+
+  /// Dev demos: temp file, no Watch or iCloud push.
+  init(sandbox routines: [WorkoutRoutine]) {
+    storeURL = FileManager.default.temporaryDirectory.appendingPathComponent("quickset_sandbox.json")
+    self.routines = routines
+    isSandbox = true
+  }
+
   /// Xcode canvas only — temp file, never the on-device save.
   init(previewRoutine: WorkoutRoutine) {
     storeURL = FileManager.default.temporaryDirectory.appendingPathComponent("quickset_preview.json")
@@ -82,6 +101,7 @@ class WorkoutStore {
     )
     // Reassign so @Observable notices the optional struct mutation.
     activeSession = session
+    persistLocally()
   }
 
   func completedSets(for exercise: ExerciseTemplate) -> Int {
@@ -103,6 +123,7 @@ class WorkoutStore {
       return updated
     }
     activeSession = session
+    persistLocally()
   }
 
   /// Drops the set at `index` (0-based) and renumbers the rest.
@@ -128,6 +149,7 @@ class WorkoutStore {
     }
     session.entries = next
     activeSession = session
+    persistLocally()
   }
 
   /// Sets completed count for an exercise (adds placeholder entries or trims from the end).
@@ -166,6 +188,24 @@ class WorkoutStore {
     }
     session.entries = next
     activeSession = session
+    persistLocally()
+  }
+
+  /// Watch said the workout is over. Saves History once and tells the caller
+  /// whether this routine's Live Activity should come down.
+  func applyRemoteFinish(_ payload: SessionEndPayload) -> RemoteFinishEffect {
+    if let active = activeSession {
+      guard active.routineId == payload.routineId else { return .ignored }
+      if let startedAt = payload.startedAt,
+         abs(active.startDate.timeIntervalSince(startedAt)) > Self.sameWorkoutWindow {
+        return .ignored
+      }
+      finishSession(activeCalories: payload.activeCalories ?? active.activeCalories)
+      return .finished
+    }
+    if recentlyFinished(payload) { return .alreadyRecorded }
+    guard recordSessionFromWatch(payload) else { return .alreadyRecorded }
+    return .finished
   }
 
   func mergeRemoteSessionCounts(_ remote: [UUID: Int], routineId: UUID, exercises: [ExerciseTemplate]) {
@@ -208,6 +248,35 @@ class WorkoutStore {
       deletedRoutineIDs.append(id)
     }
     routines.remove(atOffsets: offsets)
+    save()
+  }
+
+  func deleteSession(id: UUID) {
+    deleteSessions(ids: [id], includingActive: true)
+  }
+
+  /// Drops finished workouts that started on or after `start`. Pass `nil` to drop all of them.
+  /// The in-progress session stays. Deleted ids are remembered so iCloud does not restore them.
+  func deleteSessions(startedOnOrAfter start: Date?) {
+    let activeId = activeSession?.id
+    let ids = sessions.compactMap { session -> UUID? in
+      guard session.id != activeId else { return nil }
+      guard let start else { return session.id }
+      return session.startDate >= start ? session.id : nil
+    }
+    deleteSessions(ids: ids, includingActive: false)
+  }
+
+  private func deleteSessions(ids: [UUID], includingActive: Bool) {
+    guard !ids.isEmpty else { return }
+    for id in ids where !deletedSessionIDs.contains(id) {
+      deletedSessionIDs.append(id)
+    }
+    let doomed = Set(ids)
+    sessions.removeAll { doomed.contains($0.id) }
+    if includingActive, let activeId = activeSession?.id, doomed.contains(activeId) {
+      activeSession = nil
+    }
     save()
   }
 
@@ -271,6 +340,31 @@ class WorkoutStore {
     return added
   }
 
+  func setActiveSessionSong(title: String, artist: String) {
+    guard var session = activeSession else { return }
+    let title = title.trimmingCharacters(in: .whitespacesAndNewlines)
+    let artist = artist.trimmingCharacters(in: .whitespacesAndNewlines)
+    let storedTitle = title.isEmpty ? nil : title
+    let storedArtist = artist.isEmpty ? nil : artist
+    guard session.songTitle != storedTitle || session.songArtist != storedArtist else { return }
+    session.songTitle = storedTitle
+    session.songArtist = storedArtist
+    activeSession = session
+    persistLocally()
+  }
+
+  func setSessionSong(id: UUID, title: String, artist: String) {
+    guard let idx = sessions.firstIndex(where: { $0.id == id }) else { return }
+    let title = title.trimmingCharacters(in: .whitespacesAndNewlines)
+    let artist = artist.trimmingCharacters(in: .whitespacesAndNewlines)
+    let storedTitle = title.isEmpty ? nil : title
+    let storedArtist = artist.isEmpty ? nil : artist
+    guard sessions[idx].songTitle != storedTitle || sessions[idx].songArtist != storedArtist else { return }
+    sessions[idx].songTitle = storedTitle
+    sessions[idx].songArtist = storedArtist
+    save()
+  }
+
   func updateLatestSessionCalories(_ kcal: Double, matchingStart start: Date) {
     guard let idx = sessions.indices.reversed().first(where: {
       abs(sessions[$0].startDate.timeIntervalSince(start)) < 180
@@ -323,7 +417,9 @@ class WorkoutStore {
       routines: routines,
       sessions: sessions,
       deletedRoutineIDs: deletedRoutineIDs,
-      historyGeneration: historyGeneration
+      deletedSessionIDs: deletedSessionIDs,
+      historyGeneration: historyGeneration,
+      activeSession: activeSession
     )
   }
 
@@ -332,6 +428,7 @@ class WorkoutStore {
     routines = merged.routines
     sessions = merged.sessions
     deletedRoutineIDs = merged.deletedRoutineIDs
+    deletedSessionIDs = merged.deletedSessionIDs
     historyGeneration = merged.historyGeneration
     persistLocally(pushCloud: false)
   }
@@ -343,10 +440,76 @@ class WorkoutStore {
     routines = stored.routines
     sessions = stored.sessions
     deletedRoutineIDs = stored.deletedRoutineIDs
+    deletedSessionIDs = stored.deletedSessionIDs
     historyGeneration = stored.historyGeneration
+    if let active = stored.activeSession,
+       Date().timeIntervalSince(active.startDate) < Self.activeSessionLifetime {
+      activeSession = active
+    } else if stored.activeSession != nil {
+      persistLocally()
+    }
+  }
+
+  /// Drop a resumed workout that sat on disk overnight.
+  private static let activeSessionLifetime: TimeInterval = 12 * 60 * 60
+  /// Phone and Watch starts for one workout, or a late replay of the same one.
+  private static let sameWorkoutWindow: TimeInterval = 15 * 60
+
+  private func recentlyFinished(_ payload: SessionEndPayload) -> Bool {
+    let now = Date()
+    return sessions.contains { session in
+      guard session.routineId == payload.routineId, session.endDate != nil else { return false }
+      if let end = session.endDate, now.timeIntervalSince(end) < 120 { return true }
+      if let startedAt = payload.startedAt,
+         abs(session.startDate.timeIntervalSince(startedAt)) < Self.sameWorkoutWindow {
+        return true
+      }
+      return false
+    }
+  }
+
+  private func recordSessionFromWatch(_ payload: SessionEndPayload) -> Bool {
+    guard let routine = routines.first(where: { $0.id == payload.routineId }) else { return false }
+    let counts = payload.completedByExercise ?? [:]
+    let start = payload.startedAt ?? Date()
+    let now = Date()
+    let end = now.timeIntervalSince(start) > Self.activeSessionLifetime
+      ? start.addingTimeInterval(1)
+      : now
+    var session = WorkoutSession(
+      routineId: routine.id,
+      routineName: routine.name,
+      startDate: start,
+      endDate: end,
+      activeCalories: payload.activeCalories
+    )
+    for exercise in routine.exercises {
+      let count = min(max(0, counts[exercise.id] ?? 0), exercise.targetSets)
+      for offset in 0..<count {
+        session.entries.append(
+          SetEntry(
+            exerciseId: exercise.id,
+            exerciseName: exercise.name,
+            setNumber: offset + 1,
+            reps: exercise.targetReps,
+            weightKg: exercise.targetWeightKg
+          )
+        )
+      }
+    }
+    if let idx = routines.firstIndex(where: { $0.id == routine.id }) {
+      routines[idx].lastSessionDate = end
+      routines[idx].updatedAt = end
+    }
+    sessions.append(session)
+    save()
+    return true
   }
 
   func save() {
+#if DEBUG
+    if isSandbox { return }
+#endif
     persistLocally()
     Task { @MainActor in
       PhoneSyncService.shared.pushRoutines(routines)
@@ -354,12 +517,15 @@ class WorkoutStore {
   }
 
   private func persistLocally(pushCloud: Bool = true) {
+#if DEBUG
+    if isSandbox { return }
+#endif
     let snapshot = cloudSnapshot()
     try? JSONEncoder().encode(snapshot).write(to: storeURL)
-    // if pushCloud {
-    //   Task { @MainActor in
-    //     CloudSyncService.shared.schedulePush()
-    //   }
-    // }
+    if pushCloud {
+      Task { @MainActor in
+        CloudSyncService.shared.schedulePush()
+      }
+    }
   }
 }

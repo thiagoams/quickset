@@ -8,6 +8,7 @@ struct QSGlassButton: View {
   var ink: Color
   var radius: CGFloat = 20
   var controlSize: ControlSize = .large
+  var titleFont: Font = .headline.weight(.bold)
   var action: () -> Void
 
   var body: some View {
@@ -18,7 +19,7 @@ struct QSGlassButton: View {
         Button(title, action: action)
       }
     }
-    .font(.headline.weight(.bold))
+    .font(titleFont)
     .modifier(QSGlassChrome())
     .buttonBorderShape(.roundedRectangle(radius: radius))
     .controlSize(controlSize)

@@ -1,0 +1,24 @@
+{
+  "source": "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/WatchWidgets/RestTimerWidget.swift",
+  "tables": {
+    "Localizable": [
+      {
+        "comment": "",
+        "key": "Rest Timer",
+        "location": {
+          "startingColumn": 31,
+          "startingLine": 138
+        }
+      },
+      {
+        "comment": "",
+        "key": "Ring that counts down your rest between sets.",
+        "location": {
+          "startingColumn": 18,
+          "startingLine": 139
+        }
+      }
+    ]
+  },
+  "version": 1
+}

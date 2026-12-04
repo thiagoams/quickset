@@ -14,9 +14,9 @@ struct URockButton: View {
     Button(action: action) {
       HStack(spacing: compact ? 6 : 10) {
         Image(systemName: "checkmark")
-          .font(.system(size: compact ? 14 : 18, weight: .black))
+          .qsFont(compact ? 14 : 18, weight: .black)
         Text("U ROCK")
-          .font(.system(size: compact ? 15 : 20, weight: .black))
+          .qsFont(compact ? 15 : 20, weight: .black)
       }
       .foregroundStyle(.black)
       .frame(maxWidth: .infinity)
@@ -92,13 +92,13 @@ struct WorkoutCelebrationOverlay: View {
   private var bannerView: some View {
     VStack(spacing: compact ? 6 : 14) {
       Image(systemName: "checkmark")
-        .font(.system(size: compact ? 20 : 42, weight: .black))
+        .qsFont(compact ? 20 : 42, weight: .black)
         .foregroundStyle(.black)
         .frame(width: compact ? 40 : 84, height: compact ? 40 : 84)
         .background(Color.routineGreen, in: Circle())
 
       Text("U ROCK!")
-        .font(.system(size: compact ? 24 : 54, weight: .black))
+        .qsFont(compact ? 24 : 54, weight: .black)
         .foregroundStyle(.white)
         .shadow(color: .black.opacity(0.4), radius: 8, y: 4)
         .lineLimit(1)
@@ -373,6 +373,9 @@ struct WorkoutFinishStats {
   var duration: TimeInterval
   var activeCalories: Double?
   var averageHeartRate: Double?
+  var startedAt: Date? = nil
+  var endedAt: Date? = nil
+  var workoutTitle: String = ""
 
   static func durationText(seconds: Double) -> String {
     let total = max(0, Int(seconds.rounded(.towardZero)))
@@ -389,23 +392,205 @@ struct WorkoutFinishFiscalNote: View {
   var compact: Bool = false
   var countStart: Date?
   var settled: Bool
+  var songTitle: String = ""
+  var songArtist: String = ""
+  var isLoadingSong: Bool = false
+  var onAddSong: (() -> Void)? = nil
+  var phrase: String? = nil
+  var onShuffle: (() -> Void)? = nil
 
   private var ink: Color { Color(red: 10 / 255, green: 11 / 255, blue: 14 / 255) }
 
   var body: some View {
+    #if os(iOS)
+    if compact {
+      compactBody
+    } else {
+      phoneBody
+    }
+    #else
+    compactBody
+    #endif
+  }
+
+  #if os(iOS)
+
+  private var phoneBody: some View {
+    let shownPhrase = phrase ?? WorkoutTapePhrase.line(seed: stats.startedAt)
+    let hasSong = !songTitle.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    return VStack(spacing: 0) {
+      ReceiptTearShape(teeth: 18)
+        .fill(Color.white)
+        .frame(height: 12)
+        .scaleEffect(y: -1)
+
+      VStack(alignment: .leading, spacing: 22) {
+        Color.clear
+          .frame(maxWidth: .infinity)
+          .frame(height: 210)
+          .overlay {
+            Image("ShareCharacter")
+              .resizable()
+              .scaledToFit()
+          }
+          .clipped()
+          .accessibilityLabel("Character celebrating")
+
+        HStack(alignment: .center, spacing: 10) {
+          Text(shownPhrase)
+            .font(.system(size: 32, weight: .black, design: .rounded))
+            .foregroundStyle(ink)
+            .lineSpacing(-1)
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
+          if let onShuffle {
+            Button(action: onShuffle) {
+              Image(systemName: "shuffle")
+                .font(.system(size: 15, weight: .semibold))
+            }
+            .buttonStyle(.glass)
+            .buttonBorderShape(.circle)
+            .controlSize(.small)
+            .tint(.white)
+            .foregroundStyle(.black)
+            .accessibilityLabel("Shuffle phrase")
+          }
+        }
+
+        if isLoadingSong {
+          ProgressView()
+            .frame(maxWidth: .infinity)
+        } else if hasSong {
+          songRow
+        } else if onAddSong != nil {
+          addSongButton
+        }
+
+        VStack(spacing: 10) {
+          if !stats.workoutTitle.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            Text(stats.workoutTitle)
+              .font(.system(size: 17, weight: .bold))
+              .foregroundStyle(ink)
+              .frame(maxWidth: .infinity, alignment: .leading)
+              .lineLimit(2)
+          }
+          statRow("Total time") {
+            CountUpText(
+              target: stats.duration,
+              start: countStart,
+              settled: settled
+            ) { WorkoutFinishStats.durationText(seconds: $0) }
+          }
+          statRow("Active calories", symbol: "flame.fill", symbolColor: .orange) {
+            optionalCount(stats.activeCalories) { "\(Int($0.rounded())) kcal" }
+          }
+          statRow("Avg heart rate", symbol: "heart.fill", symbolColor: .red) {
+            optionalCount(stats.averageHeartRate) { "\(Int($0.rounded())) bpm" }
+          }
+        }
+      }
+      .padding(.horizontal, 22)
+      .padding(.top, 8)
+      .padding(.bottom, 22)
+      .frame(maxWidth: .infinity, alignment: .leading)
+      .background(Color.white)
+
+      ReceiptTearShape(teeth: 18)
+        .fill(Color.white)
+        .frame(height: 12)
+    }
+    .frame(maxWidth: .infinity)
+    .clipped()
+  }
+
+  private var songRow: some View {
+    HStack(alignment: .center, spacing: 12) {
+      Image(systemName: "music.note")
+        .font(.system(size: 22, weight: .medium))
+        .foregroundStyle(ink)
+      VStack(alignment: .leading, spacing: 1) {
+        if songArtist.isEmpty {
+          Text(songTitle)
+            .font(.system(size: 17, weight: .bold, design: .rounded))
+            .foregroundStyle(ink)
+        } else {
+          Text(songArtist)
+            .font(.system(size: 17, weight: .bold, design: .rounded))
+            .foregroundStyle(ink)
+          Text(songTitle)
+            .font(.system(size: 17, weight: .regular, design: .rounded))
+            .foregroundStyle(ink.opacity(0.72))
+        }
+      }
+      Spacer(minLength: 8)
+      if let onAddSong {
+        Button("Edit", action: onAddSong)
+          .font(.system(size: 15, weight: .semibold, design: .rounded))
+          .buttonStyle(.glass)
+          .buttonBorderShape(.capsule)
+          .controlSize(.small)
+          .tint(.white)
+          .foregroundStyle(.black)
+      }
+    }
+  }
+
+  private var addSongButton: some View {
+    HStack {
+      Spacer()
+      Button(action: { onAddSong?() }) {
+        Label("Add Song", systemImage: "music.note")
+          .font(.system(size: 17, weight: .semibold, design: .rounded))
+      }
+      .buttonStyle(.glassProminent)
+      .buttonBorderShape(.capsule)
+      .tint(Color.brand)
+      .foregroundStyle(.white)
+      Spacer()
+    }
+  }
+
+  private func statRow<Value: View>(
+    _ label: String,
+    symbol: String? = nil,
+    symbolColor: Color = .primary,
+    @ViewBuilder value: () -> Value
+  ) -> some View {
+    HStack(alignment: .firstTextBaseline, spacing: 6) {
+      Text(label)
+        .font(.system(size: 17, weight: .regular))
+        .foregroundStyle(ink)
+      Spacer(minLength: 8)
+      if let symbol {
+        Image(systemName: symbol)
+          .font(.system(size: 15, weight: .semibold))
+          .foregroundStyle(symbolColor)
+          .alignmentGuide(.firstTextBaseline) { dimensions in
+            dimensions[VerticalAlignment.center]
+          }
+      }
+      value()
+        .font(.system(size: 17, weight: .bold, design: .rounded))
+        .monospacedDigit()
+        .foregroundStyle(ink)
+    }
+  }
+  #endif
+
+  private var compactBody: some View {
     VStack(spacing: 0) {
       CharacterGIFArt(name: CharacterArt.celebrateAsset)
         .frame(maxWidth: .infinity)
-        .frame(height: compact ? 76 : 210)
+        .frame(height: 76)
         .clipped()
         .overlay {
           Rectangle()
-            .strokeBorder(Color.black, lineWidth: compact ? 1.2 : 1.6)
+            .strokeBorder(Color.black, lineWidth: 1.2)
         }
         .zIndex(1)
         .accessibilityLabel("Character celebrating")
 
-      VStack(spacing: compact ? 8 : 16) {
+      VStack(spacing: 8) {
         receiptRow(label: "Total time") {
           CountUpText(
             target: stats.duration,
@@ -413,23 +598,23 @@ struct WorkoutFinishFiscalNote: View {
             settled: settled
           ) { WorkoutFinishStats.durationText(seconds: $0) }
         }
-        receiptRow(label: compact ? "Calories" : "Active calories") {
+        receiptRow(label: "Calories") {
           optionalCount(stats.activeCalories) { "\(Int($0.rounded())) kcal" }
         }
-        receiptRow(label: compact ? "Avg HR" : "Avg heart rate") {
+        receiptRow(label: "Avg HR") {
           optionalCount(stats.averageHeartRate) { "\(Int($0.rounded())) bpm" }
         }
       }
-      .padding(.horizontal, compact ? 8 : 24)
-      .padding(.top, compact ? 12 : 32)
-      .padding(.bottom, compact ? 10 : 28)
+      .padding(.horizontal, 8)
+      .padding(.top, 12)
+      .padding(.bottom, 10)
       .frame(maxWidth: .infinity, alignment: .leading)
       .background(Color.white)
-      .padding(.top, compact ? -10 : -22)
+      .padding(.top, -10)
 
-      ReceiptTearShape(teeth: compact ? 14 : 22)
+      ReceiptTearShape(teeth: 14)
         .fill(Color.white)
-        .frame(height: compact ? 8 : 14)
+        .frame(height: 8)
         .padding(.horizontal, 1)
         .allowsHitTesting(false)
     }
@@ -438,19 +623,19 @@ struct WorkoutFinishFiscalNote: View {
   private func receiptRow(label: String, @ViewBuilder value: () -> some View) -> some View {
     HStack(alignment: .firstTextBaseline) {
       Text(label)
-        .font(compact ? .system(size: 12, weight: .semibold) : .title3.weight(.semibold))
+        .font(.system(size: 12, weight: .semibold))
         .foregroundStyle(ink)
         .lineLimit(1)
         .minimumScaleFactor(0.7)
       Spacer(minLength: 4)
       value()
-        .font(.qsNumber(compact ? 13 : 23, weight: .black))
+        .qsNumberFont(13, weight: .black)
         .monospacedDigit()
         .foregroundStyle(ink)
         .lineLimit(1)
         .minimumScaleFactor(0.7)
     }
-    .tracking(compact ? 0.4 : 1.2)
+    .tracking(0.4)
   }
 
   @ViewBuilder
@@ -460,6 +645,98 @@ struct WorkoutFinishFiscalNote: View {
     } else {
       Text("—")
     }
+  }
+}
+
+enum WorkoutTapePhrase {
+  static let lines = [
+    "Contemplated life",
+    "Sweated bullets",
+    "Bargained hard",
+    "Survived this",
+    "Stared it down",
+    "Held it together",
+  ]
+
+  static func index(seed: Date?) -> Int {
+    let tick = Int((seed ?? .distantPast).timeIntervalSince1970)
+    return abs(tick) % lines.count
+  }
+
+  static func line(at index: Int) -> String {
+    let safe = abs(index) % lines.count
+    return "\(lines[safe]) listening to:"
+  }
+
+  static func line(seed: Date?) -> String {
+    line(at: index(seed: seed))
+  }
+}
+
+struct CassetteTapeLabel: View {
+  var phrase: String
+  var songTitle: String
+  var songArtist: String
+  var isLoading: Bool
+  var onTap: (() -> Void)?
+
+  private var credit: String {
+    let artist = songArtist.trimmingCharacters(in: .whitespacesAndNewlines)
+    let title = songTitle.trimmingCharacters(in: .whitespacesAndNewlines)
+    if artist.isEmpty { return title.uppercased() }
+    return "\(artist) - \(title)".uppercased()
+  }
+
+  var body: some View {
+    Image("CassetteTape")
+      .resizable()
+      .scaledToFit()
+      .overlay {
+        VStack(spacing: 4) {
+          Text(phrase)
+            .font(.system(size: 15, weight: .black, design: .rounded))
+            .multilineTextAlignment(.center)
+          Text("LISTENING TO:")
+            .font(.system(size: 13, weight: .black, design: .rounded))
+          Spacer(minLength: 0)
+          if isLoading {
+            ProgressView()
+              .controlSize(.small)
+          } else if credit.isEmpty {
+            if onTap != nil {
+              tapeButton("Add Song", systemImage: "music.note", fill: Color.brand, ink: .white)
+            }
+          } else {
+            if onTap != nil {
+              tapeButton("Edit", systemImage: "music.note", fill: Color.black.opacity(0.55), ink: .white)
+            }
+            Text(credit)
+              .font(.system(size: 12, weight: .black, design: .rounded))
+              .multilineTextAlignment(.center)
+              .lineLimit(2)
+              .minimumScaleFactor(0.6)
+          }
+          Spacer(minLength: 0)
+        }
+        .foregroundStyle(.black)
+        .padding(.horizontal, 36)
+        .padding(.top, 14)
+        .padding(.bottom, 28)
+      }
+      .accessibilityElement(children: .combine)
+  }
+
+  private func tapeButton(_ title: String, systemImage: String, fill: Color, ink: Color) -> some View {
+    Button(action: { onTap?() }) {
+      Label(title, systemImage: systemImage)
+        .font(.system(size: 13, weight: .bold))
+        .foregroundStyle(ink)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 6)
+        .background(fill, in: Capsule())
+    }
+    .buttonStyle(.plain)
+    .disabled(onTap == nil)
   }
 }
 
@@ -573,7 +850,12 @@ struct FinishItButton: View {
 struct WorkoutFinishCelebrationView: View {
   var stats: WorkoutFinishStats
   var onDone: () -> Void
+  var onSongChange: (String, String) -> Void = { _, _ in }
 
+  @State private var songDraft = WorkoutSongDraft()
+  @State private var savedSongTitle = ""
+  @State private var savedSongArtist = ""
+  @State private var sharePhrase = ""
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
   @State private var flashOpacity: Double = 0
@@ -595,8 +877,9 @@ struct WorkoutFinishCelebrationView: View {
 
   var body: some View {
     ZStack {
+      // Fill under the status bar, but stay out of the home-indicator strip.
       FocusedWorkoutChrome.screenBackground
-        .ignoresSafeArea()
+        .ignoresSafeArea(edges: [.top, .horizontal])
         .onTapGesture { skipToRest() }
 
       if let confettiLaunchedAt {
@@ -606,22 +889,29 @@ struct WorkoutFinishCelebrationView: View {
           tuning: .finish,
           paused: confettiPaused
         )
-        .ignoresSafeArea()
+        .ignoresSafeArea(edges: [.top, .horizontal])
         .allowsHitTesting(false)
       }
 
       shockwaveRing
 
+      // Laid out in the safe area — clears Dynamic Island / status bar.
       content
+        .padding(.top, 16)
         .offset(x: shakeX)
 
       Color.white
         .opacity(flashOpacity * 0.25)
-        .ignoresSafeArea()
+        .ignoresSafeArea(edges: [.top, .horizontal])
         .allowsHitTesting(false)
     }
+    .frame(maxWidth: .infinity, maxHeight: .infinity)
+    .background(Color.clear)
+    .background(ClearHostingBackground())
+    .persistentSystemOverlays(.visible)
     .onAppear {
       WorkoutCelebration.playFinishImpact()
+      WindowChromeClearer.clearOpaqueBackgrounds()
       runTask = Task { @MainActor in await run() }
     }
     .onDisappear { runTask?.cancel() }
@@ -639,34 +929,78 @@ struct WorkoutFinishCelebrationView: View {
   }
 
   private var content: some View {
-    VStack(spacing: 0) {
-      VStack(spacing: 40) {
-        headlineBlock
-        WorkoutFinishFiscalNote(
-          stats: stats,
-          countStart: countStart,
-          settled: settledJump
-        )
-          .opacity(couponIn ? 1 : 0)
-          .offset(y: couponIn ? 0 : 360)
-      }
-      .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-      .contentShape(Rectangle())
-      .onTapGesture { skipToRest() }
-
+    Group {
       if restState {
-        QSGlassButton(
-          title: "Done, well done",
-          systemImage: "flame.fill",
-          tint: Color.brand,
-          ink: .white,
-          action: onDone
-        )
+        ScrollView(.vertical) {
+          VStack(spacing: 28) {
+            headlineBlock
+            WorkoutTapeCoupon(
+              stats: stats,
+              songTitle: savedSongTitle,
+              songArtist: savedSongArtist,
+              countStart: countStart,
+              settled: settledJump,
+              onCommit: { title, artist in
+                savedSongTitle = title
+                savedSongArtist = artist
+                songDraft.title = title
+                songDraft.artist = artist
+                onSongChange(title, artist)
+              },
+              onPhraseChange: { sharePhrase = $0 }
+            )
+            #if os(iOS)
+            VStack(spacing: 12) {
+              Button(action: onDone) {
+                Label("Done", systemImage: "flame.fill")
+              }
+              .font(.system(size: 17, weight: .semibold, design: .rounded))
+              .buttonStyle(.glassProminent)
+              .buttonBorderShape(.capsule)
+              .buttonSizing(.flexible)
+              .controlSize(.large)
+              .tint(Color.brand)
+              .foregroundStyle(.white)
+
+              Button(action: shareCard) {
+                Label("Share the pain", systemImage: "square.and.arrow.up")
+              }
+              .font(.system(size: 17, weight: .semibold, design: .rounded))
+              .buttonStyle(.glass)
+              .buttonBorderShape(.capsule)
+              .buttonSizing(.flexible)
+              .controlSize(.large)
+              .tint(Color.brand)
+              .foregroundStyle(.white)
+            }
+            #endif
+          }
+          .frame(maxWidth: .infinity)
+          .padding(.bottom, 8)
+        }
+        .scrollIndicators(.hidden)
+        .scrollBounceBehavior(.basedOnSize)
         .transition(.opacity)
+      } else {
+        VStack(spacing: 0) {
+          VStack(spacing: 40) {
+            headlineBlock
+            WorkoutFinishFiscalNote(
+              stats: stats,
+              countStart: countStart,
+              settled: settledJump
+            )
+            .opacity(couponIn ? 1 : 0)
+            .offset(y: couponIn ? 0 : 360)
+          }
+          .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+          .contentShape(Rectangle())
+          .onTapGesture { skipToRest() }
+        }
       }
     }
     .padding(.horizontal, 24)
-    .padding(.top, 8)
+    .padding(.top, 4)
     .padding(.bottom, 8)
   }
 
@@ -700,7 +1034,7 @@ struct WorkoutFinishCelebrationView: View {
     HStack(spacing: 0) {
       ForEach(Array(text.enumerated()), id: \.offset) { index, char in
         Text(String(char))
-          .font(.qsNumber(size, weight: .black))
+          .qsNumberFont(size, weight: .black)
           .foregroundStyle(.white)
           .opacity(headlineIn ? 1 : 0)
           .offset(y: headlineIn ? 0 : -20)
@@ -766,6 +1100,29 @@ struct WorkoutFinishCelebrationView: View {
     confettiPaused = true
   }
 
+  private func shareCard() {
+    let phrase = sharePhrase.isEmpty ? WorkoutTapePhrase.line(seed: stats.startedAt) : sharePhrase
+    let card = WorkoutShareCard(
+      title: savedSongTitle,
+      artist: savedSongArtist,
+      phrase: phrase,
+      stats: stats
+    )
+    .frame(width: 360)
+    let renderer = ImageRenderer(content: card)
+    renderer.scale = 3
+    if let image = renderer.uiImage {
+      WorkoutSharePresenter.present(
+        image: image,
+        caption: WorkoutShareCaption.text(
+          phrase: phrase,
+          title: savedSongTitle,
+          artist: savedSongArtist
+        )
+      )
+    }
+  }
+
   private func skipToRest() {
     guard !restState else { return }
     runTask?.cancel()
@@ -793,9 +1150,9 @@ struct FinishItButton: View {
     Button(action: action) {
       HStack(spacing: 6) {
         Image(systemName: "checkmark")
-          .font(.system(size: 14, weight: .black))
+          .qsFont(14, weight: .black)
         Text("FINISH IT")
-          .font(.system(size: 15, weight: .black))
+          .qsFont(15, weight: .black)
       }
       .foregroundStyle(.black)
       .frame(maxWidth: .infinity)
@@ -836,7 +1193,7 @@ struct WorkoutFinishCelebrationView: View {
       ScrollView {
         VStack(spacing: 10) {
           Text("WORKOUT COMPLETE!")
-            .font(.system(size: 11, weight: .semibold))
+            .qsFont(11, weight: .semibold)
             .tracking(0.8)
             .foregroundStyle(.white)
             .multilineTextAlignment(.center)
@@ -847,7 +1204,7 @@ struct WorkoutFinishCelebrationView: View {
             Text("YOU DID")
             Text("THE THING.")
           }
-          .font(.qsNumber(22, weight: .black))
+          .qsNumberFont(22, weight: .black)
           .foregroundStyle(.white)
           .multilineTextAlignment(.center)
           .minimumScaleFactor(0.7)
@@ -866,9 +1223,9 @@ struct WorkoutFinishCelebrationView: View {
           Button(action: onDone) {
             HStack(spacing: 4) {
               Image(systemName: "flame.fill")
-                .font(.system(size: 12, weight: .bold))
+                .qsFont(12, weight: .bold)
               Text("Done, well done")
-                .font(.system(size: 13, weight: .bold))
+                .qsFont(13, weight: .bold)
             }
             .foregroundStyle(.white)
             .frame(maxWidth: .infinity)

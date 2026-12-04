@@ -1,0 +1,48 @@
+{
+  "source": "/Users/thiagoams/Documents/SwfitUit-projects/QuickSet/LiveActivityWidget/WorkoutLiveActivityWidget.swift",
+  "tables": {
+    "Localizable": [
+      {
+        "comment": "",
+        "key": "%lld/%lld",
+        "location": {
+          "startingColumn": 16,
+          "startingLine": 25
+        }
+      },
+      {
+        "comment": "",
+        "key": "%lld/%lld",
+        "location": {
+          "startingColumn": 12,
+          "startingLine": 165
+        }
+      },
+      {
+        "comment": "",
+        "key": "Next: %@",
+        "location": {
+          "startingColumn": 14,
+          "startingLine": 83
+        }
+      },
+      {
+        "comment": "",
+        "key": "WORKOUT DONE",
+        "location": {
+          "startingColumn": 12,
+          "startingLine": 117
+        }
+      },
+      {
+        "comment": "",
+        "key": "Log set",
+        "location": {
+          "startingColumn": 16,
+          "startingLine": 144
+        }
+      }
+    ]
+  },
+  "version": 1
+}

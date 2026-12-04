@@ -6,137 +6,43 @@ import WidgetKit
 struct WorkoutLiveActivityWidget: Widget {
   var body: some WidgetConfiguration {
     ActivityConfiguration(for: WorkoutLiveAttributes.self) { context in
-      lockScreen(context.state)
-        .activityBackgroundTint(Color.brand)
-        .activitySystemActionForegroundColor(.white)
+      let tint = lockTint(for: context.state)
+      let onTint = lockInk(for: context.state)
+      LockScreenCard(state: context.state, tint: tint, onTint: onTint)
+        .widgetURL(WorkoutLiveDeepLink.url(routineId: context.attributes.routineId))
+        .activityBackgroundTint(tint)
+        .activitySystemActionForegroundColor(onTint)
     } dynamicIsland: { context in
       DynamicIsland {
         DynamicIslandExpandedRegion(.leading) {
-          Text(context.state.exerciseName)
-            .font(.headline.weight(.black))
+          Text(context.state.exerciseName.uppercased())
+            .font(.system(size: 17, weight: .black, design: .rounded))
             .foregroundStyle(.white)
             .lineLimit(2)
             .minimumScaleFactor(0.7)
         }
         DynamicIslandExpandedRegion(.trailing) {
-          Text("\(context.state.exerciseIndex + 1)/\(context.state.exerciseCount)")
-            .font(.caption.bold())
-            .foregroundStyle(.white.opacity(0.7))
+          Text("\(context.state.completedSets)/\(context.state.targetSets)")
+            .font(.system(size: 13, weight: .bold, design: .rounded))
+            .foregroundStyle(.white.opacity(0.75))
         }
         DynamicIslandExpandedRegion(.bottom) {
-          islandBottom(context.state)
+          IslandBottom(state: context.state, tint: lockTint(for: context.state))
         }
       } compactLeading: {
         Image(systemName: "dumbbell.fill")
           .foregroundStyle(.white)
+          .accessibilityHidden(true)
+          .widgetURL(WorkoutLiveDeepLink.url(routineId: context.attributes.routineId))
       } compactTrailing: {
         compactTrailing(context.state)
+          .widgetURL(WorkoutLiveDeepLink.url(routineId: context.attributes.routineId))
       } minimal: {
         Image(systemName: "dumbbell.fill")
           .foregroundStyle(.white)
+          .accessibilityHidden(true)
+          .widgetURL(WorkoutLiveDeepLink.url(routineId: context.attributes.routineId))
       }
-    }
-  }
-
-  private func lockScreen(_ state: WorkoutLiveAttributes.ContentState) -> some View {
-    VStack(alignment: .leading, spacing: 10) {
-      HStack(alignment: .firstTextBaseline) {
-        Text(state.exerciseName.uppercased())
-          .font(.system(size: 20, weight: .black))
-          .foregroundStyle(.white)
-          .lineLimit(1)
-          .minimumScaleFactor(0.7)
-        Spacer()
-        Text("\(state.exerciseIndex + 1)/\(state.exerciseCount)")
-          .font(.caption.bold())
-          .foregroundStyle(.white.opacity(0.55))
-      }
-
-      setRow(state)
-
-      restRow(state)
-    }
-    .padding(16)
-  }
-
-  private func islandBottom(_ state: WorkoutLiveAttributes.ContentState) -> some View {
-    VStack(alignment: .leading, spacing: 8) {
-      setRow(state)
-      restRow(state)
-    }
-  }
-
-  private func setRow(_ state: WorkoutLiveAttributes.ContentState) -> some View {
-    HStack(spacing: 6) {
-      ForEach(0..<min(state.targetSets, 8), id: \.self) { i in
-        let done = i < state.completedSets
-        RoundedRectangle(cornerRadius: 3)
-          .fill(done ? Color.white : Color.clear)
-          .frame(width: 16, height: 16)
-          .overlay {
-            RoundedRectangle(cornerRadius: 3)
-              .strokeBorder(Color.white.opacity(done ? 1 : 0.55), lineWidth: 1.5)
-          }
-      }
-      Text("\(state.completedSets)/\(state.targetSets)")
-        .font(.caption.bold())
-        .foregroundStyle(.white.opacity(0.7))
-      Spacer(minLength: 0)
-    }
-  }
-
-  @ViewBuilder
-  private func restRow(_ state: WorkoutLiveAttributes.ContentState) -> some View {
-    if state.allExercisesDone {
-      Text("WORKOUT DONE")
-        .font(.system(size: 15, weight: .black))
-        .foregroundStyle(.white)
-        .frame(maxWidth: .infinity, alignment: .leading)
-    } else if state.isResting, let range = state.restRange {
-      VStack(spacing: 10) {
-        HStack {
-          Text("RESTING")
-            .font(.caption.weight(.heavy))
-            .tracking(1)
-            .foregroundStyle(.white.opacity(0.85))
-          Spacer()
-          Text(timerInterval: range, countsDown: true, showsHours: false)
-            .font(.system(size: 22, weight: .black, design: .rounded))
-            .monospacedDigit()
-            .foregroundStyle(.white)
-            .multilineTextAlignment(.trailing)
-        }
-
-        Button(intent: SkipRestLiveIntent()) {
-          Label("Skip Rest", systemImage: "forward.fill")
-            .font(.headline.bold())
-            .foregroundStyle(Color.brand)
-            .frame(maxWidth: .infinity)
-            .padding(.vertical, 10)
-            .background(.white, in: RoundedRectangle(cornerRadius: 10))
-        }
-        .buttonStyle(.plain)
-      }
-    } else if state.isRestFinished {
-      Text("GO LIFT")
-        .font(.system(size: 15, weight: .black))
-        .foregroundStyle(Color.brand)
-        .frame(maxWidth: .infinity)
-        .padding(.vertical, 10)
-        .background(.white, in: RoundedRectangle(cornerRadius: 10))
-    } else {
-      Button(intent: StartRestLiveIntent()) {
-        HStack(spacing: 8) {
-          Image(systemName: "play.fill")
-          Text("Rest \(state.restSeconds)s")
-            .font(.qsNumber(16))
-        }
-        .foregroundStyle(Color.brand)
-        .frame(maxWidth: .infinity)
-        .padding(.vertical, 10)
-        .background(.white, in: RoundedRectangle(cornerRadius: 10))
-      }
-      .buttonStyle(.plain)
     }
   }
 
@@ -145,12 +51,218 @@ struct WorkoutLiveActivityWidget: Widget {
     if state.isResting, let end = state.restEndDate {
       Text(end, style: .timer)
         .monospacedDigit()
-        .font(.caption.bold())
+        .font(.system(size: 13, weight: .bold, design: .rounded))
         .foregroundStyle(.white)
+        .contentTransition(.numericText(countsDown: true))
     } else {
       Text("\(state.completedSets)/\(state.targetSets)")
-        .font(.caption.bold())
+        .font(.system(size: 13, weight: .bold, design: .rounded))
         .foregroundStyle(.white)
     }
+  }
+
+  private func lockTint(for state: WorkoutLiveAttributes.ContentState) -> Color {
+    state.heartRateZone?.restColor ?? .brand
+  }
+
+  private func lockInk(for state: WorkoutLiveAttributes.ContentState) -> Color {
+    state.heartRateZone?.usesDarkForeground == true ? .black : .white
+  }
+}
+
+/// Lock Screen card. The system truncates anything taller than 160 pt,
+/// which clips padding and can blank the update. Stay under that cap.
+private struct LockScreenCard: View {
+  var state: WorkoutLiveAttributes.ContentState
+  var tint: Color
+  var onTint: Color
+
+  var body: some View {
+    HStack(alignment: .center, spacing: 12) {
+      VStack(alignment: .leading, spacing: 8) {
+        Text(state.exerciseName.uppercased())
+          .font(.system(size: 20, weight: .black, design: .rounded))
+          .foregroundStyle(onTint)
+          .lineLimit(2)
+          .minimumScaleFactor(0.7)
+          .frame(maxWidth: .infinity, alignment: .leading)
+
+        SessionSetCircles(
+          count: state.targetSets,
+          completed: state.completedSets,
+          isResting: state.isResting,
+          size: 34,
+          showsLabel: false,
+          centersHorizontally: false,
+          interactive: false
+        )
+      }
+      .frame(maxWidth: .infinity, alignment: .leading)
+
+      VStack(alignment: .center, spacing: 8) {
+        Text(LiveActivityCopy.statusLine(for: state))
+          .font(.system(size: 17, weight: .heavy, design: .rounded))
+          .foregroundStyle(onTint)
+          .multilineTextAlignment(.center)
+          .lineLimit(2)
+          .minimumScaleFactor(0.7)
+          .frame(maxWidth: .infinity)
+
+        LiveActivityActionButton(state: state, tint: tint)
+      }
+      .frame(maxWidth: 210)
+    }
+    .frame(maxWidth: .infinity, alignment: .leading)
+    .padding(16)
+  }
+}
+
+private struct IslandBottom: View {
+  var state: WorkoutLiveAttributes.ContentState
+  var tint: Color
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 8) {
+      Text(LiveActivityCopy.statusLine(for: state))
+        .font(.system(size: 12, weight: .heavy, design: .rounded))
+        .foregroundStyle(.white)
+        .lineLimit(1)
+        .minimumScaleFactor(0.75)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .contentTransition(.interpolate)
+      LiveActivityActionButton(state: state, tint: tint)
+    }
+  }
+}
+
+private enum LiveActivityCopy {
+  static func statusLine(for state: WorkoutLiveAttributes.ContentState) -> String {
+    if state.isResting {
+      let caption = state.restCaption.trimmingCharacters(in: .whitespacesAndNewlines)
+      return sentenceCase(caption.isEmpty ? RestTimerCopy.plain : caption)
+    }
+    return "LIFT! LIFT! LIFT!"
+  }
+
+  /// Rest copy is stored in caps. The lock screen shows it as a sentence.
+  static func sentenceCase(_ value: String) -> String {
+    let lower = value.lowercased()
+    guard let first = lower.first else { return lower }
+    return first.uppercased() + lower.dropFirst()
+  }
+
+  static func restFallback(_ seconds: Int) -> String {
+    let s = max(seconds, 0)
+    return String(format: "%d:%02d", s / 60, s % 60)
+  }
+}
+
+private struct LiveActivityActionButton: View {
+  var state: WorkoutLiveAttributes.ContentState
+  var tint: Color
+
+  private var actionShape: RoundedRectangle {
+    RoundedRectangle(cornerRadius: 20)
+  }
+
+  var body: some View {
+    if state.allExercisesDone {
+      Text("WORKOUT DONE")
+        .font(.system(size: 17, weight: .black, design: .rounded))
+        .foregroundStyle(tint)
+        .frame(maxWidth: .infinity)
+        .frame(height: 44)
+        .background(.white, in: actionShape)
+    } else if state.isResting {
+      // Timer must stay OUTSIDE the Button label. Text(timerInterval:)
+      // inside a Live Activity button makes the system drop the whole view
+      // and leave only activityBackgroundTint.
+      Button(intent: SkipRestLiveIntent()) {
+        actionShape
+          .fill(.white)
+          .frame(maxWidth: .infinity)
+          .frame(height: 44)
+      }
+      .buttonStyle(.plain)
+      .overlay {
+        HStack(spacing: 6) {
+          Image(systemName: "forward.fill")
+            .font(.system(size: 15, weight: .bold))
+          if let range = state.restRange {
+            Text(timerInterval: range, countsDown: true, showsHours: false)
+              .font(.system(size: 20, weight: .black, design: .rounded))
+              .monospacedDigit()
+              .multilineTextAlignment(.center)
+              .frame(width: 64)
+          } else {
+            Text(LiveActivityCopy.restFallback(state.restSeconds))
+              .font(.system(size: 20, weight: .black, design: .rounded))
+              .monospacedDigit()
+              .frame(width: 64)
+          }
+        }
+        .foregroundStyle(tint)
+        .allowsHitTesting(false)
+      }
+      .accessibilityLabel("Skip rest")
+      .accessibilityInputLabels(["Skip rest", "Skip"])
+    } else {
+      Button(intent: StartRestLiveIntent()) {
+        ZStack {
+          actionShape.fill(.white)
+          HStack(spacing: 6) {
+            Image(systemName: "play.fill")
+              .font(.system(size: 14, weight: .bold))
+            Text("Log Set")
+              .font(.system(size: 17, weight: .black, design: .rounded))
+          }
+          .foregroundStyle(tint)
+          .fixedSize()
+        }
+        .frame(maxWidth: .infinity)
+        .frame(height: 44)
+      }
+      .buttonStyle(.plain)
+      .accessibilityLabel("Log set")
+      .accessibilityInputLabels(["Log set"])
+    }
+  }
+}
+
+#Preview("Lifting") {
+  LiveActivityLockPreview(resting: false)
+}
+
+#Preview("Resting") {
+  LiveActivityLockPreview(resting: true)
+}
+
+private struct LiveActivityLockPreview: View {
+  var resting: Bool
+
+  var body: some View {
+    let now = Date()
+    let state = WorkoutLiveAttributes.ContentState(
+      exerciseName: "Really Long Exercise Name",
+      exerciseId: UUID(),
+      exerciseIndex: 0,
+      exerciseCount: 4,
+      nextExerciseName: "Lat Pulldown",
+      completedSets: resting ? 1 : 0,
+      targetSets: 3,
+      sessionCompletedSets: resting ? 1 : 0,
+      sessionTargetSets: 12,
+      restSeconds: 90,
+      restStartDate: resting ? now : nil,
+      restEndDate: resting ? now.addingTimeInterval(90) : nil,
+      isResting: resting,
+      isRestFinished: false,
+      allExercisesDone: false,
+      restCaption: resting ? "PRETEND YOU'RE FINE FOR" : "",
+      heartRateZoneRaw: nil
+    )
+    LockScreenCard(state: state, tint: .brand, onTint: .white)
+      .frame(maxWidth: .infinity, maxHeight: 160, alignment: .top)
+      .background(.brand)
   }
 }

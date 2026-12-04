@@ -27,7 +27,7 @@ final class WatchSyncService: NSObject, WCSessionDelegate {
     session.delegate = self
     if session.activationState != .activated {
       session.activate()
-    } else {
+    } else if !isWorkoutSessionPresented {
       Task { @MainActor in self.syncRoutinesFromPhone() }
     }
   }
@@ -35,18 +35,6 @@ final class WatchSyncService: NSObject, WCSessionDelegate {
   @MainActor
   func syncRoutinesFromPhone() {
     setSyncStatus("Syncing…")
-    // #region agent log
-    QSAgentDebug.log(
-      location: "WatchSyncService.syncRoutinesFromPhone",
-      message: "watch pulling routines",
-      data: [
-        "activationState": WCSession.default.activationState.rawValue,
-        "reachable": WCSession.default.isReachable,
-        "sessionPresented": isWorkoutSessionPresented
-      ],
-      hypothesisId: "C"
-    )
-    // #endregion
     applyPendingApplicationContext()
     requestRoutinesFromPhone()
   }
@@ -78,7 +66,12 @@ final class WatchSyncService: NSObject, WCSessionDelegate {
     }
   }
 
+  private var latestCounts: [UUID: Int] = [:]
+  private var latestRoutineId: UUID?
+
   func pushSession(_ payload: SessionSyncPayload) {
+    latestCounts = payload.completedByExercise
+    latestRoutineId = payload.routineId
     guard WCSession.default.activationState == .activated else { return }
     guard let data = try? JSONEncoder().encode(payload) else { return }
     let msg: [String: Any] = ["qsSession": data]
@@ -88,19 +81,79 @@ final class WatchSyncService: NSObject, WCSessionDelegate {
     WCSession.default.transferUserInfo(msg)
   }
 
-  func pushSessionStart(_ routine: WorkoutRoutine) {
-    guard WCSession.default.activationState == .activated else { return }
-    guard let data = try? JSONEncoder().encode(routine) else { return }
-    let msg: [String: Any] = ["qsSessionStart": data]
-    if WCSession.default.isReachable {
-      WCSession.default.sendMessage(msg, replyHandler: nil) { _ in }
-    }
-    WCSession.default.transferUserInfo(msg)
+  private func resolvedCounts(_ counts: [UUID: Int]?, routineId: UUID) -> [UUID: Int]? {
+    if let counts, !counts.isEmpty { return counts }
+    if latestRoutineId == routineId, !latestCounts.isEmpty { return latestCounts }
+    return counts
   }
 
-  func pushSessionEnd(routineId: UUID, activeCalories: Double? = nil) {
+  func pushSessionStart(_ routine: WorkoutRoutine) {
+    guard let data = try? JSONEncoder().encode(routine) else { return }
+    sendWhenActivated(["qsSessionStart": data])
+  }
+
+  private var pendingOutbound: [[String: Any]] = []
+  private var outboundFlushScheduled = false
+
+  /// Queues until WCSession is activated, then sends once. Retries do not
+  /// call transferUserInfo again.
+  private func sendWhenActivated(_ msg: [String: Any]) {
+    guard WCSession.isSupported() else { return }
+    let session = WCSession.default
+    if session.activationState == .activated {
+      deliver(msg, on: session)
+      return
+    }
+    pendingOutbound.append(msg)
+    activate()
+    guard !outboundFlushScheduled else { return }
+    outboundFlushScheduled = true
+    flushPendingOutbound(attempt: 1)
+  }
+
+  private func flushPendingOutbound(attempt: Int) {
+    DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { [weak self] in
+      guard let self else { return }
+      let session = WCSession.default
+      guard session.activationState == .activated else {
+        if attempt >= 8 {
+          self.pendingOutbound.removeAll()
+          self.outboundFlushScheduled = false
+          return
+        }
+        self.flushPendingOutbound(attempt: attempt + 1)
+        return
+      }
+      let queued = self.pendingOutbound
+      self.pendingOutbound.removeAll()
+      self.outboundFlushScheduled = false
+      for msg in queued {
+        self.deliver(msg, on: session)
+      }
+    }
+  }
+
+  private func deliver(_ msg: [String: Any], on session: WCSession) {
+    if session.isReachable {
+      session.sendMessage(msg, replyHandler: nil) { _ in }
+    }
+    session.transferUserInfo(msg)
+  }
+
+  func pushSessionEnd(
+    routineId: UUID,
+    activeCalories: Double? = nil,
+    completedByExercise: [UUID: Int]? = nil,
+    startedAt: Date? = nil
+  ) {
     guard WCSession.default.activationState == .activated else { return }
-    let payload = SessionEndPayload(routineId: routineId, activeCalories: activeCalories)
+    let counts = resolvedCounts(completedByExercise, routineId: routineId)
+    let payload = SessionEndPayload(
+      routineId: routineId,
+      activeCalories: activeCalories,
+      completedByExercise: counts,
+      startedAt: startedAt
+    )
     guard let data = try? JSONEncoder().encode(payload) else { return }
     let msg: [String: Any] = ["qsSessionEnd": data]
     if WCSession.default.isReachable {
@@ -112,17 +165,6 @@ final class WatchSyncService: NSObject, WCSessionDelegate {
   @MainActor
   private func applyRoutinesData(_ data: Data) {
     let decoded = try? JSONDecoder().decode(RoutinesWirePayload.self, from: data)
-    // #region agent log
-    QSAgentDebug.log(
-      location: "WatchSyncService.applyRoutinesData",
-      message: "watch applying routines",
-      data: [
-        "sessionPresented": isWorkoutSessionPresented,
-        "decodedCount": decoded?.routines.count ?? -1
-      ],
-      hypothesisId: "E"
-    )
-    // #endregion
     guard !isWorkoutSessionPresented,
           let p = decoded
     else { return }
@@ -197,6 +239,10 @@ final class WatchSyncService: NSObject, WCSessionDelegate {
 
   func sessionReachabilityDidChange(_ session: WCSession) {
     guard session.isReachable else { return }
+    if isWorkoutSessionPresented {
+      NotificationCenter.default.post(name: .quickSetResendWatchSession, object: nil)
+      return
+    }
     Task { @MainActor [weak self] in
       self?.syncRoutinesFromPhone()
     }
@@ -209,18 +255,6 @@ final class WatchSyncService: NSObject, WCSessionDelegate {
   ) {
     Task { @MainActor [weak self] in
       guard let self else { return }
-      // #region agent log
-      QSAgentDebug.log(
-        location: "WatchSyncService.activationDidComplete",
-        message: "watch WC activation",
-        data: [
-          "activationState": activationState.rawValue,
-          "error": error?.localizedDescription ?? "",
-          "reachable": session.isReachable
-        ],
-        hypothesisId: "A"
-      )
-      // #endregion
       guard activationState == .activated else {
         self.setSyncStatus(error?.localizedDescription ?? "WC not activated")
         return

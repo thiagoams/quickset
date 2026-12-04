@@ -79,11 +79,11 @@ struct RoutineFormView: View {
   private var routineNameSection: some View {
     VStack(alignment: .leading, spacing: 8) {
       Text("Routine name")
-        .font(.system(size: 18, weight: .semibold))
+        .qsFont(18, weight: .semibold)
         .foregroundStyle(.white)
 
       TextField("e.g. Chest", text: $name)
-        .font(.system(size: 32, weight: .bold))
+        .qsFont(32, weight: .bold)
         .foregroundStyle(.white)
         .padding(.horizontal, 16)
         .padding(.vertical, 14)
@@ -95,7 +95,7 @@ struct RoutineFormView: View {
   private func exercisesSection(scrollTo: @escaping (String) -> Void) -> some View {
     VStack(alignment: .leading, spacing: 14) {
       Text("Exercises")
-        .font(.system(size: 28, weight: .bold))
+        .qsFont(28, weight: .bold)
         .foregroundStyle(.white)
 
       let rows = exerciseRows
@@ -404,7 +404,7 @@ private struct ExerciseEditorCard: View {
       }
 
       TextField("Exercise name", text: $exercise.name)
-        .font(.system(size: 32, weight: .bold))
+        .qsFont(32, weight: .bold)
         .foregroundStyle(.white)
         .padding(.horizontal, 16)
         .padding(.vertical, 14)
@@ -557,7 +557,7 @@ private struct ExerciseEditorCard: View {
   private func setRow(index: Int) -> some View {
     HStack(spacing: 8) {
       Text("\(index + 1)")
-        .font(.qsNumber(14))
+        .qsNumberFont(14)
         .foregroundStyle(.white)
         .frame(width: 44, height: 44)
         .background(fieldFill)
@@ -627,7 +627,7 @@ private struct ExerciseEditorCard: View {
         showRestPicker = true
       } label: {
         Text("\(exercise.restSeconds)s")
-          .font(.qsNumber(15))
+          .qsNumberFont(15)
           .foregroundStyle(.white)
           .padding(.horizontal, 12)
           .padding(.vertical, 6)

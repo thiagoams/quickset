@@ -4,6 +4,9 @@ import UIKit
 @main
 struct AppDefinition: App {
     init() {
+        // Before any view. A mirrored workout can launch the app in the background,
+        // and HealthKit drops the session if this handler is not set yet.
+        WorkoutMirroring.shared.register()
         let titleFont = UIFont.systemFont(ofSize: 17, weight: .black)
         let largeFont = UIFont.systemFont(ofSize: 64, weight: .black)
         let titles: [NSAttributedString.Key: Any] = [
@@ -54,12 +57,27 @@ enum StatusBarAppearance {
     static var homeChromeVisible = true
     /// Yellow header is still under the status bar. Scrolls away with the stripe.
     static var homeYellowUnderStatusBar = true
+    /// Screens that always want a white clock (History, Settings) raise this while
+    /// visible. The tab bar sends viewWillAppear/Disappear on every switch, so it
+    /// never gets stuck the way the `selectedTab` binding can.
+    private static var forceLightCount = 0
 
     static var wantsDarkContent: Bool {
-        homeTabSelected && homeChromeVisible && homeYellowUnderStatusBar
+        forceLightCount == 0 && homeTabSelected && homeChromeVisible && homeYellowUnderStatusBar
+    }
+
+    static func pushForceLight() {
+        forceLightCount += 1
+        refresh()
+    }
+
+    static func popForceLight() {
+        forceLightCount = max(0, forceLightCount - 1)
+        refresh()
     }
 
     static func setHomeTabSelected(_ selected: Bool) {
+        guard homeTabSelected != selected else { return }
         homeTabSelected = selected
         refresh()
     }
@@ -87,7 +105,7 @@ enum StatusBarAppearance {
             guard let windowScene = scene as? UIWindowScene else { continue }
             for window in windowScene.windows {
                 guard let root = window.rootViewController else { continue }
-                installIfNeeded(on: root)
+                installTree(on: root)
                 UIView.animate(withDuration: 0.2) {
                     root.setNeedsStatusBarAppearanceUpdate()
                 }
@@ -96,6 +114,16 @@ enum StatusBarAppearance {
     }
 
     private static var installedClasses = Set<ObjectIdentifier>()
+
+    private static func installTree(on vc: UIViewController) {
+        installIfNeeded(on: vc)
+        for child in vc.children {
+            installTree(on: child)
+        }
+        if let presented = vc.presentedViewController {
+            installTree(on: presented)
+        }
+    }
 
     private static func installIfNeeded(on root: UIViewController) {
         let cls: AnyClass = type(of: root)
@@ -109,6 +137,8 @@ enum StatusBarAppearance {
         }
         addOverride(cls, selector: styleSel, imp: imp_implementationWithBlock(styleBlock), types: "i@:")
 
+        // Don't defer to tab/nav children — they often report `.default` (black clock)
+        // on Settings/History. Only a presented cover may own the status bar.
         let childSel = #selector(getter: UIViewController.childForStatusBarStyle)
         let childBlock: @convention(block) (UIViewController) -> UIViewController? = { vc in
             vc.presentedViewController
@@ -120,6 +150,43 @@ enum StatusBarAppearance {
         if !class_addMethod(cls, selector, imp, types),
            let method = class_getInstanceMethod(cls, selector) {
             method_setImplementation(method, imp)
+        }
+    }
+}
+
+/// White status-bar items on the dark History and Settings bars. iOS 26 paints
+/// the clock from the navigation bar, and a light photo or card behind a
+/// transparent edge otherwise flips it to black.
+struct LightStatusBar: UIViewControllerRepresentable {
+    func makeUIViewController(context: Context) -> Controller {
+        let controller = Controller()
+        controller.coordinator = context.coordinator
+        return controller
+    }
+
+    func updateUIViewController(_ controller: Controller, context: Context) {}
+
+    func makeCoordinator() -> Coordinator { Coordinator() }
+
+    final class Coordinator {
+        var isForcingLight = false
+    }
+
+    final class Controller: UIViewController {
+        var coordinator: Coordinator?
+
+        override func viewWillAppear(_ animated: Bool) {
+            super.viewWillAppear(animated)
+            guard let coordinator, !coordinator.isForcingLight else { return }
+            coordinator.isForcingLight = true
+            StatusBarAppearance.pushForceLight()
+        }
+
+        override func viewWillDisappear(_ animated: Bool) {
+            super.viewWillDisappear(animated)
+            guard let coordinator, coordinator.isForcingLight else { return }
+            coordinator.isForcingLight = false
+            StatusBarAppearance.popForceLight()
         }
     }
 }
@@ -178,6 +245,7 @@ struct NumberPadTextField: UIViewRepresentable {
   var keyboard: UIKeyboardType
   var fontSize: CGFloat = 17
   var onEditingChanged: (Bool) -> Void = { _ in }
+  @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
   func makeCoordinator() -> Coordinator {
     Coordinator(text: $text, onEditingChanged: onEditingChanged)
@@ -194,11 +262,14 @@ struct NumberPadTextField: UIViewRepresentable {
     field.backgroundColor = .clear
     field.autocorrectionType = .no
     field.spellCheckingType = .no
+    field.adjustsFontForContentSizeCategory = true
     field.font = Self.numberFont(size: fontSize)
     field.text = text
     field.addTarget(context.coordinator, action: #selector(Coordinator.changed(_:)), for: .editingChanged)
     field.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
     field.setContentHuggingPriority(.defaultLow, for: .horizontal)
+    field.setContentHuggingPriority(.required, for: .vertical)
+    field.setContentCompressionResistancePriority(.required, for: .vertical)
     return field
   }
 
@@ -219,8 +290,20 @@ struct NumberPadTextField: UIViewRepresentable {
 
   private static func numberFont(size: CGFloat) -> UIFont {
     let base = UIFont.systemFont(ofSize: size, weight: .bold)
-    guard let rounded = base.fontDescriptor.withDesign(.rounded) else { return base }
-    return UIFont(descriptor: rounded, size: size)
+    let designed: UIFont
+    if let rounded = base.fontDescriptor.withDesign(.rounded) {
+      designed = UIFont(descriptor: rounded, size: size)
+    } else {
+      designed = base
+    }
+    let style: UIFont.TextStyle
+    switch size {
+    case 34...: style = .largeTitle
+    case 22..<34: style = .title2
+    case 17..<22: style = .body
+    default: style = .callout
+    }
+    return UIFontMetrics(forTextStyle: style).scaledFont(for: designed)
   }
 
   final class Coordinator: NSObject, UITextFieldDelegate {

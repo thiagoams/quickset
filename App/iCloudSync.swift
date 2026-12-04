@@ -255,18 +255,25 @@ struct CloudStoreSnapshot: Codable, Equatable {
   var routines: [WorkoutRoutine]
   var sessions: [WorkoutSession]
   var deletedRoutineIDs: [UUID]
+  var deletedSessionIDs: [UUID]
   var historyGeneration: Int
+  /// In-progress workout. Nil on files saved before this field existed.
+  var activeSession: WorkoutSession?
 
   init(
     routines: [WorkoutRoutine],
     sessions: [WorkoutSession],
     deletedRoutineIDs: [UUID] = [],
-    historyGeneration: Int = 0
+    deletedSessionIDs: [UUID] = [],
+    historyGeneration: Int = 0,
+    activeSession: WorkoutSession? = nil
   ) {
     self.routines = routines
     self.sessions = sessions
     self.deletedRoutineIDs = deletedRoutineIDs
+    self.deletedSessionIDs = deletedSessionIDs
     self.historyGeneration = historyGeneration
+    self.activeSession = activeSession
   }
 
   init(from decoder: Decoder) throws {
@@ -274,11 +281,14 @@ struct CloudStoreSnapshot: Codable, Equatable {
     routines = try c.decode([WorkoutRoutine].self, forKey: .routines)
     sessions = try c.decode([WorkoutSession].self, forKey: .sessions)
     deletedRoutineIDs = try c.decodeIfPresent([UUID].self, forKey: .deletedRoutineIDs) ?? []
+    deletedSessionIDs = try c.decodeIfPresent([UUID].self, forKey: .deletedSessionIDs) ?? []
     historyGeneration = try c.decodeIfPresent(Int.self, forKey: .historyGeneration) ?? 0
+    activeSession = try c.decodeIfPresent(WorkoutSession.self, forKey: .activeSession)
   }
 
   static func merge(local: CloudStoreSnapshot, cloud: CloudStoreSnapshot) -> CloudStoreSnapshot {
     let deleted = Array(Set(local.deletedRoutineIDs + cloud.deletedRoutineIDs))
+    let deletedSessions = Set(local.deletedSessionIDs + cloud.deletedSessionIDs)
     var byID: [UUID: WorkoutRoutine] = [:]
     for routine in local.routines + cloud.routines {
       guard !deleted.contains(routine.id) else { continue }
@@ -299,9 +309,11 @@ struct CloudStoreSnapshot: Codable, Equatable {
 
     return CloudStoreSnapshot(
       routines: Array(byID.values).sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending },
-      sessions: sessions.sorted { $0.startDate > $1.startDate },
+      sessions: sessions.filter { !deletedSessions.contains($0.id) }.sorted { $0.startDate > $1.startDate },
       deletedRoutineIDs: deleted,
-      historyGeneration: historyGeneration
+      deletedSessionIDs: Array(deletedSessions),
+      historyGeneration: historyGeneration,
+      activeSession: local.activeSession
     )
   }
 

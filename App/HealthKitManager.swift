@@ -1,10 +1,12 @@
 import Foundation
 import HealthKit
+import os
+import UserNotifications
 
 /// iPhone companion HealthKit. The Watch owns the live workout (optical HR +
-/// Fitness heart-rate zones). This manager only hands the session off to Watch
-/// via `startWatchApp`, and mirrors calories/HR only if a local session exists
-/// as a fallback when Watch is unreachable.
+/// Fitness heart-rate zones). This manager hands the session off to Watch via
+/// `startWatchApp`. A workout that starts on the Watch comes back through
+/// `WorkoutMirroring`, which is registered at launch.
 class HealthKitManager: NSObject, ObservableObject {
   @Published var heartRate: Double?
   @Published var activeCalories: Double?
@@ -20,17 +22,6 @@ class HealthKitManager: NSObject, ObservableObject {
   private var debugHeartRateZone: HeartRateZone?
 
   func cycleDebugHeartRateZone() {
-    // #region agent log
-    QSAgentDebug.log(
-      location: "HealthKitManager.cycleDebugHeartRateZone",
-      message: "cycle called",
-      data: [
-        "cyclingEnabled": HeartRateZoneDebug.cyclingEnabled,
-        "currentZone": debugHeartRateZone?.rawValue ?? 0
-      ],
-      hypothesisId: "A"
-    )
-    // #endregion
     guard HeartRateZoneDebug.cyclingEnabled else { return }
     let nextRaw = (debugHeartRateZone?.rawValue ?? 0) + 1
     guard let next = HeartRateZone(rawValue: nextRaw) else {
@@ -42,14 +33,6 @@ class HealthKitManager: NSObject, ObservableObject {
     debugHeartRateZone = next
     heartRateZone = next
     heartRate = [110, 140, 155, 170, 185][next.rawValue - 1]
-    // #region agent log
-    QSAgentDebug.log(
-      location: "HealthKitManager.cycleDebugHeartRateZone",
-      message: "zone applied",
-      data: ["zone": next.rawValue, "bpm": heartRate ?? -1],
-      hypothesisId: "A"
-    )
-    // #endregion
   }
 
   func clearDebugHeartRateZone() {
@@ -58,6 +41,17 @@ class HealthKitManager: NSObject, ObservableObject {
 #endif
 
   var isAvailable: Bool { HKHealthStore.isHealthDataAvailable() }
+
+  /// Share access for workouts. Read-only denials stay hidden by HealthKit.
+  var isWorkoutSharingAuthorized: Bool {
+    guard isAvailable else { return false }
+    return store.authorizationStatus(for: HKObjectType.workoutType()) == .sharingAuthorized
+  }
+
+  /// Settings reads `isWorkoutSharingAuthorized` again after returning from the Health screen.
+  func refreshSharingAuthorization() {
+    objectWillChange.send()
+  }
 
   func requestAuthorization() async {
     guard isAvailable else { return }
@@ -108,11 +102,6 @@ class HealthKitManager: NSObject, ObservableObject {
   /// Skips samples written by this app (already logged via `finishSession`).
   func fetchTraditionalStrengthSessions(yearsBack: Int = 2) async throws -> [WorkoutSession] {
     guard isAvailable else { return [] }
-    // Re-request read access in case the user skipped workouts earlier.
-    try? await store.requestAuthorization(
-      toShare: [],
-      read: [HKObjectType.workoutType(), HKQuantityType(.activeEnergyBurned)]
-    )
 
     let start = Calendar.current.date(byAdding: .year, value: -yearsBack, to: Date()) ?? .distantPast
     let typePredicate = HKQuery.predicateForWorkouts(with: .traditionalStrengthTraining)
@@ -204,7 +193,6 @@ class HealthKitManager: NSObject, ObservableObject {
   /// Average BPM for a window. Returns nil when no samples exist.
   func averageHeartRate(from start: Date, to end: Date) async -> Double? {
     guard isAvailable, end > start else { return nil }
-    await requestHeartRateReadAccess()
     let type = HKQuantityType(.heartRate)
     let predicate = HKQuery.predicateForSamples(withStart: start, end: end, options: .strictStartDate)
     let unit = HKUnit.count().unitDivided(by: .minute())
@@ -224,7 +212,6 @@ class HealthKitManager: NSObject, ObservableObject {
   /// Fitness-style time-in-zone for a workout window (from Health heart-rate samples).
   func heartRateZoneBreakdown(from start: Date, to end: Date) async -> HeartRateZoneBreakdown? {
     guard isAvailable, end > start else { return nil }
-    await requestHeartRateReadAccess()
 
     let samples = await heartRateSamples(from: start, to: end)
     guard !samples.isEmpty else { return nil }
@@ -258,17 +245,6 @@ class HealthKitManager: NSObject, ObservableObject {
     }
 
     return HeartRateZoneBreakdown(averageBPM: average, rows: rows)
-  }
-
-  private func requestHeartRateReadAccess() async {
-    var read: Set<HKObjectType> = [
-      HKQuantityType(.heartRate),
-      HKQuantityType(.restingHeartRate),
-    ]
-    if let dob = HKObjectType.characteristicType(forIdentifier: .dateOfBirth) {
-      read.insert(dob)
-    }
-    try? await store.requestAuthorization(toShare: [], read: read)
   }
 
   private func heartRateSamples(from start: Date, to end: Date) async -> [(date: Date, bpm: Double)] {
@@ -390,7 +366,9 @@ class HealthKitManager: NSObject, ObservableObject {
 
   /// Launches the Watch companion into the foreground for this workout.
   func launchWatchAppForWorkout(fallbackToLocal: Bool = false) {
-    guard isAvailable else { return }
+    guard isAvailable else {
+      return
+    }
     let config = Self.defaultConfiguration()
     Task {
       do {
@@ -540,6 +518,115 @@ extension HealthKitManager: HKLiveWorkoutBuilderDelegate {
         default: break
         }
       }
+    }
+  }
+}
+
+/// Receives a workout the Watch mirrored with `startMirroringToCompanionDevice`.
+///
+/// Registered from `App.init`, not from a view: HealthKit launches this app in
+/// the background and only delivers the session if the handler is already set.
+/// That launch includes a one-time permission to start a Live Activity from
+/// the background, so `Activity.request` has to happen here, before the
+/// permission expires.
+final class WorkoutMirroring: NSObject, HKWorkoutSessionDelegate {
+  static let shared = WorkoutMirroring()
+
+  private let store = HKHealthStore()
+  private let pendingLock = NSLock()
+  private var pendingRoutine: WorkoutRoutine?
+  private var session: HKWorkoutSession?
+  private let log = Logger(subsystem: "com.thiagoaugusto.gymset", category: "mirroring")
+
+  private override init() {
+    super.init()
+  }
+
+  func register() {
+    guard HKHealthStore.isHealthDataAvailable() else { return }
+    store.workoutSessionMirroringStartHandler = { [weak self] mirrored in
+      self?.receive(mirrored)
+    }
+  }
+
+  /// WatchConnectivity still carries the routine. Remember it so the mirrored
+  /// session can name the Live Activity if that message won the race.
+  func rememberRoutine(_ routine: WorkoutRoutine) {
+    pendingLock.lock()
+    pendingRoutine = routine
+    pendingLock.unlock()
+  }
+
+  private func receive(_ mirrored: HKWorkoutSession) {
+    log.log("mirrored session received, state=\(mirrored.state.rawValue, privacy: .public)")
+    session = mirrored
+    mirrored.delegate = self
+    let routine = takePendingRoutine()
+      ?? WorkoutRoutine(name: "Workout", exercises: [])
+    Task { @MainActor in
+      let error = WorkoutLiveActivityController.shared.start(routine: routine, completed: [:])
+      if let error {
+        self.log.error("Activity.request failed: \(error.localizedDescription, privacy: .public)")
+        self.postFollowNotification()
+      } else {
+        self.log.log("Activity.request succeeded")
+      }
+    }
+  }
+
+  private func takePendingRoutine() -> WorkoutRoutine? {
+    pendingLock.lock()
+    let routine = pendingRoutine
+    pendingLock.unlock()
+    return routine
+  }
+
+  private func postFollowNotification() {
+    let center = UNUserNotificationCenter.current()
+    center.getNotificationSettings { settings in
+      guard settings.authorizationStatus == .authorized
+        || settings.authorizationStatus == .provisional
+        || settings.authorizationStatus == .ephemeral
+      else {
+        self.log.error("follow notification skipped: notifications not authorized")
+        return
+      }
+      let content = UNMutableNotificationContent()
+      content.title = "Treino iniciado no Watch"
+      content.body = "Toque pra acompanhar"
+      content.sound = .default
+      let request = UNNotificationRequest(
+        identifier: "qs.watch-workout-started",
+        content: content,
+        trigger: nil
+      )
+      center.add(request) { error in
+        if let error {
+          self.log.error("follow notification failed: \(error.localizedDescription, privacy: .public)")
+        } else {
+          self.log.log("follow notification posted")
+        }
+      }
+    }
+  }
+
+  func workoutSession(
+    _ workoutSession: HKWorkoutSession,
+    didChangeTo toState: HKWorkoutSessionState,
+    from fromState: HKWorkoutSessionState,
+    date: Date
+  ) {}
+
+  func workoutSession(_ workoutSession: HKWorkoutSession, didFailWithError error: Error) {
+    log.error("mirrored session failed: \(error.localizedDescription, privacy: .public)")
+  }
+
+  func workoutSession(
+    _ workoutSession: HKWorkoutSession,
+    didDisconnectFromRemoteDeviceWithError error: Error?
+  ) {
+    if workoutSession === session {
+      session = nil
     }
   }
 }

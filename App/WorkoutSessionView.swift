@@ -1,5 +1,6 @@
 import SwiftUI
 import UIKit
+import CoreText
 
 struct WorkoutSessionView: View {
   let routine: WorkoutRoutine
@@ -23,8 +24,6 @@ struct WorkoutSessionView: View {
   @State private var isStarted: Bool
   @State private var restTimer = RestTimerManager()
   @State private var sessionStartedAt: Date?
-  @State private var elapsed: TimeInterval = 0
-  @State private var elapsedTimer: Timer?
   @State private var isApplyingRemote = false
   @State private var restGeneration: UInt64 = 0
   @State private var localRestStartedAt = Date.distantPast
@@ -45,9 +44,11 @@ struct WorkoutSessionView: View {
   @State private var restSheetExerciseId: UUID?
   @State private var isCelebrating = false
   @State private var finishStats: WorkoutFinishStats?
+  @State private var workoutScene = CharacterArt.randomWorkoutScene()
   @State private var startSpeechToken = 0
   @State private var speechText = CharacterSpeechLine.start
   @State private var restPoseStartedAt: Date?
+  @State private var restPose = CharacterArt.rest
   @State private var didAnnounceStart = false
   @State private var exercisePageIndex = 0
   @State private var dockReps = 0
@@ -128,11 +129,6 @@ struct WorkoutSessionView: View {
     return currentPagedExercise != nil
   }
 
-  private var dockElapsed: String {
-    let total = max(0, Int(elapsed))
-    return String(format: "%d:%02d", total / 60, total % 60)
-  }
-
   private var dockBPM: String {
     guard let bpm = hkManager.heartRate, bpm > 0 else { return "—" }
     return "\(Int(bpm.rounded()))"
@@ -143,18 +139,31 @@ struct WorkoutSessionView: View {
     return "\(Int(kcal.rounded()))"
   }
 
-  private var dockRestLabel: String {
-    restTimer.isFinished ? "0:00" : restTimer.formattedTime
+  /// Live clock for celebration / speech — computed on demand, not ticked into `@State`.
+  private var currentElapsed: TimeInterval {
+    guard let start = sessionStartedAt
+      ?? hkManager.workoutStartDate
+      ?? store.activeSession?.startDate
+    else { return 0 }
+    return max(0, Date().timeIntervalSince(start))
   }
 
   var body: some View {
     ZStack {
-      sessionStack
+      // Remove the session entirely while celebrating so its ignoresSafeArea
+      // black can't sit under the home indicator.
+      if !isCelebrating {
+        sessionStack
+      }
+
       if isCelebrating, let finishStats {
-        WorkoutFinishCelebrationView(stats: finishStats, onDone: onComplete)
+        WorkoutFinishCelebrationView(stats: finishStats, onDone: onComplete) { title, artist in
+          store.setActiveSessionSong(title: title, artist: artist)
+        }
           .transition(.opacity)
       }
     }
+    .persistentSystemOverlays(.visible)
     .background {
       ScreenEdgeBackGesture(
         isEnabled: canEdgePop,
@@ -185,6 +194,7 @@ struct WorkoutSessionView: View {
           .environment(store)
       }
       .onAppear {
+        prewarmWorkoutCharacterGIFs(currentAsset: characterEnabled ? CharacterArt.home : nil)
         PhoneSyncService.shared.activate()
         hasWatch = PhoneSyncService.isWatchAvailable
         jumpToFirstIncompleteExercise()
@@ -192,7 +202,12 @@ struct WorkoutSessionView: View {
         if isStarted {
           beginTrackingClock()
           catchUpLiveStartRestIfNeeded()
+          WorkoutLiveActivityController.shared.ensureActivity(
+            routine: currentRoutine,
+            completed: liveCompletedCounts()
+          )
           publishLiveActivity()
+          pushLocalSession()
           if announceStart { speakStart() }
         }
       }
@@ -202,6 +217,10 @@ struct WorkoutSessionView: View {
           if isStarted {
             refreshElapsed()
             catchUpLiveStartRestIfNeeded()
+            WorkoutLiveActivityController.shared.ensureActivity(
+              routine: currentRoutine,
+              completed: liveCompletedCounts()
+            )
             publishLiveActivity()
           }
         }
@@ -209,7 +228,6 @@ struct WorkoutSessionView: View {
       .onReceive(NotificationCenter.default.publisher(for: .quickSetWatchAvailability)) { _ in
         hasWatch = PhoneSyncService.isWatchAvailable
       }
-      .onDisappear { elapsedTimer?.invalidate() }
       .onChange(of: restTimer.isFinished) { _, finished in
         if finished {
           pushLocalSession()
@@ -220,6 +238,10 @@ struct WorkoutSessionView: View {
             finishRestFlash()
           }
         }
+      }
+      .onChange(of: hkManager.heartRateZone) { _, _ in
+        guard isStarted else { return }
+        publishLiveActivity()
       }
       .alert("Start workout?", isPresented: $showStartWorkoutAlert) {
         Button("Start") { confirmStartAndRest() }
@@ -270,11 +292,13 @@ struct WorkoutSessionView: View {
       GeometryReader { geo in
         ScrollView {
           ZStack(alignment: .top) {
-            SessionStageBackdrop()
-              .frame(
-                width: geo.size.width,
-                height: sessionHeaderHeight + sessionCharacterHeight(in: geo.size.height) + 90
-              )
+            FocusedWorkoutChrome.screenBackground
+              .ignoresSafeArea()
+
+            SessionStageBackdrop(imageName: workoutScene)
+              .frame(maxWidth: .infinity)
+              .frame(height: FocusedWorkoutChrome.stageArtHeight)
+              .ignoresSafeArea(edges: .top)
 
             VStack(spacing: 0) {
               VStack(spacing: 0) {
@@ -284,13 +308,13 @@ struct WorkoutSessionView: View {
                   onEndSession: { confirmEndSession = true }
                 )
                 SessionLiveStats(
-                  elapsed: dockElapsed,
+                  startedAt: isStarted ? (sessionStartedAt ?? store.activeSession?.startDate) : nil,
                   bpm: dockBPM,
                   kcal: dockKCAL,
                   hasWatch: hasWatch
                 )
                 .padding(.top, 12)
-                .padding(.bottom, 16)
+                .padding(.bottom, 12)
               }
               .background {
                 LinearGradient(
@@ -307,12 +331,14 @@ struct WorkoutSessionView: View {
               SessionCharacterStage(
                 characterAsset: characterEnabled ? CharacterArt.home : nil,
                 restStartedAt: restPoseStartedAt,
+                restTimerActive: restTimer.isActive,
+                restPose: restPose,
                 speechToken: startSpeechToken,
                 speechText: speechText,
                 hp: sessionHP,
                 height: sessionCharacterHeight(in: geo.size.height)
               )
-              .padding(.bottom, -8)
+              .padding(.bottom, 8)
 
               ZStack(alignment: .top) {
                 FocusedExercisePager(count: max(pagedExercises.count, 1), index: $exercisePageIndex) { i in
@@ -410,7 +436,7 @@ struct WorkoutSessionView: View {
   private func pagerChevron(_ systemName: String, enabled: Bool, action: @escaping () -> Void) -> some View {
     Button(action: action) {
       Image(systemName: systemName)
-        .font(.system(size: 17, weight: .semibold))
+        .qsFont(17, weight: .semibold)
         .frame(width: 44, height: 44)
         .contentShape(Circle())
     }
@@ -425,7 +451,7 @@ struct WorkoutSessionView: View {
 
   private func focusedDockOverlay(bottomBleed: CGFloat, collapsedBottomPad: CGFloat) -> some View {
     SessionRestSheet(
-      restLabel: dockRestLabel,
+      timer: restTimer,
       restEpoch: restGeneration,
       zone: hkManager.heartRateZone,
       hasWatch: hasWatch,
@@ -455,19 +481,23 @@ struct WorkoutSessionView: View {
     if let exercise {
       VStack(spacing: 0) {
         VStack(spacing: 2) {
-          Text(exercise.name)
-            .font(.system(size: 40, weight: .bold))
-            .foregroundStyle(.white)
-            .lineLimit(1)
-            .minimumScaleFactor(0.6)
+          if let badge = supersetBadgeText(for: exercise) {
+            SessionSupersetTag(text: badge)
+              .padding(.bottom, 4)
+          }
+          SessionExerciseTitle(name: exercise.name) { newName in
+            var updated = exercise
+            updated.name = newName
+            saveExercise(updated)
+          }
           Text("\(pageIndex + 1) of \(max(pagedExercises.count, 1)) exercises")
-            .font(.system(size: 15, weight: .semibold))
+            .qsFont(15, weight: .semibold)
             .foregroundStyle(.white.opacity(0.72))
         }
         .multilineTextAlignment(.center)
         .frame(maxWidth: .infinity)
-        .padding(.horizontal, 64)
-        .padding(.top, 8)
+        .padding(.horizontal, 16)
+        .padding(.top, 0)
         .padding(.bottom, 8)
 
         SessionExerciseBoard(
@@ -486,9 +516,8 @@ struct WorkoutSessionView: View {
           }
         )
         .padding(.top, 4)
-        .padding(.bottom, 24)
+        .padding(.bottom, 16)
         .frame(maxWidth: .infinity)
-        .background(FocusedWorkoutChrome.screenBackground)
       }
       .frame(maxWidth: .infinity, alignment: .top)
     } else {
@@ -577,13 +606,13 @@ struct WorkoutSessionView: View {
       isStarted = true
     }
     sessionStartedAt = Date()
-    elapsed = 0
     if characterEnabled {
       speakStart()
     }
     onBegin()
     beginTrackingClock()
     publishLiveActivity()
+    pushLocalSession()
   }
 
   private func speakStart() {
@@ -593,8 +622,9 @@ struct WorkoutSessionView: View {
 
   private func speakLogSet() {
     guard characterEnabled else { return }
-    speechText = CharacterSpeechLine.logSet
+    speechText = CharacterSpeechLine.nextLogSetLine()
     startSpeechToken += 1
+    restPose = CharacterArt.nextRestPose()
     restPoseStartedAt = Date()
   }
 
@@ -616,8 +646,6 @@ struct WorkoutSessionView: View {
 
   private func endSession() {
     guard isStarted else { return }
-    elapsedTimer?.invalidate()
-    elapsedTimer = nil
     sessionStartedAt = nil
     restTimer.reset()
     phoneOwnsRest = false
@@ -702,13 +730,6 @@ struct WorkoutSessionView: View {
       ?? store.activeSession?.startDate
       ?? Date()
     sessionStartedAt = start
-    elapsed = max(0, Date().timeIntervalSince(start))
-    elapsedTimer?.invalidate()
-    let timer = Timer(timeInterval: 1, repeats: true) { _ in
-      elapsed = max(0, Date().timeIntervalSince(start))
-    }
-    RunLoop.main.add(timer, forMode: .common)
-    elapsedTimer = timer
     pushLocalSession()
   }
 
@@ -718,7 +739,6 @@ struct WorkoutSessionView: View {
       ?? store.activeSession?.startDate
     guard let start else { return }
     sessionStartedAt = start
-    elapsed = max(0, Date().timeIntervalSince(start))
   }
 
   // MARK: - Session logic (unchanged)
@@ -743,7 +763,8 @@ struct WorkoutSessionView: View {
       restExerciseId: restTimer.isActive ? activeRestExerciseId : nil,
       sentAt: Date(),
       restGeneration: restGeneration,
-      heartRate: hkManager.heartRate
+      heartRate: hkManager.heartRate,
+      workoutScene: workoutScene
     )
   }
 
@@ -830,8 +851,17 @@ struct WorkoutSessionView: View {
     restTimer.reset()
     phoneOwnsRest = false
     activeRestExerciseId = nil
+    markRestClearedLocally()
     pushLocalSession()
     publishLiveActivity()
+  }
+
+  /// A rest started on the Watch has a higher generation than this phone.
+  /// Clearing it with the phone's old generation looks stale, so the Watch
+  /// pushes the countdown straight back and Skip appears to do nothing.
+  private func markRestClearedLocally() {
+    restGeneration = max(restGeneration, lastAppliedRestGeneration) + 1
+    lastAppliedRestGeneration = restGeneration
   }
 
   private func pushLocalSession() {
@@ -942,6 +972,7 @@ struct WorkoutSessionView: View {
         }
       }
     }
+    markRestClearedLocally()
     pushLocalSession()
     publishLiveActivity()
   }
@@ -954,9 +985,11 @@ struct WorkoutSessionView: View {
   private func celebrateCompletion() {
     guard allSetsComplete, !isCelebrating else { return }
     finishStats = WorkoutFinishStats(
-      duration: elapsed,
+      duration: currentElapsed,
       activeCalories: hkManager.activeCalories,
-      averageHeartRate: hkManager.heartRate
+      averageHeartRate: hkManager.heartRate,
+      startedAt: sessionStartedAt,
+      workoutTitle: currentRoutine.name
     )
     withAnimation(.easeOut(duration: 0.12)) {
       isCelebrating = true
@@ -973,7 +1006,9 @@ struct WorkoutSessionView: View {
       restEndDate: rem.map { Date().addingTimeInterval($0) },
       restDuration: rem ?? 0,
       isResting: restTimer.isActive,
-      isRestFinished: restTimer.isFinished
+      isRestFinished: restTimer.isFinished,
+      restCaption: restTimer.isActive ? restKicker : nil,
+      heartRateZone: hkManager.heartRateZone
     )
   }
 
@@ -1001,6 +1036,9 @@ struct WorkoutSessionView: View {
 
   private func applyRemote(_ p: SessionSyncPayload) {
     guard p.routineId == routine.id else { return }
+    if let scene = p.workoutScene, !scene.isEmpty {
+      workoutScene = scene
+    }
     let remoteGen = p.restGeneration ?? 0
     let sentAt = p.sentAt ?? .distantPast
 
@@ -1047,12 +1085,6 @@ struct WorkoutSessionView: View {
       // Watch already at GO LIFT / idle — keep the panel.
     }
     publishLiveActivity()
-  }
-
-  private var formattedElapsed: String {
-    let m = Int(elapsed) / 60
-    let s = Int(elapsed) % 60
-    return String(format: "%d:%02d ELAPSED", m, s)
   }
 }
 
@@ -1123,7 +1155,7 @@ struct SessionExerciseBoard: View {
         }
       )
 
-      HStack(spacing: 8) {
+      HStack(spacing: 16) {
         SessionMetricTile(label: "REPS") {
           NumberPadTextField(text: repsText, keyboard: .numberPad, fontSize: 40)
         }
@@ -1135,7 +1167,7 @@ struct SessionExerciseBoard: View {
             showRestPicker = true
           } label: {
             Text("\(exercise.restSeconds)")
-              .font(.qsNumber(40, weight: .bold))
+              .qsNumberFont(40, weight: .bold)
               .foregroundStyle(.white)
               .frame(maxWidth: .infinity, maxHeight: .infinity)
           }
@@ -1222,6 +1254,8 @@ struct ExerciseCard: View {
   var onToggleSet: (_ index: Int, _ reps: Int, _ weightKg: Double) -> Void
   var onRemoveSet: (_ index: Int) -> Void = { _ in }
   var onApplyToAllSets: (_ reps: Int, _ weightKg: Double) -> Void = { _, _ in }
+  /// Routine preview only. Removes the whole exercise from the routine.
+  var onDeleteExercise: (() -> Void)? = nil
   var onSave: (ExerciseTemplate) -> Void
   var onDraftValues: ((_ reps: Int, _ weightKg: Double) -> Void)? = nil
 
@@ -1247,8 +1281,8 @@ struct ExerciseCard: View {
   private var fieldFill: Color { Color(white: 0.2) }
   private var isExpanded: Bool { locksExpanded || (isExpandedOverride ?? startsExpanded) }
   private var exerciseTitleFont: Font {
-    if largeExerciseTitle { return .system(size: 48, weight: .heavy) }
-    if !showsLogActions { return .system(size: 32, weight: .bold) }
+    if largeExerciseTitle { return .qsScaled(size: 48, weight: .heavy) }
+    if !showsLogActions { return .qsScaled(size: 32, weight: .bold) }
     return .title3.bold()
   }
   private var allowsNameEdit: Bool { !showsLogActions && !locksExpanded }
@@ -1503,6 +1537,9 @@ struct ExerciseCard: View {
       addSetButton
       restTimerRow
         .padding(.top, 8)
+      if let onDeleteExercise {
+        deleteExerciseButton(action: onDeleteExercise)
+      }
       if showsLogActions && !hidesBottomLogButton {
         bottomAction
           .padding(.top, 24)
@@ -1549,7 +1586,7 @@ struct ExerciseCard: View {
         logFromCollapsed()
       } label: {
         Text(restCountdown ?? "DONE")
-          .font(.qsNumber(15))
+          .qsNumberFont(15)
           .monospacedDigit()
           .foregroundStyle(.white)
           .padding(.horizontal, 16)
@@ -1607,7 +1644,7 @@ struct ExerciseCard: View {
         .tracking(0.7)
         .foregroundStyle(.secondary)
       Text(value)
-        .font(.qsNumber(22))
+        .qsNumberFont(22)
         .foregroundStyle(.white)
     }
   }
@@ -1724,7 +1761,7 @@ struct ExerciseCard: View {
           .buttonStyle(.plain)
         } else {
           Text("\(index + 1)")
-            .font(.qsNumber(14))
+            .qsNumberFont(14)
             .foregroundStyle(.white)
             .frame(width: 44, height: 44)
             .background(fieldFill)
@@ -1767,6 +1804,21 @@ struct ExerciseCard: View {
     }
   }
 
+  private func deleteExerciseButton(action: @escaping () -> Void) -> some View {
+    HStack {
+      Button(action: action) {
+        Image(systemName: "trash")
+          .font(.system(size: 13, weight: .bold))
+          .foregroundStyle(.white)
+          .frame(width: 32, height: 32)
+          .background(Color.white.opacity(0.14), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+      }
+      .buttonStyle(.plain)
+      .accessibilityLabel("Delete exercise")
+      Spacer(minLength: 0)
+    }
+  }
+
   private var restTimerRow: some View {
     HStack(alignment: .center, spacing: 8) {
       Image(systemName: "stopwatch.fill")
@@ -1781,7 +1833,7 @@ struct ExerciseCard: View {
         showRestPicker = true
       } label: {
         Text("\(exercise.restSeconds)s")
-          .font(.qsNumber(15))
+          .qsNumberFont(15)
           .foregroundStyle(.white)
           .padding(.horizontal, 12)
           .padding(.vertical, 6)
@@ -1835,10 +1887,10 @@ struct ExerciseCard: View {
       Image(systemName: "checkmark")
       Text("Completed")
     }
-    .font(.system(size: 20, weight: .black))
+    .qsFont(20, weight: .black)
     .foregroundStyle(.white)
     .frame(maxWidth: .infinity)
-    .frame(height: 56)
+    .frame(minHeight: 56)
     .background(Color.brand)
     .overlay(alignment: .bottom) {
       Color.black.opacity(0.25)
@@ -2160,7 +2212,7 @@ struct RestSheet: View {
       .padding(.bottom, compact ? 0 : 4)
 
       Text(timeLabel)
-        .font(.qsNumber(compact ? 56 : 88, weight: .black))
+        .qsNumberFont(compact ? 56 : 88, weight: .black)
         .fontWidth(.compressed)
         .monospacedDigit()
         .foregroundStyle(ink)
@@ -2401,12 +2453,160 @@ private struct ScreenEdgeBackGesture: UIViewRepresentable {
   }
 }
 
+/// SwiftUI `.lineSpacing` won't go negative on iOS, so wrap with Core Text
+/// and stack lines at -8. Size still tracks Dynamic Type.
+/// Tap to rename when `onRename` is set (focused session).
+private struct SessionSupersetTag: View {
+  var text: String
+
+  var body: some View {
+    HStack(spacing: 5) {
+      Image(systemName: "link")
+        .font(.caption2.weight(.black))
+      Text(text)
+        .font(.caption.bold())
+        .tracking(0.8)
+        .lineLimit(1)
+        .minimumScaleFactor(0.75)
+    }
+    .foregroundStyle(Color.brand)
+    .padding(.horizontal, 10)
+    .padding(.vertical, 5)
+    .background {
+      Capsule()
+        .fill(Color.brand.opacity(0.14))
+        .overlay {
+          Capsule().fill(Color.white.opacity(0.4))
+        }
+    }
+    .accessibilityElement(children: .ignore)
+    .accessibilityLabel(text)
+  }
+}
+
+private struct SessionExerciseTitle: View {
+  var name: String
+  var onRename: ((String) -> Void)? = nil
+
+  @ScaledMetric(relativeTo: .title) private var size: CGFloat = 32
+  @State private var width: CGFloat = 0
+  @State private var isEditing = false
+  @State private var draft = ""
+  @FocusState private var focused: Bool
+
+  var body: some View {
+    Group {
+      if isEditing, onRename != nil {
+        TextField("Exercise name", text: $draft)
+          .font(.system(size: size, weight: .bold).leading(.tight))
+          .multilineTextAlignment(.center)
+          .foregroundStyle(.white)
+          .focused($focused)
+          .submitLabel(.done)
+          .onSubmit { commitRename() }
+          .onChange(of: focused) { _, isFocused in
+            if !isFocused { commitRename() }
+          }
+          .padding(.horizontal, 12)
+          .padding(.vertical, 6)
+          .background(Color.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+      } else {
+        titleLabel
+          .contentShape(Rectangle())
+          .onTapGesture {
+            guard onRename != nil else { return }
+            draft = name
+            isEditing = true
+            focused = true
+          }
+      }
+    }
+    .onChange(of: name) { _, newName in
+      guard !isEditing else { return }
+      draft = newName
+    }
+    .accessibilityElement(children: .ignore)
+    .accessibilityLabel(name)
+    .accessibilityAddTraits(onRename == nil ? [] : .isButton)
+    .accessibilityHint(onRename == nil ? "" : "Double tap to rename")
+  }
+
+  private var titleLabel: some View {
+    let lines = width < 8
+      ? [name]
+      : Self.wrappedLines(name, width: width, size: size, limit: 2)
+    return VStack(alignment: .center, spacing: -8) {
+      ForEach(Array(lines.enumerated()), id: \.offset) { _, line in
+        Text(line)
+          .font(.system(size: size, weight: .bold).leading(.tight))
+          .multilineTextAlignment(.center)
+          .fixedSize(horizontal: false, vertical: true)
+          .frame(maxWidth: .infinity)
+      }
+    }
+    .foregroundStyle(.white)
+    .background {
+      GeometryReader { geo in
+        Color.clear.preference(key: SessionExerciseTitleWidthKey.self, value: geo.size.width)
+      }
+    }
+    .onPreferenceChange(SessionExerciseTitleWidthKey.self) { width = $0 }
+  }
+
+  private func commitRename() {
+    let trimmed = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+    isEditing = false
+    focused = false
+    guard let onRename else { return }
+    if trimmed.isEmpty {
+      draft = name
+      return
+    }
+    guard trimmed != name else { return }
+    onRename(trimmed)
+  }
+
+  private static func wrappedLines(_ text: String, width: CGFloat, size: CGFloat, limit: Int) -> [String] {
+    let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard !trimmed.isEmpty else { return [""] }
+    let base = CTFontCreateUIFontForLanguage(.system, size, nil)
+      ?? CTFontCreateWithName("Helvetica" as CFString, size, nil)
+    let font = CTFontCreateCopyWithSymbolicTraits(base, size, nil, .traitBold, .traitBold) ?? base
+    let attributed = NSAttributedString(string: trimmed, attributes: [.font: font])
+    let typesetter = CTTypesetterCreateWithAttributedString(attributed)
+    let ns = trimmed as NSString
+    var start = 0
+    var lines: [String] = []
+    while start < ns.length {
+      let count = CTTypesetterSuggestLineBreak(typesetter, start, Double(width))
+      guard count > 0 else { break }
+      var piece = ns.substring(with: NSRange(location: start, length: count))
+        .trimmingCharacters(in: .whitespacesAndNewlines)
+      start += count
+      if lines.count == limit - 1, start < ns.length {
+        piece += "…"
+        lines.append(piece)
+        break
+      }
+      if !piece.isEmpty { lines.append(piece) }
+    }
+    return lines.isEmpty ? [trimmed] : lines
+  }
+}
+
+private struct SessionExerciseTitleWidthKey: PreferenceKey {
+  static var defaultValue: CGFloat = 0
+  static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
+    value = max(value, nextValue())
+  }
+}
+
 #if DEBUG
 private enum WorkoutSessionPreviewData {
   static let routine = WorkoutRoutine(
     name: "Legs",
     exercises: [
-      ExerciseTemplate(name: "Squat", targetSets: 3, targetReps: 10, targetWeightKg: 60, restSeconds: 90),
+      ExerciseTemplate(name: "Incline Bench Press with Barbells", targetSets: 3, targetReps: 10, targetWeightKg: 60, restSeconds: 90),
       ExerciseTemplate(name: "RDL", targetSets: 3, targetReps: 10, targetWeightKg: 16, restSeconds: 90),
       ExerciseTemplate(name: "Leg Press", targetSets: 3, targetReps: 12, targetWeightKg: 80, restSeconds: 90),
       ExerciseTemplate(name: "Walking Lunge", targetSets: 3, targetReps: 12, targetWeightKg: 16, restSeconds: 60),

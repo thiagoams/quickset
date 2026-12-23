@@ -1247,6 +1247,7 @@ struct FreakPackLabView: View {
           .padding(.top, 12)
 
           Toggle("Unlocked", isOn: $unlocked)
+            .tint(.green)
             .padding(.horizontal, 16)
           Button("Test spin") { spinRequest += 1 }
             .buttonStyle(.bordered)
@@ -1287,6 +1288,7 @@ struct FreakPackLabView: View {
           }
           group("Foil/Prism") {
             Toggle("Shader foil", isOn: $store.tuning.useShaderFoil)
+              .tint(.green)
             slider("Foil strength", value: $store.tuning.foilStrength, range: 0...2, fallback: FreakPackTuning.defaults.foilStrength)
             slider("Prism opacity", value: $store.tuning.prismOpacity, range: 0...1, fallback: FreakPackTuning.defaults.prismOpacity)
             slider("Prism rotation", value: $store.tuning.prismRotationFactor, range: 0...60, fallback: FreakPackTuning.defaults.prismRotationFactor)
@@ -1336,11 +1338,15 @@ struct FreakPackLabView: View {
     .toolbar {
       ToolbarItem(placement: .topBarLeading) {
         Button("Replay", action: replay)
+          .foregroundStyle(.white)
       }
       ToolbarItemGroup(placement: .topBarTrailing) {
         Button("Reset all") { store.reset() }
+          .foregroundStyle(.white)
         Button("Copy as Swift", action: copySwift)
+          .foregroundStyle(.white)
         Button("Copy JSON", action: copyJSON)
+          .foregroundStyle(.white)
       }
     }
     .onAppear {

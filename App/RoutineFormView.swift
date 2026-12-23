@@ -52,13 +52,15 @@ struct RoutineFormView: View {
           } label: {
             Image(systemName: "chevron.left")
           }
+          .foregroundStyle(.white)
           .accessibilityLabel("Back")
         }
         ToolbarItem(placement: .confirmationAction) {
           Button("Save") { save() }
             .buttonStyle(.glassProminent)
             .buttonBorderShape(.roundedRectangle(radius: 20))
-            .tint(.brand)
+            .tint(.white)
+            .foregroundStyle(.white)
             .disabled(!canSave)
         }
       }
@@ -119,7 +121,7 @@ struct RoutineFormView: View {
         title: "Add Exercise",
         systemImage: "plus",
         tint: Color(white: 0.17),
-        ink: Color.brand
+        ink: .white
       ) {
         withAnimation {
           exercises.append(ExerciseTemplate(name: ""))
@@ -240,7 +242,7 @@ struct RoutineFormView: View {
         HStack(spacing: 6) {
           Image(systemName: "link")
             .font(.caption.weight(.bold))
-            .foregroundStyle(Color.brand)
+            .foregroundStyle(.white)
           Text("Superset")
             .font(.caption.bold())
             .foregroundStyle(.white)
@@ -334,11 +336,18 @@ struct RoutineFormView: View {
 
 // MARK: - Exercise card
 
-private struct ExerciseEditorCard: View {
+struct ExerciseEditorCard: View {
+  struct InlineReordering {
+    let up: (() -> Void)?
+    let down: (() -> Void)?
+  }
+
   @Binding var exercise: ExerciseTemplate
   var onDelete: () -> Void
-  var onMoveFrom: (String) -> Void
+  var onMoveFrom: ((String) -> Void)? = nil
   var onNameFocused: () -> Void = {}
+  var inlineReordering: InlineReordering?
+  var focusNameOnAppear = false
 
   @AppStorage(AppPreferenceKey.measurementSystem) private var measurementSystemRaw = MeasurementSystem.metric.rawValue
   @State private var showRestPicker = false
@@ -346,6 +355,7 @@ private struct ExerciseEditorCard: View {
   @State private var repsBySet: [Int] = []
   @State private var weightKgBySet: [Double] = []
   @State private var weightInput: [String] = []
+  @State private var restInput = ""
   @State private var applySourceSet: Int?
   @FocusState private var nameFocused: Bool
 
@@ -353,26 +363,45 @@ private struct ExerciseEditorCard: View {
     MeasurementSystem(rawValue: measurementSystemRaw) ?? .metric
   }
   private var fieldFill: Color { Color(white: 0.2) }
+  private var isInline: Bool { inlineReordering != nil }
+  private var inlineFieldFill: Color { .white.opacity(0.055) }
+  private static let inlineSetSpacing: CGFloat = 12
 
   var body: some View {
-    VStack(alignment: .leading, spacing: 14) {
+    VStack(alignment: .leading, spacing: isInline ? 16 : 14) {
       titleRow
-      setTable
-      addSetButton
-      restTimerRow
+      if let inlineReordering {
+        VStack(spacing: 12) {
+          setTable
+          inlineAddSetButton
+          Divider()
+          inlineRestTimerRow
+          Divider()
+          inlineActions(inlineReordering)
+        }
+        .padding(.horizontal, 8)
+      } else {
+        setTable
+        addSetButton
+        restTimerRow
+      }
     }
-    .padding(16)
+    .padding(isInline ? 0 : 16)
     .background(
-      Color(white: isDropTarget ? 0.18 : 0.12),
+      isInline ? Color.clear : Color(white: isDropTarget ? 0.18 : 0.12),
       in: RoundedRectangle(cornerRadius: 16, style: .continuous)
     )
-    .onAppear { syncDrafts() }
+    .onAppear {
+      syncDrafts()
+      restInput = "\(exercise.restSeconds)"
+      if focusNameOnAppear { nameFocused = true }
+    }
     .onChange(of: exercise.targetSets) { _, _ in syncDrafts() }
     .dropDestination(for: String.self) { items, _ in
-      guard let id = items.first else { return false }
+      guard let onMoveFrom, let id = items.first else { return false }
       onMoveFrom(id)
       return true
-    } isTargeted: { isDropTarget = $0 }
+    } isTargeted: { isDropTarget = onMoveFrom != nil && $0 }
     .sheet(isPresented: $showRestPicker) {
       RestDurationPickerSheet(seconds: exercise.restSeconds) { value in
         exercise.restSeconds = value
@@ -382,40 +411,10 @@ private struct ExerciseEditorCard: View {
 
   private var titleRow: some View {
     VStack(alignment: .leading, spacing: 10) {
-      HStack {
-        Button(role: .destructive, action: onDelete) {
-          Image(systemName: "minus.circle.fill")
-            .font(.title2)
-            .foregroundStyle(.red)
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel("Delete exercise")
-
-        Spacer()
-
-        Image(systemName: "line.3.horizontal")
-          .font(.title3.weight(.semibold))
-          .foregroundStyle(.white.opacity(0.55))
-          .padding(.vertical, 8)
-          .padding(.horizontal, 4)
-          .contentShape(Rectangle())
-          .draggable(exercise.id.uuidString)
-          .accessibilityLabel("Reorder exercise")
+      if !isInline {
+        exerciseActions
       }
-
-      TextField("Exercise name", text: $exercise.name)
-        .qsFont(32, weight: .bold)
-        .foregroundStyle(.white)
-        .padding(.horizontal, 16)
-        .padding(.vertical, 14)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(fieldFill, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-        .focused($nameFocused)
-        .textInputAutocapitalization(.words)
-        .autocorrectionDisabled()
-        .onChange(of: nameFocused) { _, focused in
-          if focused { onNameFocused() }
-        }
+      nameField
 
       if nameFocused, !nameSuggestions.isEmpty {
         suggestionList
@@ -424,6 +423,75 @@ private struct ExerciseEditorCard: View {
           .id("exercise-suggest-\(exercise.id.uuidString)")
       }
     }
+  }
+
+  private var nameField: some View {
+    TextField("Exercise name", text: $exercise.name, axis: isInline ? .vertical : .horizontal)
+      .font(isInline ? .subheadline.bold() : .qsScaled(size: 32, weight: .bold))
+      .foregroundStyle(.white)
+      .padding(.horizontal, isInline ? 12 : 16)
+      .padding(.vertical, isInline ? 8 : 14)
+      .frame(maxWidth: .infinity, minHeight: isInline ? 44 : nil, alignment: .leading)
+      .background(isInline ? inlineFieldFill : fieldFill, in: .rect(cornerRadius: isInline ? 12 : 14))
+      .focused($nameFocused)
+      .textInputAutocapitalization(.words)
+      .autocorrectionDisabled()
+      .onChange(of: nameFocused) { _, focused in
+        if focused { onNameFocused() }
+      }
+  }
+
+  private var deleteButton: some View {
+    Button(role: .destructive, action: onDelete) {
+      Label("Delete exercise", systemImage: isInline ? "trash.fill" : "minus.circle.fill")
+        .labelStyle(.iconOnly)
+        .font(.body.weight(.semibold))
+        .foregroundStyle(.red)
+        .frame(width: 44, height: 44)
+        .contentShape(.rect)
+    }
+    .buttonStyle(.plain)
+  }
+
+  private func inlineActions(_ reordering: InlineReordering) -> some View {
+    HStack(spacing: 40) {
+      moveButton("Move exercise up", image: "arrow.up", action: reordering.up)
+      moveButton("Move exercise down", image: "arrow.down", action: reordering.down)
+      Spacer(minLength: 0)
+      deleteButton
+    }
+    .padding(.horizontal, -4)
+  }
+
+  private var exerciseActions: some View {
+    HStack(spacing: 4) {
+      deleteButton
+      Spacer()
+
+      Image(systemName: "line.3.horizontal")
+        .font(.title3.weight(.semibold))
+        .foregroundStyle(.white.opacity(0.55))
+        .padding(.vertical, 8)
+        .padding(.horizontal, 4)
+        .contentShape(Rectangle())
+        .draggable(exercise.id.uuidString)
+        .accessibilityLabel("Reorder exercise")
+    }
+  }
+
+  private func moveButton(_ title: String, image: String, action: (() -> Void)?) -> some View {
+    Button {
+      action?()
+    } label: {
+      Label(title, systemImage: image)
+        .labelStyle(.iconOnly)
+        .font(.body.weight(.semibold))
+        .frame(width: 44, height: 44)
+        .contentShape(.rect)
+    }
+    .buttonStyle(.plain)
+    .disabled(action == nil)
+    .opacity(action == nil ? 0.4 : 1)
   }
 
   private var isSuggestionPeek: Bool {
@@ -480,11 +548,17 @@ private struct ExerciseEditorCard: View {
   }
 
   private var setTable: some View {
-    VStack(spacing: 8) {
-      HStack(spacing: 8) {
-        columnHeader("SET", width: 44)
-        columnHeader("REPS")
-        columnHeader(measurementSystem.weightLabel)
+    VStack(spacing: isInline ? 4 : 8) {
+      if isInline {
+        inlineSetColumns(Text("Set"), Text("reps"), Text(measurementSystem.weightLabel.lowercased()))
+          .font(.subheadline.bold())
+          .foregroundStyle(.secondary)
+      } else {
+        HStack(spacing: 8) {
+          columnHeader("SET", width: 44)
+          columnHeader("REPS")
+          columnHeader(measurementSystem.weightLabel)
+        }
       }
 
       List {
@@ -492,7 +566,12 @@ private struct ExerciseEditorCard: View {
           switch row {
           case .set(let index):
             setRow(index: index)
-              .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
+              .listRowInsets(EdgeInsets(
+                top: isInline ? 0 : 4,
+                leading: 0,
+                bottom: isInline ? inlineSetBottomSpacing(at: index) : 4,
+                trailing: 0
+              ))
               .listRowSeparator(.hidden)
               .listRowBackground(Color.clear)
               .swipeActions(edge: .trailing, allowsFullSwipe: true) {
@@ -500,8 +579,9 @@ private struct ExerciseEditorCard: View {
                   Button(role: .destructive) {
                     removeSet(at: index)
                   } label: {
-                    Label("Delete", systemImage: "trash")
+                    Label("Delete", systemImage: isInline ? "trash.fill" : "trash")
                   }
+                  .tint(.red)
                 }
               }
           case .apply(let index):
@@ -542,7 +622,24 @@ private struct ExerciseEditorCard: View {
   }
 
   private var tableHeight: CGFloat {
-    CGFloat(setCount) * 56 + (applySourceSet == nil ? 0 : 36)
+    CGFloat(setCount) * (isInline ? 44 : 56) + (applySourceSet == nil ? 0 : 36)
+      + (isInline ? CGFloat(setCount - 1) * Self.inlineSetSpacing : 0)
+  }
+
+  private func inlineSetBottomSpacing(at index: Int) -> CGFloat {
+    index < setCount - 1 ? Self.inlineSetSpacing : 0
+  }
+
+  private func inlineSetColumns<Index: View, Reps: View, Weight: View>(
+    _ index: Index, _ reps: Reps, _ weight: Weight
+  ) -> some View {
+    HStack(spacing: 0) {
+      index.frame(width: 44, alignment: .leading)
+      Spacer(minLength: 8)
+      reps.frame(width: 64, alignment: .leading)
+      Spacer(minLength: 8).frame(maxWidth: 52)
+      weight.frame(width: 64, alignment: .leading)
+    }
   }
 
   private func columnHeader(_ title: String, width: CGFloat? = nil) -> some View {
@@ -555,16 +652,24 @@ private struct ExerciseEditorCard: View {
   }
 
   private func setRow(index: Int) -> some View {
-    HStack(spacing: 8) {
-      Text("\(index + 1)")
-        .qsNumberFont(14)
-        .foregroundStyle(.white)
-        .frame(width: 44, height: 44)
-        .background(fieldFill)
-        .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+    let reps = numberField(text: repsText(at: index), keyboard: .numberPad)
+      .accessibilityLabel("Reps for set \(index + 1)")
+    let weight = numberField(text: weightText(at: index), keyboard: .decimalPad, index: index)
+      .accessibilityLabel("Weight for set \(index + 1)")
 
-      numberField(text: repsText(at: index), keyboard: .numberPad)
-      numberField(text: weightText(at: index), keyboard: .decimalPad, index: index)
+    return Group {
+      if isInline {
+        inlineSetColumns(Text("\(index + 1)").font(.subheadline.bold().monospacedDigit()), reps, weight)
+      } else {
+        HStack(spacing: 8) {
+          Text("\(index + 1)")
+            .qsNumberFont(14)
+            .frame(width: 44, height: 44)
+            .background(fieldFill, in: .rect(cornerRadius: 8))
+          reps
+          weight
+        }
+      }
     }
   }
 
@@ -572,6 +677,9 @@ private struct ExerciseEditorCard: View {
     NumberPadTextField(
       text: text,
       keyboard: keyboard,
+      fontSize: isInline ? 15 : 17,
+      maximumFontSize: isInline ? 17 : nil,
+      minimumHeight: isInline ? 44 : nil,
       onEditingChanged: { editing in
         guard let index, !editing else { return }
         if weightInput.indices.contains(index), weightKgBySet.indices.contains(index) {
@@ -582,9 +690,48 @@ private struct ExerciseEditorCard: View {
         }
       }
     )
-    .padding(.vertical, 12)
-    .frame(maxWidth: .infinity, minHeight: 22)
-    .background(fieldFill, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+    .frame(height: isInline ? 44 : nil)
+    .padding(.vertical, isInline ? 0 : 12)
+    .frame(maxWidth: .infinity, minHeight: isInline ? 44 : 22)
+    .background(isInline ? inlineFieldFill : fieldFill, in: .rect(cornerRadius: isInline ? 8 : 10))
+  }
+
+  private var inlineAddSetButton: some View {
+    Button(action: addSet) {
+      Label("Add Set", systemImage: "plus")
+        .font(.subheadline.bold())
+        .foregroundStyle(.white)
+        .frame(maxWidth: .infinity, minHeight: 44)
+        .background(inlineFieldFill, in: .rect(cornerRadius: 12))
+        .contentShape(.rect)
+    }
+    .buttonStyle(.plain)
+    .disabled(exercise.targetSets >= 20)
+  }
+
+  private var inlineRestTimerRow: some View {
+    HStack(spacing: 8) {
+      Label {
+        Text("Rest timer")
+      } icon: {
+        Image(systemName: "timer")
+          .font(.title3.weight(.semibold))
+      }
+      Spacer(minLength: 0)
+      HStack(spacing: 0) {
+        NumberPadTextField(text: restSecondsText, keyboard: .numberPad, fontSize: 15, maximumFontSize: 17, minimumHeight: 44) { editing in
+          if !editing { restInput = "\(exercise.restSeconds)" }
+        }
+        .accessibilityLabel("Rest in seconds")
+        .frame(width: 44, height: 44)
+        Text("s")
+          .padding(.leading, -4)
+          .padding(.trailing, 12)
+          .accessibilityHidden(true)
+      }
+      .background(.white.opacity(0.09), in: .capsule)
+    }
+    .font(.subheadline.bold())
   }
 
   private var addSetButton: some View {
@@ -597,7 +744,7 @@ private struct ExerciseEditorCard: View {
         HStack(spacing: 4) {
           Image(systemName: "plus")
             .font(.body.weight(.bold))
-            .foregroundStyle(Color.brand)
+            .foregroundStyle(.white)
           Text("Add Set")
             .font(.body.bold())
             .foregroundStyle(.white)
@@ -638,6 +785,18 @@ private struct ExerciseEditorCard: View {
     .padding(.horizontal, 12)
     .padding(.vertical, 10)
     .background(fieldFill, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+  }
+
+  private var restSecondsText: Binding<String> {
+    Binding(
+      get: { restInput },
+      set: { text in
+        restInput = text
+        if let seconds = Int(text) {
+          exercise.restSeconds = min(600, max(0, seconds))
+        }
+      }
+    )
   }
 
   private func repsText(at index: Int) -> Binding<String> {

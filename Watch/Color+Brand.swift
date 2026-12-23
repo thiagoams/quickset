@@ -366,6 +366,40 @@ struct SessionSetMark: View {
   }
 }
 
+/// Heart that beats at the given BPM. Holds still with Reduce Motion and on a
+/// dimmed Always On display.
+struct BeatingHeart: View {
+  var bpm: Double?
+  var size: CGFloat
+
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
+  @Environment(\.isLuminanceReduced) private var isLuminanceReduced
+  @State private var isBeating = false
+
+  /// Seconds per beat, in steps of 10 BPM so a new sample rarely restarts the loop.
+  private var interval: Double? {
+    guard !reduceMotion, !isLuminanceReduced, let bpm, bpm.isFinite, bpm >= 30 else { return nil }
+    return 60 / (min(bpm, 220) / 10).rounded() / 10
+  }
+
+  var body: some View {
+    Image(systemName: "heart.fill")
+      .font(.system(size: size, weight: .black))
+      .scaleEffect(isBeating ? 1.18 : 1)
+      .accessibilityHidden(true)
+      .task(id: interval) {
+        isBeating = false
+        guard let interval else { return }
+        while !Task.isCancelled {
+          withAnimation(.easeOut(duration: 0.12)) { isBeating = true }
+          try? await Task.sleep(for: .seconds(0.12))
+          withAnimation(.easeIn(duration: 0.18)) { isBeating = false }
+          try? await Task.sleep(for: .seconds(interval - 0.12))
+        }
+      }
+  }
+}
+
 struct SessionSetCircles: View {
   var count: Int
   var completed: Int

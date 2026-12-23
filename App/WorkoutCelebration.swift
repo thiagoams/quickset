@@ -540,12 +540,13 @@ struct WorkoutFinishFiscalNote: View {
       Spacer()
       Button(action: { onAddSong?() }) {
         Label("Add Song", systemImage: "music.note")
-          .font(.system(size: 17, weight: .semibold, design: .rounded))
+          .font(.system(size: 15, weight: .semibold, design: .rounded))
       }
-      .buttonStyle(.glassProminent)
+      .buttonStyle(.glass)
       .buttonBorderShape(.capsule)
-      .tint(Color.brand)
-      .foregroundStyle(.white)
+      .controlSize(.small)
+      .tint(.white)
+      .foregroundStyle(.black)
       Spacer()
     }
   }
@@ -740,6 +741,41 @@ struct CassetteTapeLabel: View {
   }
 }
 
+private struct CelebrationScrollMetrics: Equatable {
+  var offset: CGFloat = 0
+  var contentHeight: CGFloat = 0
+  var containerHeight: CGFloat = 0
+
+  var overflows: Bool { contentHeight > containerHeight + 1 }
+}
+
+/// Stays on screen while the celebration content is taller than the viewport.
+/// The system indicator hides itself on iOS, which made the extra content easy to miss.
+private struct CelebrationScrollBar: View {
+  var metrics: CelebrationScrollMetrics
+
+  var body: some View {
+    GeometryReader { geo in
+      let track = geo.size.height
+      let visible = metrics.contentHeight > 0
+        ? min(1, metrics.containerHeight / metrics.contentHeight)
+        : 1
+      let thumb = max(36, track * visible)
+      let travel = max(0, metrics.contentHeight - metrics.containerHeight)
+      let progress = travel > 0 ? min(1, max(0, metrics.offset / travel)) : 0
+      Capsule()
+        .fill(.white.opacity(0.55))
+        .frame(width: 3, height: thumb)
+        .offset(y: progress * max(0, track - thumb))
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+    }
+    .frame(width: 3)
+    .opacity(metrics.overflows ? 1 : 0)
+    .allowsHitTesting(false)
+    .accessibilityHidden(true)
+  }
+}
+
 /// Sawtooth tear at the bottom of a receipt / fiscal note.
 private struct ReceiptTearShape: Shape {
   var teeth: Int = 22
@@ -871,15 +907,15 @@ struct WorkoutFinishCelebrationView: View {
   @State private var restState = false
   @State private var settledJump = false
   @State private var runTask: Task<Void, Never>?
+  @State private var celebrationScroll = CelebrationScrollMetrics()
 
   private static let headlineLine1 = "YOU DID"
   private static let headlineLine2 = "THE THING."
 
   var body: some View {
     ZStack {
-      // Fill under the status bar, but stay out of the home-indicator strip.
       FocusedWorkoutChrome.screenBackground
-        .ignoresSafeArea(edges: [.top, .horizontal])
+        .ignoresSafeArea()
         .onTapGesture { skipToRest() }
 
       if let confettiLaunchedAt {
@@ -889,29 +925,28 @@ struct WorkoutFinishCelebrationView: View {
           tuning: .finish,
           paused: confettiPaused
         )
-        .ignoresSafeArea(edges: [.top, .horizontal])
+        .ignoresSafeArea()
         .allowsHitTesting(false)
       }
 
       shockwaveRing
 
-      // Laid out in the safe area — clears Dynamic Island / status bar.
+      // Top stays in the safe area so the headline clears the status bar.
+      // Bottom extends through the home-indicator strip.
       content
         .padding(.top, 16)
         .offset(x: shakeX)
 
       Color.white
         .opacity(flashOpacity * 0.25)
-        .ignoresSafeArea(edges: [.top, .horizontal])
+        .ignoresSafeArea()
         .allowsHitTesting(false)
     }
     .frame(maxWidth: .infinity, maxHeight: .infinity)
-    .background(Color.clear)
-    .background(ClearHostingBackground())
+    .background(FocusedWorkoutChrome.screenBackground.ignoresSafeArea())
     .persistentSystemOverlays(.visible)
     .onAppear {
       WorkoutCelebration.playFinishImpact()
-      WindowChromeClearer.clearOpaqueBackgrounds()
       runTask = Task { @MainActor in await run() }
     }
     .onDisappear { runTask?.cancel() }
@@ -959,8 +994,8 @@ struct WorkoutFinishCelebrationView: View {
               .buttonBorderShape(.capsule)
               .buttonSizing(.flexible)
               .controlSize(.large)
-              .tint(Color.brand)
-              .foregroundStyle(.white)
+              .tint(FocusedWorkoutChrome.liftGreen)
+              .foregroundStyle(.black)
 
               Button(action: shareCard) {
                 Label("Share the pain", systemImage: "square.and.arrow.up")
@@ -970,16 +1005,33 @@ struct WorkoutFinishCelebrationView: View {
               .buttonBorderShape(.capsule)
               .buttonSizing(.flexible)
               .controlSize(.large)
-              .tint(Color.brand)
+              .tint(.white)
               .foregroundStyle(.white)
             }
             #endif
           }
           .frame(maxWidth: .infinity)
+          .padding(.horizontal, 24)
           .padding(.bottom, 8)
+          .safeAreaPadding(.bottom)
         }
         .scrollIndicators(.hidden)
         .scrollBounceBehavior(.basedOnSize)
+        .onScrollGeometryChange(for: CelebrationScrollMetrics.self) { geometry in
+          CelebrationScrollMetrics(
+            offset: geometry.contentOffset.y + geometry.contentInsets.top,
+            contentHeight: geometry.contentSize.height,
+            containerHeight: geometry.containerSize.height
+          )
+        } action: { _, metrics in
+          celebrationScroll = metrics
+        }
+        .overlay(alignment: .trailing) {
+          CelebrationScrollBar(metrics: celebrationScroll)
+            .padding(.trailing, 6)
+            .padding(.vertical, 10)
+        }
+        .ignoresSafeArea(edges: .bottom)
         .transition(.opacity)
       } else {
         VStack(spacing: 0) {
@@ -999,9 +1051,9 @@ struct WorkoutFinishCelebrationView: View {
         }
       }
     }
-    .padding(.horizontal, 24)
+    .padding(.horizontal, restState ? 0 : 24)
     .padding(.top, 4)
-    .padding(.bottom, 8)
+    .padding(.bottom, restState ? 0 : 8)
   }
 
   private var headlineBlock: some View {

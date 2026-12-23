@@ -194,6 +194,12 @@ final class WatchSyncService: NSObject, WCSessionDelegate {
     if let weeklySessions = dict["qsWeeklySessionCount"] as? Int {
       UserDefaults.standard.set(max(0, weeklySessions), forKey: AppPreferenceKey.weeklySessionCount)
     }
+    if let intelligentRest = dict["qsIntelligentRest"] as? Bool {
+      UserDefaults.standard.set(intelligentRest, forKey: AppPreferenceKey.intelligentRestEnabled)
+    }
+    if let debugHeartZones = dict["qsDebugHeartZones"] as? Bool {
+      UserDefaults.standard.set(debugHeartZones, forKey: HeartRateZoneDebug.cyclingStorageKey)
+    }
     if let data = dict["qsRoutines"] as? Data {
       applyRoutinesData(data)
     }

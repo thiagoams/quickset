@@ -3,6 +3,11 @@ import UIKit
 
 enum FocusedWorkoutChrome {
   static let screenBackground = Color(red: 10 / 255, green: 11 / 255, blue: 14 / 255)
+  static let sessionBackground = Color(red: 16 / 255, green: 17 / 255, blue: 22 / 255)
+  static let sessionCellFill = Color(red: 29 / 255, green: 30 / 255, blue: 34 / 255)
+  /// Metric field on the exercise card. Lighter than `sessionCellFill` so the rounded well stays visible.
+  static let sessionFieldFill = Color(red: 42 / 255, green: 42 / 255, blue: 45 / 255)
+  static let sessionMint = Color(red: 112 / 255, green: 250 / 255, blue: 167 / 255)
   /// Workout lift chrome — Figma #00FFA1.
   static let liftGreen = Color(red: 0, green: 1, blue: 161 / 255)
   static let hpFill = Color.brandYellow
@@ -37,17 +42,12 @@ enum FocusedWorkoutChrome {
     )
   }
 
-  /// Grabber 13 + 6 + caption 18 + 6 + timer 98 + 6 + skip 56 + 16.
-  static let restSheetExpandedHeight: CGFloat = 219
+  /// Onboarding uses a larger timer in its guided demo.
   static let restTimerExpandedSize: CGFloat = 98
-  static let restTimerCollapsedSize: CGFloat = 32
   static let restSheetStackGap: CGFloat = 6
   static let restSheetBottomInset: CGFloat = 16
-  static let restCollapsedPillHeight: CGFloat = 68
   static let restCollapsedButtonHeight: CGFloat = 56
-  static let restCollapsedPillInset: CGFloat = 6
   static let restCollapsedHorizontalPad: CGFloat = 16
-  static let restCollapsedBottomPad: CGFloat = 32
   static let restSheetSpring = Animation.spring(response: 0.34, dampingFraction: 0.86)
   static let restSkipSnap = Animation.snappy(duration: 0.16, extraBounce: 0)
 }
@@ -74,36 +74,39 @@ private extension View {
 /// Rest overlay: expanded card morphs into the floating Skip Rest capsule.
 struct SessionRestSheet: View {
   @Bindable var timer: RestTimerManager
+  /// Set while Intelligent Rest follows the heart: BPM and zone replace the countdown.
+  var round: IntelligentRestRound?
   var restEpoch: UInt64 = 0
   var zone: HeartRateZone?
   var hasWatch: Bool = true
   var bottomBleed: CGFloat = 0
-  /// Distance from the overlay bottom to the Log Set button center, minus half the pill.
-  var collapsedBottomPad: CGFloat = 32
+  /// Both versions of Skip Rest share Log Set's vertical center.
+  var buttonCenterFromBottom: CGFloat?
+  var expansionRequest = 0
   var caption: String = RestTimerCopy.plain
   var onSkipRest: () -> Void
 
   @EnvironmentObject private var hkManager: HealthKitManager
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
   @State private var expand: CGFloat = 1
   @State private var dragOrigin: CGFloat = 1
   @State private var collapsingAway = false
-  @ScaledMetric(relativeTo: .largeTitle) private var restSheetExpandedHeight: CGFloat = 219
-  @ScaledMetric(relativeTo: .largeTitle) private var restTimerExpandedSize: CGFloat = 98
-  @ScaledMetric(relativeTo: .title) private var restTimerCollapsedSize: CGFloat = 32
+  @ScaledMetric(relativeTo: .largeTitle) private var restTimerExpandedSize: CGFloat = 52
+  @ScaledMetric(relativeTo: .title) private var restTimerCollapsedSize: CGFloat = 28
   @ScaledMetric(relativeTo: .caption) private var restCaptionHeight: CGFloat = 18
   @ScaledMetric(relativeTo: .headline) private var restSkipHeight: CGFloat = 56
 
   private var restLabel: String {
-    timer.isFinished ? "0:00" : timer.formattedTime
+    if round != nil { return hkManager.heartRate.map { "\(Int(min($0, 300).rounded()))" } ?? "--" }
+    return timer.isFinished ? "0:00" : timer.formattedTime
+  }
+
+  private var restCaption: String {
+    guard round != nil else { return caption }
+    return ["RECOVERING", resolvedZone?.title].compactMap(\.self).joined(separator: " · ")
   }
 
   private var progress: CGFloat { min(1, max(0, expand)) }
-
-  private var travel: CGFloat {
-    restSheetExpandedHeight
-      - FocusedWorkoutChrome.restCollapsedPillHeight
-      - FocusedWorkoutChrome.restCollapsedBottomPad
-  }
 
   private var resolvedZone: HeartRateZone? { hkManager.heartRateZone ?? zone }
   private var fill: Color { resolvedZone?.restColor ?? .brand }
@@ -112,11 +115,17 @@ struct SessionRestSheet: View {
 
   var body: some View {
     let progress = self.progress
-    let pill = FocusedWorkoutChrome.restCollapsedPillHeight
     let home = max(bottomBleed, FocusedWorkoutChrome.homeIndicatorHeight)
-    let height = pill + (restSheetExpandedHeight + home - pill) * progress
+    let pill = restSkipHeight + 12
+    let centerFromBottom = max(
+      pill / 2,
+      buttonCenterFromBottom ?? (home + FocusedWorkoutChrome.restSheetBottomInset + restSkipHeight / 2)
+    )
+    let collapsedPad = centerFromBottom - pill / 2
+    let expandedHeight = centerFromBottom + restSkipHeight / 2 + restTimerExpandedSize + restCaptionHeight + 44
+    let height = pill + (expandedHeight - pill) * progress
     let hPad = FocusedWorkoutChrome.restCollapsedHorizontalPad * (1 - progress)
-    let bPad = max(0, collapsedBottomPad) * (1 - progress)
+    let bPad = collapsedPad * (1 - progress)
     let rTop: CGFloat = 24 + 10 * (1 - progress)
     let rBottom: CGFloat = 34 * (1 - progress)
     let shape = UnevenRoundedRectangle(
@@ -135,12 +144,10 @@ struct SessionRestSheet: View {
       GeometryReader { geo in
         let w = geo.size.width
         let h = geo.size.height
-        let insetX = 6 + 10 * progress
-        let insetBottom = 6 + (FocusedWorkoutChrome.restSheetBottomInset - 6 + home) * progress
-        let timerSlot: CGFloat = 100
+        let insetX = 6 + 24 * progress
+        let timerSlot = min(112, w * 0.32)
         let skipH = restSkipHeight
         let skipW = max(128, w - insetX * 2 - timerSlot * (1 - progress))
-        let skipRadius = 20 * progress + (skipH / 2) * (1 - progress)
         let fly = collapsingAway ? 1.0 : 0.0
         let timerSize =
           restTimerCollapsedSize
@@ -149,38 +156,47 @@ struct SessionRestSheet: View {
         let stackGap = FocusedWorkoutChrome.restSheetStackGap * progress
 
         let skipX = insetX + skipW / 2 - w * 0.72 * fly
-        let skipY = h - insetBottom - skipH / 2
-        let timerX = w / 2 * progress + (w - 18 - 40) * (1 - progress) + w * 0.58 * fly
+        let skipY = h - centerFromBottom + bPad
+        let timerX = w / 2 * progress + (w - insetX - timerSlot / 2) * (1 - progress) + w * 0.58 * fly
         let timerExpandedY = skipY - skipH / 2 - stackGap - timerSize / 2
         let timerY = timerExpandedY * progress + (h / 2) * (1 - progress)
         let captionY = timerY - timerSize / 2 - stackGap - captionH / 2
 
-        skipControl(radius: skipRadius)
+        skipControl
           .frame(width: skipW * (1 - 0.28 * fly), height: skipH)
           .position(x: skipX, y: skipY)
 
-        Text(restLabel)
-          .font(.system(size: timerSize, weight: .black, design: .rounded))
-          .fontWidth(.compressed)
-          .monospacedDigit()
-          .contentTransition(.numericText(countsDown: true))
+        HStack(spacing: timerSize * 0.16) {
+          if round != nil {
+            BeatingHeart(bpm: hkManager.heartRate, size: timerSize * 0.6)
+          }
+          Text(restLabel)
+            .font(.system(size: timerSize, weight: .black, design: .rounded))
+            .fontWidth(.compressed)
+            .monospacedDigit()
+            .contentTransition(.numericText(countsDown: true))
+            .minimumScaleFactor(0.7)
+            .lineLimit(1)
+        }
           .foregroundStyle(ink)
-          .minimumScaleFactor(0.7)
-          .lineLimit(1)
           .frame(height: timerSize)
           .padding(.horizontal, 8)
           .contentShape(Rectangle())
+          .accessibilityElement(children: .ignore)
+          .accessibilityLabel(round == nil ? "Rest time remaining" : "Heart rate, recovering")
+          .accessibilityValue(restLabel)
           .debugHeartRateZoneControl(hkManager)
           .position(x: timerX, y: timerY)
 
-        Text(caption)
+        Text(restCaption)
           .qsFont(14, weight: .black)
-          .tracking(caption == RestTimerCopy.plain ? 0.8 : 0.2)
+          .tracking(restCaption == RestTimerCopy.plain ? 0.8 : 0.2)
           .foregroundStyle(ink)
           .lineLimit(1)
           .minimumScaleFactor(0.55)
           .textCase(.uppercase)
           .opacity(progress)
+          .accessibilityHidden(progress < 0.5)
           .frame(width: w - 32, height: captionH)
           .position(x: w / 2, y: captionY)
           .allowsHitTesting(false)
@@ -194,21 +210,29 @@ struct SessionRestSheet: View {
     .contentShape(shape)
     .padding(.horizontal, hPad)
     .padding(.bottom, bPad)
-    .gesture(dragGesture)
-    .animation(FocusedWorkoutChrome.restSheetSpring, value: expand)
+    .gesture(dragGesture(travel: expandedHeight - pill - collapsedPad))
+    .accessibilityElement(children: .contain)
+    .accessibilityAction(named: Text(progress < 0.5 ? "Expand rest timer" : "Minimize rest timer")) {
+      setExpanded(progress < 0.5)
+    }
+    .animation(reduceMotion ? nil : FocusedWorkoutChrome.restSheetSpring, value: expand)
     .animation(.easeInOut(duration: 0.28), value: fill)
     .onChange(of: restEpoch, initial: true) { _, _ in
-      withAnimation(FocusedWorkoutChrome.restSheetSpring) {
-        expand = 1
-        dragOrigin = 1
-        collapsingAway = false
-      }
+      setExpanded(true)
+      collapsingAway = false
     }
+    .onChange(of: expansionRequest) { setExpanded(true) }
+  }
+
+  private func setExpanded(_ expanded: Bool) {
+    let target: CGFloat = expanded ? 1 : 0
+    expand = target
+    dragOrigin = target
   }
 
   private func handleSkip() {
     guard !collapsingAway else { return }
-    if progress < 0.5 {
+    if progress < 0.5, !reduceMotion {
       withAnimation(FocusedWorkoutChrome.restSkipSnap) {
         collapsingAway = true
       }
@@ -221,18 +245,18 @@ struct SessionRestSheet: View {
     }
   }
 
-  private func skipControl(radius: CGFloat) -> some View {
+  private var skipControl: some View {
     Button(action: handleSkip) {
       HStack(spacing: 8) {
         Image(systemName: "forward.fill")
           .qsFont(16, weight: .bold)
-        Text("Skip Rest")
+        Text(round == nil ? "Skip Rest" : "Go now")
           .qsFont(16, weight: .bold)
       }
       .foregroundStyle(onWhite)
       .frame(maxWidth: .infinity)
       .frame(maxHeight: .infinity)
-      .background(.white, in: RoundedRectangle(cornerRadius: radius, style: .continuous))
+      .background(.white, in: .capsule)
     }
     .buttonStyle(.plain)
   }
@@ -246,7 +270,7 @@ struct SessionRestSheet: View {
       .frame(maxWidth: .infinity)
   }
 
-  private var dragGesture: some Gesture {
+  private func dragGesture(travel: CGFloat) -> some Gesture {
     DragGesture(minimumDistance: 8, coordinateSpace: .global)
       .onChanged { value in
         var transaction = Transaction()
@@ -258,11 +282,7 @@ struct SessionRestSheet: View {
       }
       .onEnded { value in
         let projected = expand - value.predictedEndTranslation.height / max(travel, 1)
-        let target: CGFloat = projected < 0.45 ? 0 : 1
-        withAnimation(FocusedWorkoutChrome.restSheetSpring) {
-          expand = target
-        }
-        dragOrigin = target
+        setExpanded(projected >= 0.45)
       }
   }
 
@@ -295,6 +315,69 @@ struct FocusedExercisePager<Page: View>: View {
   }
 }
 
+struct SessionBlockHeightKey: PreferenceKey {
+  static var defaultValue: [String: CGFloat] = [:]
+  static func reduce(value: inout [String: CGFloat], nextValue: () -> [String: CGFloat]) {
+    value.merge(nextValue(), uniquingKeysWith: { max($0, $1) })
+  }
+}
+
+extension View {
+  func measureSessionBlock(_ id: String) -> some View {
+    background {
+      GeometryReader { proxy in
+        Color.clear.preference(key: SessionBlockHeightKey.self, value: [id: proxy.size.height])
+      }
+    }
+  }
+}
+
+/// The system indicator fades during inactivity; the workout keeps its thumb visible.
+struct WorkoutScrollIndicator: ViewModifier {
+  let visibleHeight: CGFloat
+  @State private var metrics = Metrics()
+
+  private struct Metrics: Equatable {
+    var offset: CGFloat = 0
+    var contentHeight: CGFloat = 0
+    var bottomInset: CGFloat = 0
+  }
+
+  func body(content: Content) -> some View {
+    content
+      .scrollIndicators(.hidden)
+      .onScrollGeometryChange(for: Metrics.self) { scroll in
+        Metrics(
+          offset: scroll.contentOffset.y + scroll.contentInsets.top,
+          contentHeight: scroll.contentSize.height,
+          bottomInset: scroll.contentInsets.bottom
+        )
+      } action: { _, newValue in
+        metrics = newValue
+      }
+      .overlay(alignment: .trailing) {
+        if visibleHeight > 0, metrics.contentHeight > visibleHeight + 1 {
+          GeometryReader { geo in
+            let track = max(0, geo.size.height)
+            let thumb = min(track, max(36, track * visibleHeight / metrics.contentHeight))
+            let range = metrics.contentHeight - visibleHeight
+            let progress = min(1, max(0, metrics.offset / range))
+            Capsule()
+              .fill(.white.opacity(0.27))
+              .frame(height: thumb)
+              .offset(y: (track - thumb) * progress)
+          }
+          .frame(width: 4)
+          .padding(.trailing, 4)
+          .padding(.top, 12)
+          .padding(.bottom, metrics.bottomInset + 8)
+          .allowsHitTesting(false)
+          .accessibilityHidden(true)
+        }
+      }
+  }
+}
+
 struct FocusedWorkoutDock<Character: View>: View {
   var elapsed: String
   var bpm: String
@@ -313,6 +396,8 @@ struct FocusedWorkoutDock<Character: View>: View {
   var onSkipRest: () -> Void
   var onAdvance: () -> Void
   @EnvironmentObject private var hkManager: HealthKitManager
+  /// A faked zone is local, so the BPM stays visible (and tappable) without a Watch.
+  @AppStorage(HeartRateZoneDebug.cyclingStorageKey) private var fakeHeartZones = false
   @State private var restCaption = RestTimerCopy.plain
   @State private var restCopyCount = 0
   @State private var nextEggAt = Int.random(in: 2...3)
@@ -458,7 +543,7 @@ struct FocusedWorkoutDock<Character: View>: View {
     HStack(spacing: 10) {
       dockStat("TIME", value: elapsed)
       dockDivider
-      dockStat("BPM", value: bpm, heart: true, missingWatch: !hasWatch)
+      dockStat("BPM", value: bpm, heart: true, missingWatch: !hasWatch && !fakeHeartZones)
         .debugHeartRateZoneControl(hkManager)
       dockDivider
       dockStat("KCAL", value: kcal, missingWatch: !hasWatch)
@@ -595,17 +680,49 @@ private struct FocusedLiftBubbleTail: Shape {
   }
 }
 
-/// Photos-style top chrome: routine name + Finish over the stage.
+/// Routine title centered between the navigation and finish actions.
 struct FocusedWorkoutTopChrome: View {
   var title: String
   var showsEndSession: Bool
+  var onBack: (() -> Void)? = nil
+  var backEnabled = true
+  var iconOnlyBack = false
   var onEndSession: () -> Void
 
   var body: some View {
     HStack {
-      Color.clear.frame(width: 84, height: 1)
+      Group {
+        if let onBack {
+          if iconOnlyBack {
+            Button(action: onBack) {
+              Label("Back", systemImage: "chevron.backward")
+                .labelStyle(.iconOnly)
+                .font(.headline.weight(.semibold))
+                .foregroundStyle(.white)
+                .frame(width: 44, height: 44)
+            }
+            .buttonStyle(.glass)
+            .buttonBorderShape(.circle)
+            .tint(.white)
+            .contentShape(.circle)
+            .disabled(!backEnabled)
+          } else {
+            Button("Back", systemImage: "chevron.backward", action: onBack)
+              .font(.subheadline.weight(.semibold))
+              .buttonStyle(.glass)
+              .buttonBorderShape(.capsule)
+              .tint(.white)
+              .disabled(!backEnabled)
+          }
+        } else {
+          Color.clear
+            .frame(height: 1)
+        }
+      }
+      .frame(width: 84, alignment: .leading)
+
       Text(title)
-        .font(.body.weight(.semibold))
+        .font(.body.weight(.medium))
         .foregroundStyle(.white)
         .lineLimit(1)
         .minimumScaleFactor(0.7)
@@ -616,7 +733,7 @@ struct FocusedWorkoutTopChrome: View {
         }
         .buttonStyle(.glassProminent)
         .buttonBorderShape(.capsule)
-        .controlSize(.small)
+        .tint(.red)
         .frame(width: 84, alignment: .trailing)
       } else {
         Color.clear.frame(width: 84, height: 1)
@@ -791,23 +908,6 @@ private struct RestPosePreview: View {
 }
 #endif
 
-struct SessionBlockHeightKey: PreferenceKey {
-  static var defaultValue: [String: CGFloat] = [:]
-  static func reduce(value: inout [String: CGFloat], nextValue: () -> [String: CGFloat]) {
-    value.merge(nextValue(), uniquingKeysWith: { max($0, $1) })
-  }
-}
-
-extension View {
-  func measureSessionBlock(_ id: String) -> some View {
-    background {
-      GeometryReader { proxy in
-        Color.clear.preference(key: SessionBlockHeightKey.self, value: [id: proxy.size.height])
-      }
-    }
-  }
-}
-
 /// Character + HP — the only hero block that takes layout space.
 struct SessionCharacterStage: View {
   var characterAsset: String?
@@ -820,18 +920,29 @@ struct SessionCharacterStage: View {
   var speechText: String = CharacterSpeechLine.start
   var hp: CGFloat
   var height: CGFloat = FocusedWorkoutChrome.characterMaxHeight
+  var compactHP = false
+  var showsHPBar = true
+  var characterScale: CGFloat = 1
+  var characterDrop: CGFloat = 16
+  /// Fora a Fora sizes every pose to `artHeight`, using that GIF's own aspect.
+  var matchesAssetAspect = false
 
   @State private var showingRestPose = false
   /// Tap while resting snaps back to home until the next rest.
   @State private var dismissedResting = false
 
+  private var artHeight: CGFloat { height * characterScale }
+
   private var artWidth: CGFloat {
-    height * FocusedWorkoutChrome.characterArtWidth / FocusedWorkoutChrome.characterMaxHeight
+    artHeight * FocusedWorkoutChrome.characterArtWidth / FocusedWorkoutChrome.characterMaxHeight
   }
 
   /// Wider only for horizontal rest poses (CharacterRest3). Others keep `artWidth`.
   private var stageArtWidth: CGFloat {
-    CharacterArt.sessionArtWidth(for: displayedAsset, height: height, defaultWidth: artWidth)
+    if matchesAssetAspect {
+      return CharacterArt.sessionStageWidth(for: displayedAsset, height: artHeight, fallback: artWidth)
+    }
+    return CharacterArt.sessionArtWidth(for: displayedAsset, height: artHeight, defaultWidth: artWidth)
   }
 
   private var hpBarHeight: CGFloat {
@@ -865,8 +976,8 @@ struct SessionCharacterStage: View {
       if let displayedAsset {
         CharacterGIFArt(name: displayedAsset, fit: true)
           .id(displayedAsset)
-          .frame(width: stageArtWidth, height: height)
-          .offset(y: 16)
+          .frame(width: stageArtWidth, height: artHeight)
+          .offset(y: characterDrop)
           .contentShape(Rectangle())
           .onTapGesture {
             guard isShowingResting else { return }
@@ -875,7 +986,7 @@ struct SessionCharacterStage: View {
           .allowsHitTesting(isShowingResting)
       } else {
         Color.clear
-          .frame(width: artWidth, height: height)
+          .frame(width: artWidth, height: artHeight)
       }
 
       if characterAsset != nil {
@@ -888,21 +999,28 @@ struct SessionCharacterStage: View {
           popAnchor: .bottomLeading,
           style: .comic
         )
-        .frame(width: artWidth, height: height, alignment: .topTrailing)
-        .offset(x: 12, y: 4)
+        .frame(width: artWidth, height: artHeight, alignment: .topTrailing)
+        .offset(x: 12, y: characterDrop - 12)
         .allowsHitTesting(false)
         .zIndex(2)
       }
     }
     .frame(maxWidth: .infinity)
-    .overlay(alignment: .bottomLeading) {
-      SessionHPBar(progress: hp, barHeight: hpBarHeight)
-        .padding(.leading, 16)
-        .padding(.bottom, 8)
-        .allowsHitTesting(false)
+    .frame(height: height, alignment: .bottom)
+    .overlay(alignment: compactHP ? .leading : .bottomLeading) {
+      if showsHPBar {
+        SessionHPBar(
+          progress: hp,
+          barHeight: compactHP ? min(80, hpBarHeight) : hpBarHeight,
+          barWidth: compactHP ? 12 : FocusedWorkoutChrome.hpBarWidth
+        )
+          .padding(.leading, 16)
+          .padding(.bottom, compactHP ? 0 : 8)
+          // The illustration is bottom-aligned and can extend beyond the backdrop.
+          .offset(y: compactHP ? (height - artHeight) / 2 + characterDrop : 0)
+          .allowsHitTesting(false)
+      }
     }
-    .frame(height: height)
-    .frame(maxWidth: .infinity)
     .onChange(of: restStartedAt) { _, _ in
       dismissedResting = false
     }
@@ -935,13 +1053,17 @@ struct SessionLiveStats: View {
   var bpm: String
   var kcal: String
   var hasWatch: Bool
+  var compact = false
+  var inWorkoutHeader = false
   @EnvironmentObject private var hkManager: HealthKitManager
+  /// A faked zone is local, so the BPM stays visible (and tappable) without a Watch.
+  @AppStorage(HeartRateZoneDebug.cyclingStorageKey) private var fakeHeartZones = false
 
   var body: some View {
     HStack(spacing: 10) {
       elapsedStat
       liveDivider
-      liveStat("BPM", value: bpm, heart: true, missingWatch: !hasWatch)
+      liveStat("BPM", value: bpm, heart: true, missingWatch: !hasWatch && !fakeHeartZones)
         .contentShape(Rectangle())
         .debugHeartRateZoneControl(hkManager)
       liveDivider
@@ -952,22 +1074,32 @@ struct SessionLiveStats: View {
   }
 
   private var elapsedStat: some View {
-    VStack(spacing: 4) {
-      Text("TIME")
-        .qsFont(12, weight: .heavy)
-        .tracking(1)
+    let layout = compact || inWorkoutHeader
+      ? AnyLayout(HStackLayout(spacing: inWorkoutHeader ? 8 : 3))
+      : AnyLayout(VStackLayout(spacing: 4))
+    return layout {
+      if compact {
+        Image(systemName: "clock")
+          .accessibilityHidden(true)
+      } else {
+        Text("TIME")
+          .qsFont(inWorkoutHeader ? 10 : 12, weight: .heavy)
+          .tracking(1)
+          .lineLimit(1)
+          .minimumScaleFactor(0.7)
+      }
       Group {
         if let startedAt {
           TimelineView(.periodic(from: .now, by: 1)) { context in
             Text(Self.elapsedLabel(from: startedAt, to: context.date))
-              .qsNumberFont(18, weight: .heavy)
+              .qsNumberFont(compact ? 13 : inWorkoutHeader ? 16 : 18, weight: .heavy)
               .monospacedDigit()
               .lineLimit(1)
               .minimumScaleFactor(0.7)
           }
         } else {
           Text("0:00")
-            .qsNumberFont(18, weight: .heavy)
+            .qsNumberFont(compact ? 13 : inWorkoutHeader ? 16 : 18, weight: .heavy)
             .monospacedDigit()
             .lineLimit(1)
             .minimumScaleFactor(0.7)
@@ -990,22 +1122,29 @@ struct SessionLiveStats: View {
     heart: Bool = false,
     missingWatch: Bool = false
   ) -> some View {
-    VStack(spacing: 4) {
+    let layout = compact || inWorkoutHeader
+      ? AnyLayout(HStackLayout(spacing: inWorkoutHeader ? 8 : 3))
+      : AnyLayout(VStackLayout(spacing: 4))
+    return layout {
       Text(label)
-        .qsFont(12, weight: .heavy)
-        .tracking(1)
+        .qsFont(compact ? 9 : inWorkoutHeader ? 10 : 12, weight: .heavy)
+        .tracking(compact ? 0 : 1)
+        .lineLimit(1)
+        .minimumScaleFactor(0.7)
       HStack(spacing: 3) {
         if heart {
           Image(systemName: "heart.fill")
-            .qsFont(13, weight: .bold)
-            .foregroundStyle(missingWatch ? Color.red : .white)
+            .qsFont(compact ? 10 : 13, weight: .bold)
+            .foregroundStyle(missingWatch || inWorkoutHeader ? Color.red : .white)
+            .accessibilityHidden(true)
         }
         if missingWatch {
           Image(systemName: "applewatch.slash")
-            .qsFont(18, weight: .semibold)
+            .qsFont(compact ? 12 : inWorkoutHeader ? 14 : 18, weight: .semibold)
+            .accessibilityLabel("Apple Watch not connected")
         } else {
           Text(value)
-            .qsNumberFont(18, weight: .heavy)
+            .qsNumberFont(compact ? 13 : inWorkoutHeader ? 16 : 18, weight: .heavy)
             .monospacedDigit()
             .lineLimit(1)
             .minimumScaleFactor(0.7)
@@ -1026,6 +1165,7 @@ struct SessionHPBar: View {
   /// Filled HP, 0...1 — climbs as sets are logged.
   var progress: CGFloat
   var barHeight: CGFloat = 118
+  var barWidth: CGFloat = FocusedWorkoutChrome.hpBarWidth
 
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
   @State private var pop: CGFloat = 1
@@ -1080,7 +1220,7 @@ struct SessionHPBar: View {
         }
         .clipShape(track)
       }
-      .frame(width: FocusedWorkoutChrome.hpBarWidth, height: barHeight)
+      .frame(width: barWidth, height: barHeight)
       .scaleEffect(pop * (isFull && glowPulse ? 1.1 : 1))
       .shadow(
         color: Color.brandYellow.opacity(glowPulse ? (isFull ? 0.95 : 0.7) : (burst ? 0.9 : 0)),
@@ -1181,10 +1321,74 @@ struct SessionLiftFooter: View {
   var kicker: String = "LIFT! LIFT! LIFT!"
   /// Onboarding: sit the button on the same inset as Continue. The checker stays above it.
   var matchesContinueButton = false
+  var usesSessionLayout = false
+  var actionHint: String? = nil
   var onLogSet: () -> Void
   var onAdvance: () -> Void
+  @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
 
   var body: some View {
+    if usesSessionLayout {
+      sessionFooter
+    } else {
+      checkerFooter
+    }
+  }
+
+  private var sessionFooter: some View {
+    let shape = FocusedWorkoutChrome.dockShape
+    let title = isComplete ? "DONE!" : "Log Set"
+    return VStack(spacing: 14) {
+      if !kicker.isEmpty {
+        Text(kicker)
+          .font(.title3.weight(.black))
+          .textCase(.uppercase)
+          .foregroundStyle(FocusedWorkoutChrome.sessionMint)
+          .multilineTextAlignment(.center)
+          .fixedSize(horizontal: false, vertical: true)
+      }
+
+      Button(action: isComplete ? onAdvance : onLogSet) {
+        Label(title, systemImage: isComplete ? "checkmark" : "play.fill")
+          .font(.headline.weight(.bold))
+          .foregroundStyle(.black)
+          .frame(maxWidth: .infinity, minHeight: 56)
+          .padding(.horizontal, 12)
+          .background(FocusedWorkoutChrome.sessionMint, in: .capsule)
+          .contentShape(.capsule)
+      }
+      .buttonStyle(.plain)
+      .disabled(!canLog)
+      .opacity(canLog ? 1 : 0.45)
+      .accessibilityHint(actionHint ?? "")
+      .background {
+        GeometryReader { geo in
+          Color.clear.preference(key: LogSetButtonFrameKey.self, value: geo.frame(in: .global))
+        }
+      }
+    }
+    .padding(.horizontal, 15)
+    .padding(.top, 20)
+    .padding(.bottom, 10)
+    .frame(maxWidth: .infinity)
+    .background {
+      ZStack {
+        shape
+          .fill(.clear)
+          .glassEffect(.regular, in: shape)
+        // Reduce Transparency: glass off, solid dock in its place.
+        if reduceTransparency {
+          shape.fill(FocusedWorkoutChrome.sessionBackground)
+        }
+      }
+      .overlay {
+        shape.strokeBorder(.white.opacity(0.11), lineWidth: 1)
+      }
+      .ignoresSafeArea(.container, edges: .bottom)
+    }
+  }
+
+  private var checkerFooter: some View {
     VStack(spacing: 0) {
       SessionCheckerStripe(square: 14)
         .frame(height: 28)

@@ -19,13 +19,26 @@ class HealthKitManager: NSObject, ObservableObject {
   private var didBeginActivity = false
   private var didStartMirroring = false
   private var lastPublishedHeartRateAt = Date.distantPast
+  /// When the sensor last delivered anything, even a reading equal to the one on screen.
+  private var lastHeartRateSampleAt = Date.distantPast
 #if DEBUG
-  // DEBUG ONLY: tap BPM on rest to cycle zones 1...5, then once more for live data.
+  // DEBUG ONLY: tap BPM to climb zones 1...5, then live again; press and hold to
+  // walk back down. Testing the rest detector needs the heart rate to FALL.
   private var debugHeartRateZone: HeartRateZone?
 
-  func cycleDebugHeartRateZone() {
+  /// The switch lives on the iPhone and is mirrored over by WatchConnectivity;
+  /// once it is off, the fake zone has to let live samples through again.
+  private func dropDebugHeartRateZoneIfDisabled() {
+    guard debugHeartRateZone != nil, !HeartRateZoneDebug.cyclingEnabled else { return }
+    debugHeartRateZone = nil
+  }
+
+  /// +1 climbs a zone (past zone 5 goes back to live data), -1 walks back down
+  /// (below zone 1 goes back to live data).
+  func cycleDebugHeartRateZone(by step: Int = 1) {
     guard HeartRateZoneDebug.cyclingEnabled else { return }
-    let nextRaw = (debugHeartRateZone?.rawValue ?? 0) + 1
+    let current = debugHeartRateZone?.rawValue ?? 0
+    let nextRaw = current == 0 && step < 0 ? 5 : current + step
     guard let next = HeartRateZone(rawValue: nextRaw) else {
       debugHeartRateZone = nil
       heartRateZone = nil
@@ -39,6 +52,16 @@ class HealthKitManager: NSObject, ObservableObject {
 #endif
 
   var isAvailable: Bool { HKHealthStore.isHealthDataAvailable() }
+
+  /// False once the sensor goes quiet. `heartRate` keeps its last value on screen,
+  /// so anything that decides from it has to check this first.
+  func hasHeartRateSample(within seconds: TimeInterval) -> Bool {
+#if DEBUG
+    // A fake zone is set once and holds until the next tap.
+    if debugHeartRateZone != nil { return true }
+#endif
+    return Date().timeIntervalSince(lastHeartRateSampleAt) <= seconds
+  }
 
   func requestAuthorization() async {
     guard isAvailable else { return }
@@ -204,6 +227,7 @@ class HealthKitManager: NSObject, ObservableObject {
     didBeginActivity = false
     didStartMirroring = false
     lastPublishedHeartRateAt = .distantPast
+    lastHeartRateSampleAt = .distantPast
     workoutStartDate = nil
     heartRate = nil
     activeCalories = nil
@@ -253,6 +277,7 @@ class HealthKitManager: NSObject, ObservableObject {
   private func publishHeartRate(_ raw: Double) {
     guard let sanitized = Self.sanitize(raw, max: 300) else { return }
     let now = Date()
+    lastHeartRateSampleAt = now
     if let heartRate,
        now.timeIntervalSince(lastPublishedHeartRateAt) < 1,
        abs(heartRate - sanitized) < 2 {
@@ -309,6 +334,7 @@ class HealthKitManager: NSObject, ObservableObject {
 
   private func updateHeartRateZone() {
 #if DEBUG
+    dropDebugHeartRateZoneIfDisabled()
     if let debugHeartRateZone {
       heartRateZone = debugHeartRateZone
       return

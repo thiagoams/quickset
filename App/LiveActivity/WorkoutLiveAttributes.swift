@@ -14,6 +14,21 @@ enum WorkoutLiveDeepLink {
   }
 }
 
+/// Intelligent Rest on the Lock Screen. There is no BPM here on purpose: the system
+/// limits how often an activity updates, and a zone stays right for longer.
+struct WorkoutLiveRecovery: Codable, Hashable {
+  enum Stage: String, Codable, Hashable {
+    case started
+    case recovering
+    case done
+  }
+
+  var stage: Stage
+  var setNumber: Int
+  /// Exercises that get a set when Go now is tapped.
+  var exerciseIds: [UUID]
+}
+
 struct WorkoutLiveAttributes: ActivityAttributes {
   var routineId: UUID
   var routineName: String
@@ -38,6 +53,13 @@ struct WorkoutLiveAttributes: ActivityAttributes {
     var restCaption: String
     /// `HeartRateZone.rawValue` when known — drives Lock Screen tint.
     var heartRateZoneRaw: Int?
+    /// Optional so an activity started by an older build still decodes.
+    var recovery: WorkoutLiveRecovery?
+
+    /// The set is not counted yet: the button is Go now.
+    var isRecovering: Bool {
+      recovery.map { $0.stage != .done } ?? false
+    }
 
     var restRange: ClosedRange<Date>? {
       guard isResting, let start = restStartDate, let end = restEndDate, start < end else { return nil }
@@ -71,6 +93,7 @@ enum WorkoutLiveSnapshot {
     var isRestFinished: Bool
     var restCaption: String = RestTimerCopy.plain
     var heartRateZoneRaw: Int? = nil
+    var recovery: WorkoutLiveRecovery? = nil
     var lastRestEgg: String? = nil
     var restCopyCount: Int = 0
     var nextRestEggAt: Int = 2
@@ -81,6 +104,14 @@ enum WorkoutLiveSnapshot {
       var targetSets: Int
       var restSeconds: Int
       var completedSets: Int
+      /// Rest after each set, when they differ. Zero is a drop set: no rest.
+      var setRests: [Int]? = nil
+
+      /// Rest after the next set to log.
+      var nextRestSeconds: Int {
+        guard let setRests, let last = setRests.last else { return restSeconds }
+        return setRests.indices.contains(completedSets) ? setRests[completedSets] : last
+      }
     }
 
     var current: Exercise? {
@@ -138,14 +169,15 @@ enum WorkoutLiveSnapshot {
         targetSets: max(ex?.targetSets ?? 1, 1),
         sessionCompletedSets: sessionCompletedSets,
         sessionTargetSets: max(sessionTargetSets, 1),
-        restSeconds: max(ex?.restSeconds ?? 60, 1),
+        restSeconds: max(ex?.nextRestSeconds ?? 60, 0),
         restStartDate: restStartDate,
         restEndDate: restEndDate,
         isResting: isResting,
         isRestFinished: isRestFinished,
         allExercisesDone: allExercisesDone,
         restCaption: restCaption,
-        heartRateZoneRaw: heartRateZoneRaw
+        heartRateZoneRaw: heartRateZoneRaw,
+        recovery: recovery
       )
     }
   }

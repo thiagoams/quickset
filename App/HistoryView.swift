@@ -572,6 +572,7 @@ struct CharacterEditSheet: View {
         }
         Section {
           Toggle("Automatic goal", isOn: $useAutomaticGoal)
+            .tint(.green)
           if !useAutomaticGoal {
             Stepper(value: $draftGoal, in: 12...2_000, step: 12) {
               Text("\(draftGoal) sets / month")
@@ -822,7 +823,7 @@ struct HistorySessionDetailView: View {
           .buttonBorderShape(.capsule)
           .buttonSizing(.flexible)
           .controlSize(.large)
-          .tint(Color.brand)
+          .tint(.white)
           .foregroundStyle(.white)
 
           if let zoneBreakdown {
@@ -856,6 +857,7 @@ struct HistorySessionDetailView: View {
         ToolbarItem(placement: .topBarTrailing) {
           Button("Done") { dismiss() }
             .bold()
+            .foregroundStyle(.white)
         }
       }
       .preferredColorScheme(.dark)
@@ -955,10 +957,16 @@ struct HistorySessionDetailView: View {
 
           ForEach(group.sets) { entry in
             HStack {
-              Text("SET \(entry.setNumber)")
-                .font(.caption.bold())
-                .foregroundStyle(.secondary)
-                .frame(width: 52, alignment: .leading)
+              Group {
+                if entry.kind == .warmup {
+                  Label("Warmup", systemImage: "flame.fill")
+                } else {
+                  Text("SET \(entry.setNumber)")
+                }
+              }
+              .font(.caption.bold())
+              .foregroundStyle(.secondary)
+              .frame(width: 72, alignment: .leading)
               Text("\(entry.reps) REPS")
                 .qsNumberFont(16)
                 .foregroundStyle(.white)

@@ -54,6 +54,16 @@ struct WorkoutLiveActivityWidget: Widget {
         .font(.system(size: 13, weight: .bold, design: .rounded))
         .foregroundStyle(.white)
         .contentTransition(.numericText(countsDown: true))
+    } else if state.isRecovering {
+      HStack(spacing: 3) {
+        Image(systemName: "heart.fill")
+        if let zone = state.heartRateZone { Text(zone.shortLabel) }
+      }
+      .font(.system(size: 13, weight: .bold, design: .rounded))
+      .foregroundStyle(lockTint(for: state))
+      .accessibilityElement(children: .ignore)
+      .accessibilityLabel("Recovering")
+      .accessibilityValue(state.heartRateZone?.title ?? "")
     } else {
       Text("\(state.completedSets)/\(state.targetSets)")
         .font(.system(size: 13, weight: .bold, design: .rounded))
@@ -100,7 +110,8 @@ private struct LockScreenCard: View {
       .frame(maxWidth: .infinity, alignment: .leading)
 
       VStack(alignment: .center, spacing: 8) {
-        Text(LiveActivityCopy.statusLine(for: state))
+        // Two lines here: "Recovering · Zone 4" does not fit next to the set squares.
+        Text(LiveActivityCopy.statusLine(for: state, zoneSeparator: "\n"))
           .font(.system(size: 17, weight: .heavy, design: .rounded))
           .foregroundStyle(onTint)
           .multilineTextAlignment(.center)
@@ -136,7 +147,20 @@ private struct IslandBottom: View {
 }
 
 private enum LiveActivityCopy {
-  static func statusLine(for state: WorkoutLiveAttributes.ContentState) -> String {
+  static func statusLine(
+    for state: WorkoutLiveAttributes.ContentState,
+    zoneSeparator: String = " · "
+  ) -> String {
+    if let recovery = state.recovery, !state.isResting {
+      switch recovery.stage {
+      case .started:
+        return "Resting activated"
+      case .recovering:
+        return ["Recovering", state.heartRateZone?.title].compactMap(\.self).joined(separator: zoneSeparator)
+      case .done:
+        return "Set \(recovery.setNumber) done"
+      }
+    }
     if state.isResting {
       let caption = state.restCaption.trimmingCharacters(in: .whitespacesAndNewlines)
       return sentenceCase(caption.isEmpty ? RestTimerCopy.plain : caption)
@@ -206,6 +230,26 @@ private struct LiveActivityActionButton: View {
       }
       .accessibilityLabel("Skip rest")
       .accessibilityInputLabels(["Skip rest", "Skip"])
+    } else if state.isRecovering {
+      Button(intent: SkipRestLiveIntent()) {
+        ZStack {
+          actionShape.fill(.white)
+          HStack(spacing: 6) {
+            Image(systemName: "forward.fill")
+              .font(.system(size: 14, weight: .bold))
+            Text("Go now")
+              .font(.system(size: 17, weight: .black, design: .rounded))
+          }
+          .foregroundStyle(state.heartRateZone?.onWhiteFill ?? tint)
+          .fixedSize()
+        }
+        .frame(maxWidth: .infinity)
+        .frame(height: 44)
+      }
+      .buttonStyle(.plain)
+      .accessibilityLabel("Go now")
+      .accessibilityHint("Counts the set without waiting for your heart to recover")
+      .accessibilityInputLabels(["Go now"])
     } else {
       Button(intent: StartRestLiveIntent()) {
         ZStack {
@@ -237,8 +281,18 @@ private struct LiveActivityActionButton: View {
   LiveActivityLockPreview(resting: true)
 }
 
+#Preview("Recovering") {
+  LiveActivityLockPreview(
+    resting: false,
+    recovery: WorkoutLiveRecovery(stage: .recovering, setNumber: 1, exerciseIds: []),
+    zone: .three
+  )
+}
+
 private struct LiveActivityLockPreview: View {
   var resting: Bool
+  var recovery: WorkoutLiveRecovery? = nil
+  var zone: HeartRateZone? = nil
 
   var body: some View {
     let now = Date()
@@ -259,10 +313,12 @@ private struct LiveActivityLockPreview: View {
       isRestFinished: false,
       allExercisesDone: false,
       restCaption: resting ? "PRETEND YOU'RE FINE FOR" : "",
-      heartRateZoneRaw: nil
+      heartRateZoneRaw: zone?.rawValue,
+      recovery: recovery
     )
-    LockScreenCard(state: state, tint: .brand, onTint: .white)
+    let tint = zone?.restColor ?? .brand
+    LockScreenCard(state: state, tint: tint, onTint: zone?.usesDarkForeground == true ? .black : .white)
       .frame(maxWidth: .infinity, maxHeight: 160, alignment: .top)
-      .background(.brand)
+      .background(tint)
   }
 }

@@ -1941,9 +1941,11 @@ struct OnboardingDemoLabView: View {
     .toolbar {
       ToolbarItem(placement: .topBarLeading) {
         Button("Reset all", action: resetAll)
+          .foregroundStyle(.white)
       }
       ToolbarItem(placement: .topBarTrailing) {
         Button("Copy as Swift", action: copySwift)
+          .foregroundStyle(.white)
       }
     }
     .onChange(of: motion.timeScale) { _, new in
@@ -1955,6 +1957,7 @@ struct OnboardingDemoLabView: View {
     group("Playback", startsOpen: true) {
       slider("Time scale", value: $motion.timeScale, range: 0.1...2, fallback: 1)
       Toggle("Slow-mo 0.25×", isOn: slowBinding)
+        .tint(.green)
       Picker("Start at", selection: $demo.startStep) {
         ForEach(IntroOnboardingStep.allCases) { item in
           Text(item.labTitle).tag(item)
@@ -1964,8 +1967,10 @@ struct OnboardingDemoLabView: View {
         withAnimation(motion.curve(reduceMotion: motion.simulateReduceMotion)) { step = new }
       }
       Toggle("Autoplay", isOn: $demo.autoplay)
+        .tint(.green)
       slider("Autoplay delay", value: $demo.autoplayDelay, range: 0.5...4, fallback: 1.5)
       Toggle("Step name", isOn: $demo.showStepName)
+        .tint(.green)
     }
   }
 
@@ -1976,6 +1981,7 @@ struct OnboardingDemoLabView: View {
         .foregroundStyle(.secondary)
       ForEach(IntroOnboardingStep.allCases) { item in
         Toggle(item.labTitle, isOn: continueVisibleBinding(item))
+          .tint(.green)
         if !demo.showsContinue(on: item) {
           slider(
             "\(item.labTitle) wait",
@@ -2137,6 +2143,7 @@ struct OnboardingDemoLabView: View {
     group("Rest timer") {
       slider("Seconds", value: $demo.restSeconds, range: 5...180, fallback: OnboardingDemo.defaults.restSeconds, step: 1)
       Toggle("Frozen", isOn: $demo.countdownFrozen)
+        .tint(.green)
     }
   }
 
@@ -2152,7 +2159,9 @@ struct OnboardingDemoLabView: View {
   private var debug: some View {
     group("Debug") {
       Toggle("Element bounds", isOn: $motion.showBounds)
+        .tint(.green)
       Toggle("Reduce Motion", isOn: $motion.simulateReduceMotion)
+        .tint(.green)
     }
   }
 
@@ -2208,6 +2217,7 @@ struct OnboardingDemoLabView: View {
         Text(title)
           .onTapGesture(count: 2) { event.wrappedValue = fallback }
       }
+      .tint(.green)
       if event.wrappedValue.enabled {
         slider("Intensity", value: event.intensity, range: 0...1, fallback: fallback.intensity)
         Picker("Style", selection: event.style) {

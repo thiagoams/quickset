@@ -23,6 +23,7 @@ struct QuickSetClipApp: App {
         .environment(store)
         .environmentObject(health)
         .preferredColorScheme(.dark)
+        .tint(.white)
         // Keep the native home indicator visible (same as the full app workout cover).
         .persistentSystemOverlays(.visible)
         .background(ClearHostingBackground())
@@ -58,7 +59,8 @@ struct ClipRootView: View {
         // Celebration "Done" → same CTA.
         store.finishSession()
         showGetFullApp = true
-      }
+      },
+      showsBackButton: false
     )
     .id(runID)
     .environment(store)

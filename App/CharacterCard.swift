@@ -75,6 +75,23 @@ enum CharacterArt {
     guard let name, isWideRestPose(name) else { return defaultWidth }
     return height * wideRestPoseAspect
   }
+
+  /// Canvas aspect of each session GIF, so every pose can share one height.
+  static func sessionCanvasAspect(for name: String?) -> CGFloat? {
+    switch name {
+    case home: 536.0 / 800.0
+    case resting: 1200.0 / 1307.0
+    case rest: 723.0 / 800.0
+    case "CharacterRest2": 633.0 / 786.0
+    case "CharacterRest3": wideRestPoseAspect
+    default: nil
+    }
+  }
+
+  static func sessionStageWidth(for name: String?, height: CGFloat, fallback: CGFloat) -> CGFloat {
+    guard let aspect = sessionCanvasAspect(for: name) else { return fallback }
+    return height * aspect
+  }
   static let stageBackground = "SessionRingBackground"
   /// Add a name here when a new scene ships in both asset catalogs.
   static let workoutScenes = [
@@ -432,6 +449,7 @@ struct CharacterProgressCard: View {
       watchStat(label: "TIME", value: watchElapsedText)
       watchStatDivider
       watchStat(label: "BPM", value: bpmText)
+        .debugHeartRateZoneControl(hkManager)
       watchStatDivider
       watchStat(label: "KCAL", value: watchCalorieText)
     }
@@ -895,13 +913,21 @@ extension View {
 private struct DebugHeartRateZoneTapModifier: ViewModifier {
   @ObservedObject var manager: HealthKitManager
   @AppStorage(HeartRateZoneDebug.cyclingStorageKey) private var cyclingEnabled = false
+  /// A held tap releases as a tap too; without this the zone would climb back
+  /// up right after it was walked down.
+  @State private var lastStepDownAt = Date.distantPast
 
   func body(content: Content) -> some View {
     if cyclingEnabled {
       content
         .contentShape(Rectangle())
         .onTapGesture {
-          manager.cycleDebugHeartRateZone()
+          guard Date().timeIntervalSince(lastStepDownAt) > 0.5 else { return }
+          manager.cycleDebugHeartRateZone(by: 1)
+        }
+        .onLongPressGesture(minimumDuration: 0.45) {
+          lastStepDownAt = Date()
+          manager.cycleDebugHeartRateZone(by: -1)
         }
     } else {
       content

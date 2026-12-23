@@ -46,7 +46,7 @@ struct WatchRestView: View {
 
   private var bigNumber: String {
     switch phase {
-    case .idle: return "\(exercise.restSeconds)"
+    case .idle: return "\(exercise.plannedSet(completed).restSeconds)"
     case .resting: return "\(max(0, Int(ceil(restTimer.timeRemaining))))"
     case .finished: return "00"
     }
@@ -208,6 +208,152 @@ struct WatchRestView: View {
     
 }
 
+
+/// Intelligent Rest: no countdown, just the heart coming down. The screen takes the
+/// color of the zone, and zone 1 is what ends the rest.
+struct WatchRecoveryView: View {
+  let round: IntelligentRestRound
+  let exercise: ExerciseTemplate
+  let completed: Int
+  /// "Ready for set 2", or the next exercise once this one is done.
+  let upNext: String
+  var onGoNow: () -> Void
+  /// Back to the exercise page, where Log Set is.
+  var onDismiss: () -> Void
+  var onUncompleteSet: (Int) -> Void
+
+  @EnvironmentObject private var hkManager: HealthKitManager
+  @State private var showsIntro = false
+  @ScaledMetric(relativeTo: .largeTitle) private var bpmSize: CGFloat = 52
+
+  private var zone: HeartRateZone? { hkManager.heartRateZone }
+  private var ink: Color { zone?.usesDarkForeground == true ? .black : .white }
+
+  private var bpmText: String {
+    hkManager.heartRate?.safeDisplayInt(cap: 300).map(String.init) ?? "--"
+  }
+
+  var body: some View {
+    content
+      .foregroundStyle(ink)
+      .frame(maxWidth: .infinity, maxHeight: .infinity)
+      // The session paints itself black, which hides a navigation container background.
+      .background {
+        (zone?.restColor ?? .brand)
+          .ignoresSafeArea()
+          .animation(.easeInOut(duration: 0.4), value: zone)
+      }
+      .task(id: round.id) {
+        let remaining = round.introRemaining()
+        guard remaining > 0 else { return }
+        showsIntro = true
+        try? await Task.sleep(for: .seconds(remaining))
+        showsIntro = false
+      }
+  }
+
+  @ViewBuilder
+  private var content: some View {
+    if round.stage == .done {
+      donePage
+    } else if showsIntro {
+      introPage
+    } else {
+      recoveringPage
+    }
+  }
+
+  private var introPage: some View {
+    VStack(spacing: 10) {
+      BeatingHeart(bpm: hkManager.heartRate, size: 46)
+      Text("RESTING\nACTIVATED")
+        .qsFont(24, weight: .black)
+        .multilineTextAlignment(.center)
+        .minimumScaleFactor(0.7)
+    }
+    .accessibilityElement(children: .combine)
+  }
+
+  private var recoveringPage: some View {
+    VStack(spacing: 0) {
+      setSquares
+
+      Spacer(minLength: 0)
+
+      HStack(spacing: 6) {
+        BeatingHeart(bpm: hkManager.heartRate, size: 30)
+        Text(bpmText)
+          .font(.system(size: bpmSize, weight: .black, design: .rounded))
+          .monospacedDigit()
+          .lineLimit(1)
+          .minimumScaleFactor(0.5)
+          .contentTransition(.numericText())
+          .animation(.easeOut(duration: 0.2), value: bpmText)
+      }
+      .debugHeartRateZoneControl(hkManager)
+      .accessibilityElement(children: .ignore)
+      .accessibilityLabel("Heart rate")
+      .accessibilityValue(bpmText)
+
+      Text(zone?.title ?? "No heart rate")
+        .qsFont(13, weight: .heavy)
+        .textCase(.uppercase)
+
+      Spacer(minLength: 4)
+
+      actionButton("Go now", systemImage: "forward.fill", action: onGoNow)
+    }
+  }
+
+  private var donePage: some View {
+    VStack(spacing: 0) {
+      setSquares
+
+      Spacer(minLength: 0)
+
+      Text("SET \(round.setNumber) DONE")
+        .qsFont(30, weight: .black)
+        .lineLimit(1)
+        .minimumScaleFactor(0.6)
+
+      Text(upNext)
+        .qsFont(13, weight: .bold)
+        .multilineTextAlignment(.center)
+        .lineLimit(2)
+        .debugHeartRateZoneControl(hkManager)
+
+      Spacer(minLength: 4)
+
+      actionButton("Go lift", systemImage: "checkmark", action: onDismiss)
+    }
+  }
+
+  private var setSquares: some View {
+    SessionSetCircles(
+      count: exercise.targetSets,
+      completed: completed,
+      size: 28,
+      showsLabel: false,
+      onSelect: onUncompleteSet
+    )
+  }
+
+  private func actionButton(
+    _ title: String,
+    systemImage: String,
+    action: @escaping () -> Void
+  ) -> some View {
+    QSGlassButton(
+      title: title,
+      systemImage: systemImage,
+      tint: .white,
+      ink: zone?.onWhiteFill ?? .black,
+      controlSize: .regular,
+      action: action
+    )
+    .padding(.horizontal, 6)
+  }
+}
 
 /// Free-floating rest modal (no exercise / set binding). Opened when the iPhone
 /// starts a loose rest timer, or when the shared timer has no exercise id.

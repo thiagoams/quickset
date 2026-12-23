@@ -363,6 +363,8 @@ enum CloudPrefsSync {
     AppPreferenceKey.characterCatchphrase,
     AppPreferenceKey.characterCategory,
     AppPreferenceKey.characterMonthlySetGoal,
+    AppPreferenceKey.intelligentRestEnabled,
+    AppPreferenceKey.workoutSessionStyle,
   ]
 
   static func push() {

@@ -24,7 +24,8 @@ final class WorkoutLiveActivityController {
     isResting: Bool,
     isRestFinished: Bool,
     restCaption: String? = nil,
-    heartRateZone: HeartRateZone? = nil
+    heartRateZone: HeartRateZone? = nil,
+    round: IntelligentRestRound? = nil
   ) {
     _ = routine
     _ = completed
@@ -35,6 +36,7 @@ final class WorkoutLiveActivityController {
     _ = isRestFinished
     _ = restCaption
     _ = heartRateZone
+    _ = round
   }
 
   func end(routineId: UUID) {

@@ -1,6 +1,28 @@
 import Foundation
 import SwiftUI
 
+/// Public workout screen. Cards is the shipping Butaumzinho layout.
+enum WorkoutSessionStyle: String, CaseIterable, Identifiable {
+  case cards
+  case classic
+
+  var id: String { rawValue }
+
+  var title: String {
+    switch self {
+    case .cards: return "Cards"
+    case .classic: return "Classic"
+    }
+  }
+
+  var subtitle: String {
+    switch self {
+    case .cards: return "Rounded scene, with Log Set inside each exercise."
+    case .classic: return "Larger character, swipe sideways between exercises."
+    }
+  }
+}
+
 enum MeasurementSystem: String, CaseIterable, Identifiable {
   case metric
   case imperial
@@ -54,6 +76,10 @@ enum AppPreferenceKey {
   static let healthPrepromptAnswered = "qs.healthPrepromptAnswered"
   /// User closed the first Home Health sheet without connecting.
   static let healthHomePromptDismissed = "qs.healthHomePromptDismissed"
+  /// Watch-only heart-rate set detection. Off leaves workouts untouched.
+  static let intelligentRestEnabled = "qs.intelligentRestEnabled"
+  /// Cards (Butaumzinho) or Classic (pager). Missing value means Cards.
+  static let workoutSessionStyle = "qs.workoutSessionStyle"
 }
 
 enum CharacterDefaults {

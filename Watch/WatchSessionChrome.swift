@@ -6,6 +6,8 @@ struct WatchSessionChrome<Rest: View, FreeRest: View, Overlay: View>: ViewModifi
   var title: String
   var isStarted: Bool
   var isCelebrating: Bool
+  /// Nav bar ink over a full-screen zone color. Nil leaves the default.
+  var barScheme: ColorScheme? = nil
   @Binding var confirmEndSession: Bool
   @Binding var restSheetExercise: ExerciseTemplate?
   @Binding var showFreeRest: Bool
@@ -22,6 +24,7 @@ struct WatchSessionChrome<Rest: View, FreeRest: View, Overlay: View>: ViewModifi
       .navigationTitle(title)
       .navigationBarTitleDisplayMode(.inline)
       .navigationBarBackButtonHidden(true)
+      .toolbarColorScheme(barScheme, for: .navigationBar)
       .toolbar {
         if !isStarted {
           ToolbarItem(placement: .topBarLeading) {

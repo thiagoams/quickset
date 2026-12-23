@@ -88,35 +88,70 @@ class WorkoutStore {
     persistLocally()
   }
 
-  func logSet(exercise: ExerciseTemplate, setNumber: Int, reps: Int, weightKg: Double) {
-    guard var session = activeSession else { return }
-    session.entries.append(
-      SetEntry(
-        exerciseId: exercise.id,
-        exerciseName: exercise.name,
-        setNumber: setNumber,
-        reps: reps,
-        weightKg: weightKg
-      )
+  @discardableResult
+  func logSet(exercise: ExerciseTemplate, setNumber: Int, reps: Int, weightKg: Double) -> UUID? {
+    guard var session = activeSession else { return nil }
+    let entry = SetEntry(
+      exerciseId: exercise.id,
+      exerciseName: exercise.name,
+      setNumber: setNumber,
+      reps: reps,
+      weightKg: weightKg
     )
+    session.entries.append(entry)
     // Reassign so @Observable notices the optional struct mutation.
+    activeSession = session
+    persistLocally()
+    return entry.id
+  }
+
+  @discardableResult
+  func logWarmupSet(
+    exercise: ExerciseTemplate,
+    reps: Int,
+    weightKg: Double,
+    id: UUID = UUID()
+  ) -> UUID? {
+    guard var session = activeSession else { return nil }
+    let entry = SetEntry(
+      id: id,
+      exerciseId: exercise.id,
+      exerciseName: exercise.name,
+      setNumber: warmupEntries(for: exercise).count + 1,
+      reps: reps,
+      weightKg: weightKg,
+      kind: .warmup
+    )
+    session.entries.append(entry)
+    activeSession = session
+    persistLocally()
+    return entry.id
+  }
+
+  func removeEntry(id: UUID) {
+    guard var session = activeSession else { return }
+    session.entries.removeAll { $0.id == id }
     activeSession = session
     persistLocally()
   }
 
   func completedSets(for exercise: ExerciseTemplate) -> Int {
-    activeSession?.entries.filter { $0.exerciseId == exercise.id }.count ?? 0
+    setEntries(for: exercise).count
   }
 
   func setEntries(for exercise: ExerciseTemplate) -> [SetEntry] {
-    activeSession?.entries.filter { $0.exerciseId == exercise.id } ?? []
+    activeSession?.entries.filter { $0.exerciseId == exercise.id && $0.kind != .warmup } ?? []
+  }
+
+  func warmupEntries(for exercise: ExerciseTemplate) -> [SetEntry] {
+    activeSession?.entries.filter { $0.exerciseId == exercise.id && $0.kind == .warmup } ?? []
   }
 
   /// Copies `reps` / `weightKg` onto every logged set of this exercise.
   func applySetValues(for exercise: ExerciseTemplate, reps: Int, weightKg: Double) {
     guard var session = activeSession else { return }
     session.entries = session.entries.map { entry in
-      guard entry.exerciseId == exercise.id else { return entry }
+      guard entry.exerciseId == exercise.id, entry.kind != .warmup else { return entry }
       var updated = entry
       updated.reps = reps
       updated.weightKg = weightKg
@@ -133,7 +168,7 @@ class WorkoutStore {
     var next: [SetEntry] = []
     var number = 1
     for entry in session.entries {
-      guard entry.exerciseId == exercise.id else {
+      guard entry.exerciseId == exercise.id, entry.kind != .warmup else {
         next.append(entry)
         continue
       }
@@ -153,22 +188,49 @@ class WorkoutStore {
   }
 
   /// Sets completed count for an exercise (adds placeholder entries or trims from the end).
+  ///
+  /// A count coming from the other device carries no numbers, so a new entry
+  /// follows the routine's plan for that set. A weight typed once keeps flowing
+  /// into the sets the Watch detected on its own, until the plan changes it.
   func setCompletedCount(for exercise: ExerciseTemplate, count: Int) {
     guard activeSession != nil else { return }
     let target = max(0, min(count, exercise.targetSets))
     let local = completedSets(for: exercise)
     if target > local {
       for k in local..<target {
+        let next = nextSetTarget(for: exercise)
         logSet(
           exercise: exercise,
           setNumber: k + 1,
-          reps: exercise.targetReps,
-          weightKg: exercise.targetWeightKg
+          reps: next.reps,
+          weightKg: next.weightKg
         )
       }
     } else if target < local {
       trimSets(for: exercise, keeping: target)
     }
+  }
+
+  /// Numbers to offer for the next set: the plan, with whatever was typed on the
+  /// set before still standing.
+  func nextSetTarget(for exercise: ExerciseTemplate) -> SetTarget {
+    let completed = completedSets(for: exercise)
+    guard let last = setEntries(for: exercise).last, completed > 0 else {
+      return exercise.plannedSet(completed)
+    }
+    return exercise.plannedSet(completed, carrying: last.reps, weightKg: last.weightKg, from: completed - 1)
+  }
+
+  /// Corrects one logged set. Auto-detection only knows a set happened, so the
+  /// numbers get fixed up by hand before the workout is saved.
+  func updateEntry(id: UUID, reps: Int, weightKg: Double) {
+    guard var session = activeSession,
+      let index = session.entries.firstIndex(where: { $0.id == id })
+    else { return }
+    session.entries[index].reps = max(1, reps)
+    session.entries[index].weightKg = max(0, weightKg)
+    activeSession = session
+    persistLocally()
   }
 
   private func trimSets(for exercise: ExerciseTemplate, keeping count: Int) {
@@ -177,7 +239,7 @@ class WorkoutStore {
     var next: [SetEntry] = []
     next.reserveCapacity(session.entries.count)
     for entry in session.entries {
-      if entry.exerciseId == exercise.id {
+      if entry.exerciseId == exercise.id, entry.kind != .warmup {
         if kept < count {
           next.append(entry)
           kept += 1
@@ -491,8 +553,8 @@ class WorkoutStore {
             exerciseId: exercise.id,
             exerciseName: exercise.name,
             setNumber: offset + 1,
-            reps: exercise.targetReps,
-            weightKg: exercise.targetWeightKg
+            reps: exercise.plannedSet(offset).reps,
+            weightKg: exercise.plannedSet(offset).weightKg
           )
         )
       }

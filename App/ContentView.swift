@@ -11,7 +11,7 @@ struct ContentView: View {
   @AppStorage(AppPreferenceKey.onboardingCompleted) private var onboardingCompleted = false
   @State private var store = WorkoutStore()
   @StateObject private var hkManager = HealthKitManager()
-  @State private var presentedWorkout: PresentedWorkout?
+  @State private var workoutPresentation: WorkoutPresentation?
   @State private var selectedTab: AppTab = .home
   @State private var showHealthConnect = false
   @State private var healthConnectForWorkout = false
@@ -19,6 +19,13 @@ struct ContentView: View {
   @State private var pendingHealthRoutine: WorkoutRoutine?
   @AppStorage(AppPreferenceKey.healthPrepromptAnswered) private var healthPrepromptAnswered = false
   @AppStorage(AppPreferenceKey.healthHomePromptDismissed) private var healthHomePromptDismissed = false
+
+  private var isWorkoutVisible: Bool { workoutPresentation?.isMinimized == false }
+
+  private var minimizedSession: WorkoutSession? {
+    guard !isWorkoutVisible else { return nil }
+    return store.activeSession
+  }
 
   var body: some View {
     Group {
@@ -35,11 +42,20 @@ struct ContentView: View {
   }
 
   private var mainApp: some View {
-    tabRoot
-    .tint(.brand)
-    .fullScreenCover(item: $presentedWorkout) { presented in
-      workoutCover(presented)
+    ZStack {
+      tabsWithActiveRoutineCard
+        .opacity(isWorkoutVisible ? 0 : 1)
+        .allowsHitTesting(!isWorkoutVisible)
+        .accessibilityHidden(isWorkoutVisible)
+
+      // Keep the session mounted when minimized, including its pager, rest timer,
+      // and the listeners for Watch and Live Activity controls.
+      if let presentation = workoutPresentation {
+        workoutScreen(presentation)
+          .opacity(isWorkoutVisible ? 1 : 0)
+      }
     }
+    .tint(.white)
     // Keep the home indicator always on — iOS auto-hides it (`.automatic`) and on
     // pure black + Liquid Glass tab bar it can look like it never appears.
     .persistentSystemOverlays(.visible)
@@ -59,7 +75,7 @@ struct ContentView: View {
     .onOpenURL { url in
       guard WorkoutLiveDeepLink.matches(url) else { return }
       selectedTab = .home
-      resumeActiveSessionIfNeeded()
+      resumeWorkout()
     }
     .onChange(of: selectedTab) { _, _ in
       syncHomeStatusBar()
@@ -68,7 +84,7 @@ struct ContentView: View {
         UIImpactFeedbackGenerator(style: .light).impactOccurred()
       }
     }
-    .onChange(of: presentedWorkout?.id) { _, _ in syncHomeStatusBar() }
+    .onChange(of: isWorkoutVisible) { _, _ in syncHomeStatusBar() }
     .task {
       CloudSyncService.shared.bind(store: store)
       // Defer Watch sync so the UI paints first on physical devices (WC can block on launch).
@@ -86,28 +102,56 @@ struct ContentView: View {
     }
     .onReceive(NotificationCenter.default.publisher(for: .quickSetRemoteSessionStart)) { note in
       guard let routine = note.object as? WorkoutRoutine else { return }
-      if store.activeSession == nil {
-        store.startSession(routine: routine)
-      }
+      // A repeated delivery must not reopen a workout the user minimized.
+      guard store.activeSession == nil else { return }
+      store.startSession(routine: routine)
       hkManager.resetLiveMetrics()
-      if presentedWorkout == nil {
-        presentWorkout(PresentedWorkout(routine: routine, startsActive: true, announceStart: true))
-      }
+      resumeWorkout(announceStart: true, routine: routine)
       WorkoutLiveActivityController.shared.start(routine: routine, completed: [:])
     }
     .onReceive(NotificationCenter.default.publisher(for: .quickSetRemoteSessionEnd)) { note in
       guard let payload = note.object as? SessionEndPayload else { return }
       applyRemoteSessionEnd(payload)
     }
-    .onChange(of: store.routines.map(\.id)) { _, ids in
-      if let presented = presentedWorkout, !ids.contains(presented.routine.id) {
-        leaveDeletedRoutine(presented.routine.id)
-      } else if let sessionId = store.activeSession?.routineId, !ids.contains(sessionId) {
-        leaveDeletedRoutine(sessionId)
+    .onChange(of: store.routines.map(\.id)) { previousIDs, ids in
+      if let routineId = workoutPresentation?.routine.id ?? store.activeSession?.routineId,
+         previousIDs.contains(routineId), !ids.contains(routineId) {
+        leaveDeletedRoutine(routineId)
       }
+    }
+    .onChange(of: store.activeSession?.id) { _, currentID in
+      guard let presentation = workoutPresentation, presentation.id != currentID else { return }
+      closeWorkout(presentation.routine.id)
     }
     .onChange(of: store.sessions.count) { _, _ in
       PhoneSyncService.shared.pushPreferences()
+    }
+  }
+
+  @ViewBuilder
+  private var tabsWithActiveRoutineCard: some View {
+    if #available(iOS 26.1, *) {
+      tabRoot.tabViewBottomAccessory(isEnabled: minimizedSession != nil) {
+        activeRoutineCard
+      }
+    } else {
+      tabRoot.tabViewBottomAccessory {
+        activeRoutineCard
+      }
+    }
+  }
+
+  @ViewBuilder
+  private var activeRoutineCard: some View {
+    if let session = minimizedSession {
+      ActiveRoutineCard(
+        startedAt: session.startDate,
+        routineName: store.routines.first(where: { $0.id == session.routineId })?.name
+          ?? session.routineName,
+        onResume: { resumeWorkout() },
+        onEnd: { endWorkout(sessionID: session.id) }
+      )
+      .id(session.id)
     }
   }
 
@@ -117,7 +161,7 @@ struct ContentView: View {
         store: store,
         onStart: startWorkout(routine:),
         onShowHistory: { selectedTab = .history },
-        isVisible: selectedTab == .home && presentedWorkout == nil
+        isVisible: selectedTab == .home && !isWorkoutVisible
       )
         .tint(.white)
         .tabItem { Label("Home", systemImage: "house") }
@@ -129,6 +173,7 @@ struct ContentView: View {
         .tag(AppTab.history)
 
       SettingsView()
+        .tint(.white)
         .tabItem { Label("Settings", systemImage: "gearshape") }
         .tag(AppTab.settings)
     }
@@ -146,28 +191,21 @@ struct ContentView: View {
   }
 
   private func syncHomeStatusBar() {
-    StatusBarAppearance.setHomeTabSelected(selectedTab == .home && presentedWorkout == nil)
+    StatusBarAppearance.setHomeTabSelected(selectedTab == .home && !isWorkoutVisible)
   }
 
-  private func workoutCover(_ presented: PresentedWorkout) -> some View {
+  private func workoutScreen(_ presentation: WorkoutPresentation) -> some View {
     WorkoutSessionView(
-      routine: presented.routine,
-      initiallyStarted: presented.startsActive,
-      announceStart: presented.announceStart,
-      isForeground: true,
-      onBegin: { beginWorkout(routine: presented.routine, connectHealth: true) },
-      onEnd: {
-        endWorkout(routineId: presented.routine.id)
-      },
-      onFinish: { _ in
-        presentedWorkout = nil
-      },
-      onComplete: {
-        endWorkout(routineId: presented.routine.id)
-        presentedWorkout = nil
-      }
+      routine: presentation.routine,
+      initiallyStarted: true,
+      announceStart: presentation.announceStart,
+      isForeground: !presentation.isMinimized,
+      onBegin: {},
+      onEnd: { endWorkout(sessionID: presentation.id) },
+      onFinish: { _ in minimizeWorkout(sessionID: presentation.id) },
+      onComplete: { endWorkout(sessionID: presentation.id) }
     )
-    .id(presented.routine.id)
+    .id(presentation.id)
     .persistentSystemOverlays(.visible)
     .environment(store)
     .environmentObject(hkManager)
@@ -206,20 +244,30 @@ struct ContentView: View {
     launchWorkout(routine, connectHealth: true)
   }
 
-  private func resumeWorkout() {
+  private func resumeWorkout(announceStart: Bool = false, routine: WorkoutRoutine? = nil) {
     guard let session = store.activeSession else { return }
-    let routine = store.routines.first(where: { $0.id == session.routineId })
-      ?? WorkoutRoutine(id: session.routineId, name: session.routineName, exercises: [])
-    presentWorkout(PresentedWorkout(routine: routine, startsActive: true))
-    ensureLiveActivityForActiveSession()
+    if workoutPresentation?.id == session.id {
+      workoutPresentation?.isMinimized = false
+    } else {
+      let routine = routine
+        ?? store.routines.first(where: { $0.id == session.routineId })
+        ?? WorkoutRoutine(id: session.routineId, name: session.routineName, exercises: [])
+      workoutPresentation = WorkoutPresentation(id: session.id, routine: routine, announceStart: announceStart)
+    }
+    if !announceStart { ensureLiveActivityForActiveSession() }
+  }
+
+  private func minimizeWorkout(sessionID: UUID) {
+    guard workoutPresentation?.id == sessionID, store.activeSession?.id == sessionID else { return }
+    workoutPresentation?.isMinimized = true
   }
 
   /// A remote start often arrives while the phone is locked. ActivityKit drops
   /// that request; create the Live Activity once the app is actually in front.
   private func ensureLiveActivityForActiveSession() {
     guard let session = store.activeSession else { return }
-    let routine = presentedWorkout?.routine
-      ?? store.routines.first(where: { $0.id == session.routineId })
+    let routine = store.routines.first(where: { $0.id == session.routineId })
+      ?? workoutPresentation?.routine
       ?? WorkoutRoutine(id: session.routineId, name: session.routineName, exercises: [])
     var counts: [UUID: Int] = [:]
     for entry in session.entries {
@@ -228,18 +276,11 @@ struct ContentView: View {
     WorkoutLiveActivityController.shared.ensureActivity(routine: routine, completed: counts)
   }
 
-  /// Brings back the session cover after Live Activity / cold launch.
-  /// `presentedWorkout` is only in memory — without this, tapping the LA lands on Home
-  /// with a live `activeSession` and no way back into the workout UI.
+  /// Restore a persisted workout on launch without reopening a minimized workout
+  /// when the app returns to the foreground.
   private func resumeActiveSessionIfNeeded() {
-    guard onboardingCompleted else { return }
-    guard presentedWorkout == nil else { return }
-    guard store.activeSession != nil else { return }
+    guard onboardingCompleted, workoutPresentation == nil else { return }
     resumeWorkout()
-  }
-
-  private func presentWorkout(_ presented: PresentedWorkout) {
-    presentedWorkout = presented
   }
 
   private var shouldOfferHealthConnect: Bool {
@@ -283,20 +324,20 @@ struct ContentView: View {
   }
 
   private func launchWorkout(_ routine: WorkoutRoutine, connectHealth: Bool) {
-    presentWorkout(PresentedWorkout(routine: routine, startsActive: true, announceStart: true))
-    beginWorkout(routine: routine, connectHealth: connectHealth)
-  }
-
-  private func beginWorkout(routine: WorkoutRoutine, connectHealth: Bool) {
-    if let existing = store.activeSession, existing.routineId != routine.id {
-      endWorkout(routineId: existing.routineId)
+    // A Watch start may have arrived while Health authorization was on screen.
+    guard store.activeSession == nil else {
+      resumeWorkout()
+      return
     }
     store.startSession(routine: routine)
+    resumeWorkout(announceStart: true, routine: routine)
     // Watch owns the HealthKit workout (optical HR + Fitness zones).
     // Falls back to a local iPhone session only if startWatchApp fails.
     if connectHealth {
+      let sessionID = store.activeSession?.id
       Task {
         await hkManager.requestAuthorization()
+        guard store.activeSession?.id == sessionID else { return }
         hkManager.startWorkout()
       }
     } else {
@@ -306,16 +347,19 @@ struct ContentView: View {
     WorkoutLiveActivityController.shared.start(routine: routine, completed: [:])
   }
 
-  private func endWorkout(routineId: UUID) {
-    let start = store.activeSession?.startDate
+  private func endWorkout(sessionID: UUID) {
+    guard let session = store.activeSession, session.id == sessionID else { return }
     let calories = hkManager.activeCalories
-    PhoneSyncService.shared.pushSessionEnd(routineId: routineId, activeCalories: calories)
+    PhoneSyncService.shared.pushSessionEnd(routineId: session.routineId, activeCalories: calories)
     store.finishSession(activeCalories: calories)
+    closeWorkout(session.routineId)
+    Task { await backfillCaloriesIfNeeded(start: session.startDate, end: Date()) }
+  }
+
+  private func closeWorkout(_ routineId: UUID) {
     hkManager.stopWorkout()
     WorkoutLiveActivityController.shared.end(routineId: routineId)
-    if let start {
-      Task { await backfillCaloriesIfNeeded(start: start, end: Date()) }
-    }
+    workoutPresentation = nil
   }
 
   private func applyRemoteSessionEnd(_ payload: SessionEndPayload) {
@@ -326,10 +370,10 @@ struct ContentView: View {
     case .ignored:
       break
     case .finished, .alreadyRecorded:
-      WorkoutLiveActivityController.shared.end(routineId: payload.routineId)
-      if presentedWorkout?.routine.id == payload.routineId {
-        hkManager.stopWorkout()
-        presentedWorkout = nil
+      if workoutPresentation?.routine.id == payload.routineId {
+        closeWorkout(payload.routineId)
+      } else {
+        WorkoutLiveActivityController.shared.end(routineId: payload.routineId)
       }
       if let startedAt {
         let end = Date()
@@ -355,15 +399,13 @@ struct ContentView: View {
       PhoneSyncService.shared.pushSessionEnd(routineId: routineId)
       store.discardActiveSession()
     }
-    hkManager.stopWorkout()
-    WorkoutLiveActivityController.shared.end(routineId: routineId)
-    presentedWorkout = nil
+    closeWorkout(routineId)
   }
 }
 
-private struct PresentedWorkout: Identifiable {
+private struct WorkoutPresentation {
+  let id: UUID
   let routine: WorkoutRoutine
-  let startsActive: Bool
-  var announceStart: Bool = false
-  var id: UUID { routine.id }
+  let announceStart: Bool
+  var isMinimized = false
 }

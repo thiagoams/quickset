@@ -60,9 +60,15 @@ final class WorkoutLiveActivityController {
     isResting: Bool,
     isRestFinished: Bool,
     restCaption: String? = nil,
-    heartRateZone: HeartRateZone? = nil
+    heartRateZone: HeartRateZone? = nil,
+    round: IntelligentRestRound? = nil
   ) {
-    var snap = makeSnapshot(routine: routine, completed: completed, rest: restExerciseId)
+    var snap = makeSnapshot(
+      routine: routine,
+      completed: completed,
+      rest: round?.stage == .recovering ? round?.exerciseIds.first : restExerciseId
+    )
+    snap.recovery = round.map(Self.recovery(for:))
     if let existing = WorkoutLiveSnapshot.load() {
       snap.restCopyCount = existing.restCopyCount
       snap.nextRestEggAt = existing.nextRestEggAt
@@ -112,6 +118,19 @@ final class WorkoutLiveActivityController {
     Task { await publish(snap.contentState()) }
   }
 
+  private static func recovery(for round: IntelligentRestRound) -> WorkoutLiveRecovery {
+    let stage: WorkoutLiveRecovery.Stage =
+      switch round.stage {
+      case .done: .done
+      case .recovering: round.introRemaining() > 0 ? .started : .recovering
+      }
+    return WorkoutLiveRecovery(
+      stage: stage,
+      setNumber: round.setNumber,
+      exerciseIds: round.exerciseIds
+    )
+  }
+
   /// Ends only the activity for this routine. A late "finish" for workout A
   /// must not dismiss the Live Activity of workout B.
   func end(routineId: UUID) {
@@ -132,7 +151,10 @@ final class WorkoutLiveActivityController {
   private func publish(_ state: WorkoutLiveAttributes.ContentState) async {
     let stale = state.restEndDate?.addingTimeInterval(30) ?? Date().addingTimeInterval(4 * 3600)
     let content = ActivityContent(state: state, staleDate: stale)
-    for activity in Activity<WorkoutLiveAttributes>.activities {
+    // The system budgets updates. The Watch sends a heart rate every few seconds, and
+    // most of them change nothing that is on the Lock Screen.
+    for activity in Activity<WorkoutLiveAttributes>.activities
+    where activity.content.state != state {
       await activity.update(content)
     }
   }
@@ -148,7 +170,8 @@ final class WorkoutLiveActivityController {
         name: $0.name,
         targetSets: $0.targetSets,
         restSeconds: $0.restSeconds,
-        completedSets: completed[$0.id] ?? 0
+        completedSets: completed[$0.id] ?? 0,
+        setRests: $0.setTargets == nil ? nil : $0.plannedSets.map(\.restSeconds)
       )
     }
     let currentId = rest

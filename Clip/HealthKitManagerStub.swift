@@ -19,7 +19,7 @@ final class HealthKitManager: NSObject, ObservableObject {
   }
   func startWorkout() { resetLiveMetrics() }
   func stopWorkout() { resetLiveMetrics() }
-  func applyMirroredHeartRate(_ bpm: Double?) { _ = bpm }
+  func applyMirroredHeartRate(_ bpm: Double?, zone: Int? = nil) { _ = bpm }
 
   func fetchTraditionalStrengthSessions(yearsBack: Int = 2) async throws -> [WorkoutSession] {
     _ = yearsBack
@@ -27,7 +27,7 @@ final class HealthKitManager: NSObject, ObservableObject {
   }
 
 #if DEBUG
-  func cycleDebugHeartRateZone() {}
+  func cycleDebugHeartRateZone(by step: Int = 1) {}
   func clearDebugHeartRateZone() {}
 #endif
 }

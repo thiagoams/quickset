@@ -44,7 +44,7 @@ struct ClipGetFullAppView: View {
           .buttonBorderShape(.capsule)
           .buttonSizing(.flexible)
           .controlSize(.large)
-          .tint(Color.brand)
+          .tint(.white)
           .foregroundStyle(.white)
 
           Button(action: onTrainAgain) {
@@ -55,7 +55,7 @@ struct ClipGetFullAppView: View {
           .buttonBorderShape(.capsule)
           .buttonSizing(.flexible)
           .controlSize(.large)
-          .tint(Color.brand)
+          .tint(.white)
           .foregroundStyle(.white)
         }
         .padding(.horizontal, 24)

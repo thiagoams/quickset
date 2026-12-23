@@ -18,12 +18,24 @@ class HealthKitManager: NSObject, ObservableObject {
   private var builder: HKLiveWorkoutBuilder?
   private var isFinishing = false
 #if DEBUG
-  // DEBUG ONLY: tap BPM / rest timer to cycle zones 1...5, then once more for live data.
+  // DEBUG ONLY: tap BPM / rest timer to climb zones 1...5, then live again;
+  // press and hold to walk back down. Testing the rest detector needs the heart
+  // rate to FALL, which a one-way cycle cannot do.
   private var debugHeartRateZone: HeartRateZone?
 
-  func cycleDebugHeartRateZone() {
+  /// Drops the fake zone the moment the switch goes off, so live data comes back
+  /// without needing a tap.
+  private func dropDebugHeartRateZoneIfDisabled() {
+    guard debugHeartRateZone != nil, !HeartRateZoneDebug.cyclingEnabled else { return }
+    debugHeartRateZone = nil
+  }
+
+  /// +1 climbs a zone (past zone 5 goes back to live data), -1 walks back down
+  /// (below zone 1 goes back to live data).
+  func cycleDebugHeartRateZone(by step: Int = 1) {
     guard HeartRateZoneDebug.cyclingEnabled else { return }
-    let nextRaw = (debugHeartRateZone?.rawValue ?? 0) + 1
+    let current = debugHeartRateZone?.rawValue ?? 0
+    let nextRaw = current == 0 && step < 0 ? 5 : current + step
     guard let next = HeartRateZone(rawValue: nextRaw) else {
       debugHeartRateZone = nil
       heartRateZone = nil
@@ -89,13 +101,14 @@ class HealthKitManager: NSObject, ObservableObject {
   }
 
   /// Heart rate mirrored from Watch during a companion workout (no local HK session).
-  func applyMirroredHeartRate(_ bpm: Double?) {
+  func applyMirroredHeartRate(_ bpm: Double?, zone: Int? = nil) {
 #if DEBUG
+    dropDebugHeartRateZoneIfDisabled()
     if debugHeartRateZone != nil { return }
 #endif
     guard let bpm, let sanitized = Self.sanitize(bpm, max: 300) else { return }
     heartRate = sanitized
-    heartRateZone = .estimated(from: sanitized)
+    heartRateZone = zone.flatMap(HeartRateZone.init(rawValue:)) ?? .estimated(from: sanitized)
   }
 
   /// Reads Traditional Strength Training workouts from Apple Health for History.

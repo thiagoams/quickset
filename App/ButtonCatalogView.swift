@@ -25,6 +25,7 @@ struct ButtonCatalogView: View {
         header
 #if DEBUG
         debugControls
+        detectorBench
 #endif
         picker
         switch page {
@@ -54,7 +55,8 @@ struct ButtonCatalogView: View {
       ToolbarItem(placement: .confirmationAction) {
         Button("Save") {}
           .buttonStyle(.glassProminent)
-          .tint(.brand)
+          .tint(.white)
+          .foregroundStyle(.white)
       }
     }
     .toolbarBackground(.visible, for: .navigationBar)
@@ -91,7 +93,7 @@ struct ButtonCatalogView: View {
       Toggle("Fake heart zones", isOn: $fakeHeartZones)
         .tint(Color.routineGreen)
       Text(fakeHeartZones
-           ? "On. In a session, tap BPM or the rest timer to cycle Z1…Z5, then back to live."
+           ? "On. In a session, tap BPM or the rest timer to climb Z1…Z5 (then live); press and hold to walk back down."
            : "Off. Zones come from Health / Watch. Simulator usually has none.")
         .font(.caption.weight(.medium))
         .foregroundStyle(.white.opacity(0.55))
@@ -116,6 +118,43 @@ struct ButtonCatalogView: View {
         hkManager.clearDebugHeartRateZone()
       }
     }
+  }
+
+  /// Scripted heart-rate traces through the real detector — the same cases the
+  /// shell harness runs, so a threshold change can be eyeballed before a workout.
+  private var detectorBench: some View {
+    VStack(alignment: .leading, spacing: 12) {
+      Text("Rest detector")
+        .font(.caption.weight(.bold))
+        .foregroundStyle(Color.routineGreen)
+        .textCase(.uppercase)
+      ForEach(IntelligentRestFixture.all) { fixture in
+        VStack(alignment: .leading, spacing: 4) {
+          HStack(spacing: 6) {
+            Image(systemName: fixture.passes ? "checkmark.circle.fill" : "xmark.circle.fill")
+              .foregroundStyle(fixture.passes ? Color.routineGreen : .red)
+            Text(fixture.name)
+              .font(.caption.weight(.bold))
+          }
+          Text(fixture.events.map { "\($0.kind)@\(Int($0.time))s" }.joined(separator: " · "))
+            .font(.caption2.monospaced())
+            .foregroundStyle(.white.opacity(0.6))
+            .fixedSize(horizontal: false, vertical: true)
+          if !fixture.passes {
+            ForEach(fixture.failures, id: \.self) { problem in
+              Text(problem)
+                .font(.caption2)
+                .foregroundStyle(.red)
+                .fixedSize(horizontal: false, vertical: true)
+            }
+          }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+      }
+    }
+    .padding(14)
+    .frame(maxWidth: .infinity, alignment: .leading)
+    .background(Self.card, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
   }
 
 #endif
@@ -228,7 +267,8 @@ struct ButtonCatalogView: View {
         Button("Save") {}
           .buttonStyle(.glassProminent)
           .buttonBorderShape(.roundedRectangle(radius: 20))
-          .tint(.brand)
+          .tint(.white)
+          .foregroundStyle(.white)
         Button("End Session", role: .destructive) {}
           .buttonStyle(.glassProminent)
           .buttonBorderShape(.roundedRectangle(radius: 20))
@@ -246,7 +286,7 @@ struct ButtonCatalogView: View {
       CatalogGlassCTA(title: "Start Workout", systemImage: "play.fill", tint: Color.routineGreen, ink: .black)
       CatalogGlassCTA(title: "Log Set", systemImage: "play.fill", tint: .white, ink: Color.brand)
       CatalogGlassCTA(title: "Skip Rest", systemImage: "forward.fill", tint: .white, ink: .black)
-      CatalogGlassCTA(title: "Add Exercise", systemImage: "plus", tint: Color(white: 0.17), ink: Color.brand)
+      CatalogGlassCTA(title: "Add Exercise", systemImage: "plus", tint: Color(white: 0.17), ink: .white)
       CatalogGlassCTA(title: "U ROCK", systemImage: "checkmark", tint: Color.routineGreen, ink: .black)
       CatalogGlassCTA(title: "Continue", systemImage: "arrow.right", tint: Color.brand, ink: .white)
       CatalogGlassHomeTile()
@@ -359,7 +399,7 @@ struct ButtonCatalogView: View {
       Text("Add Exercise")
         .font(.system(size: 20, weight: .bold))
     }
-    .foregroundStyle(Color.brand)
+    .foregroundStyle(.white)
     .frame(maxWidth: .infinity)
     .frame(height: 64)
     .background(Color(white: 0.17))
@@ -398,7 +438,7 @@ struct ButtonCatalogView: View {
     HStack(spacing: 4) {
       Image(systemName: "plus")
         .font(.body.weight(.bold))
-        .foregroundStyle(Color.brand)
+        .foregroundStyle(.white)
       Text("Add Set")
         .font(.body.bold())
         .foregroundStyle(.white)

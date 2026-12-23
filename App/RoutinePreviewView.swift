@@ -1,15 +1,16 @@
 import SwiftUI
 
-/// Home push — browse/edit a routine with the tab bar still visible. Does not start tracking.
+/// Home push — browse a routine with the tab bar still visible. Does not start tracking.
 struct RoutinePreviewView: View {
     let routine: WorkoutRoutine
     var onStart: () -> Void
 
     @Environment(WorkoutStore.self) private var store
-    @State private var showRoutineForm = false
-    @State private var expandedExerciseID: UUID?
+    @State private var isEditing = false
 
-    private static let screenBackground = Color(red: 10 / 255, green: 11 / 255, blue: 14 / 255)
+    static let screenBackground = Color(red: 10 / 255, green: 11 / 255, blue: 14 / 255)
+    static let startGreen = Color(red: 96 / 255, green: 210 / 255, blue: 139 / 255)
+    static let exerciseCardRadius: CGFloat = 24
 
     private var currentRoutine: WorkoutRoutine {
         store.routines.first(where: { $0.id == routine.id }) ?? routine
@@ -17,162 +18,88 @@ struct RoutinePreviewView: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 24) {
-                header
-                startButton
-                exerciseList
-            }
-            .padding(.top, 8)
-            .padding(.horizontal, 16)
-            .padding(.bottom, 40)
+            preview
+                .padding(.top, 12)
+                .padding(.horizontal, 16)
+                .padding(.bottom, 40)
         }
         .background(Self.screenBackground.ignoresSafeArea())
         .navigationTitle("")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(.visible, for: .navigationBar)
-        .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
-                Button("Edit") {
-                    showRoutineForm = true
-                }
-            }
-        }
         .toolbarBackground(Self.screenBackground, for: .navigationBar)
         .toolbarBackground(.visible, for: .navigationBar)
+        .toolbarColorScheme(.light, for: .navigationBar)
         .preferredColorScheme(.dark)
-        .sheet(isPresented: $showRoutineForm) {
-            RoutineFormView(editing: currentRoutine)
-                .environment(store)
+        .dynamicTypeSize(...DynamicTypeSize.large)
+        .navigationDestination(isPresented: $isEditing) {
+            RoutineEditorView(routine: currentRoutine)
         }
     }
 
-    private var header: some View {
-        Text(currentRoutine.name.uppercased())
-            .qsFont(36, weight: .black)
-            .tracking(-0.4)
-            .foregroundStyle(.white)
-            .lineLimit(3)
-            .fixedSize(horizontal: false, vertical: true)
+    private var preview: some View {
+        let routine = currentRoutine
+        let count = routine.exercises.count
+        let exerciseCount = Text("^[\(count) exercise](inflect: true)")
+        let minutes = routine.exercises.estimatedMinutes
+        let title = Text(routine.name)
+            .textCase(.uppercase)
+            .font(.largeTitle.scaled(by: 1.3).weight(.black))
+            .accessibilityAddTraits(.isHeader)
+        let summary = Group {
+            if let minutes {
+                Text("\(exerciseCount) ± \(minutes) min")
+                    .accessibilityLabel(Text("\(exerciseCount), about \(minutes) minutes"))
+            } else {
+                exerciseCount
+            }
+        }
+        .font(.caption)
+
+        return VStack(spacing: 22) {
+            VStack(spacing: 14) {
+                ViewThatFits(in: .horizontal) {
+                    HStack(alignment: .lastTextBaseline, spacing: 10) {
+                        title.fixedSize()
+                        Spacer(minLength: 0)
+                        summary.fixedSize()
+                    }
+                    VStack(alignment: .leading, spacing: 6) {
+                        title.fixedSize(horizontal: false, vertical: true)
+                        summary
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                startButton
+            }
             .padding(.horizontal, 8)
+
+            RoutineExerciseTable(exercises: routine.exercises, onEdit: { isEditing = true })
+        }
     }
 
     private var startButton: some View {
-        QSGlassButton(
-            title: "Start Workout",
-            systemImage: "play.fill",
-            tint: Color.routineGreen,
-            ink: .black
-        ) {
+        let shape = RoundedRectangle(cornerRadius: 19)
+        return Button {
             UINotificationFeedbackGenerator().notificationOccurred(.success)
             onStart()
-        }
-        .padding(.horizontal, 8)
-    }
-
-    private var exerciseList: some View {
-        VStack(spacing: 8) {
-            ForEach(currentRoutine.exercises.supersetRows, id: \.first!.id) { row in
-                if row.count == 2 {
-                    supersetGroup(row[0], row[1])
-                } else {
-                    previewCard(row[0])
+        } label: {
+            Label("Start Workout", systemImage: "play.fill")
+                .font(.headline.bold())
+                .foregroundStyle(.black)
+                .frame(maxWidth: .infinity, minHeight: 54)
+                .background(Self.startGreen, in: shape)
+                .padding(.bottom, 4)
+                .background(Self.startGreen, in: shape)
+                .overlay(alignment: .bottom) {
+                    // Give the button a short, darker base like the routine tiles.
+                    Color.black.opacity(0.28)
+                        .frame(height: 4)
+                        .clipShape(.rect(bottomLeadingRadius: 19, bottomTrailingRadius: 19))
+                        .allowsHitTesting(false)
                 }
-            }
-
-            QSGlassButton(
-                title: "Add Exercise",
-                systemImage: "plus",
-                tint: Color(white: 0.17),
-                ink: Color.brand
-            ) {
-                addExercise()
-            }
-            .padding(.top, 8)
+                .contentShape(shape)
         }
-    }
-
-    private func supersetGroup(_ first: ExerciseTemplate, _ second: ExerciseTemplate) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 6) {
-                Image(systemName: "link")
-                    .font(.caption.weight(.black))
-                Text("SUPERSET")
-                    .font(.caption.bold())
-                    .tracking(1.2)
-            }
-            .foregroundStyle(Color.brand)
-            .padding(.horizontal, 4)
-
-            previewCard(first)
-            previewCard(second)
-        }
-        .padding(8)
-        .background(
-            Color.brand.opacity(0.07),
-            in: RoundedRectangle(cornerRadius: 22, style: .continuous)
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: 22, style: .continuous)
-                .strokeBorder(Color.brand.opacity(0.5), lineWidth: 1.5)
-        )
-    }
-
-    private func previewCard(_ exercise: ExerciseTemplate) -> some View {
-        ExerciseCard(
-            exercise: exercise,
-            completedSets: 0,
-            loggedEntries: [],
-            ownsRest: false,
-            restCountdown: nil,
-            isOtherRestActive: false,
-            startsExpanded: exercise.id == expandedExerciseID,
-            showsLogActions: false,
-            onLogSet: { _, _ in },
-            onToggleSet: { _, _, _ in },
-            onRemoveSet: { _ in removeTemplateSet(exercise) },
-            onApplyToAllSets: { reps, kg in
-                saveExercise(exercise, reps: reps, weightKg: kg)
-            },
-            onDeleteExercise: { deleteExercise(id: exercise.id) },
-            onSave: { saveExercise($0) }
-        )
-    }
-
-    private func deleteExercise(id: UUID) {
-        guard var next = store.routines.first(where: { $0.id == routine.id }) else { return }
-        next.exercises.removeAll { $0.id == id }
-        next.exercises.normalizeSupersets()
-        if expandedExerciseID == id {
-            expandedExerciseID = nil
-        }
-        store.updateRoutine(next)
-    }
-
-    private func addExercise() {
-        var next = currentRoutine
-        let exercise = ExerciseTemplate(name: "")
-        next.exercises.append(exercise)
-        expandedExerciseID = exercise.id
-        store.updateRoutine(next)
-    }
-
-    private func saveExercise(_ updated: ExerciseTemplate) {
-        var next = currentRoutine
-        guard let idx = next.exercises.firstIndex(where: { $0.id == updated.id }) else { return }
-        next.exercises[idx] = updated
-        store.updateRoutine(next)
-    }
-
-    private func saveExercise(_ exercise: ExerciseTemplate, reps: Int, weightKg: Double) {
-        var updated = exercise
-        updated.targetReps = reps
-        updated.targetWeightKg = weightKg
-        saveExercise(updated)
-    }
-
-    private func removeTemplateSet(_ exercise: ExerciseTemplate) {
-        var updated = exercise
-        updated.targetSets = max(1, exercise.targetSets - 1)
-        saveExercise(updated)
+        .buttonStyle(TilePressStyle())
     }
 }

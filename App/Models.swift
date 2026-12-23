@@ -25,6 +25,80 @@ struct ExerciseTemplate: Codable, Identifiable, Hashable {
   /// Two exercises sharing the same id form a superset pair (always exactly 2).
   /// Optional so old persisted/synced JSON keeps decoding.
   var supersetGroupId: UUID? = nil
+  /// Only there when the sets differ, as in a drop set. The four fields above then
+  /// hold the number of sets and the first one. Read and write through `plannedSets`.
+  var setTargets: [SetTarget]? = nil
+}
+
+/// What one set of an exercise asks for.
+struct SetTarget: Codable, Hashable {
+  var reps: Int
+  var weightKg: Double
+  /// Rest after this set. Zero goes straight into the next one, as in a drop set.
+  var restSeconds: Int
+}
+
+// MARK: - Set plan
+
+extension ExerciseTemplate {
+  /// One target per set, always `targetSets` long.
+  var plannedSets: [SetTarget] {
+    get { (0..<max(0, targetSets)).map(plannedSet) }
+    set {
+      targetSets = newValue.count
+      guard let first = newValue.first else {
+        setTargets = nil
+        return
+      }
+      targetReps = first.reps
+      targetWeightKg = first.weightKg
+      restSeconds = first.restSeconds
+      setTargets = newValue.allSatisfy { $0 == first } ? nil : newValue
+    }
+  }
+
+  /// Target of the set at `index` (0-based). Past the end it repeats the last one.
+  func plannedSet(_ index: Int) -> SetTarget {
+    guard let setTargets, let last = setTargets.last else {
+      return SetTarget(reps: targetReps, weightKg: targetWeightKg, restSeconds: restSeconds)
+    }
+    return setTargets.indices.contains(index) ? setTargets[index] : last
+  }
+
+  /// Target of the set at `index` for a lifter who typed other numbers on the set at
+  /// `start`: each number carries over until the plan itself changes it.
+  func plannedSet(_ index: Int, carrying reps: Int, weightKg: Double, from start: Int) -> SetTarget {
+    var target = plannedSet(index)
+    let between = (min(start, index)...index).map(plannedSet)
+    if between.allSatisfy({ $0.reps == target.reps }) { target.reps = reps }
+    if between.allSatisfy({ $0.weightKg == target.weightKg }) { target.weightKg = weightKg }
+    return target
+  }
+
+  /// How many sets one effort covers from the set at `index`: that set and the drops
+  /// that follow it without rest. The heart rate only sees a single effort there.
+  func setsWithoutRest(from index: Int) -> Int {
+    guard setTargets != nil else { return 1 }
+    var count = 1
+    while index + count < targetSets, plannedSet(index + count - 1).restSeconds == 0 { count += 1 }
+    return count
+  }
+}
+
+extension Array where Element == Int {
+  /// Rest times after changing the one at `index`. A time also fills the sets below
+  /// that had the same one. "No rest" is a drop into the next set, so it stays put.
+  func settingRest(_ seconds: Int, at index: Int) -> [Int] {
+    guard indices.contains(index) else { return self }
+    var next = self
+    next[index] = seconds
+    guard seconds > 0 else { return next }
+    for below in indices.dropFirst(index + 1) {
+      guard self[below] == self[index] else { break }
+      next[below] = seconds
+    }
+    return next
+  }
 }
 
 extension WorkoutRoutine {
@@ -182,6 +256,12 @@ struct SetEntry: Codable, Identifiable, Equatable {
   var reps: Int
   var weightKg: Double
   var timestamp: Date = Date()
+  /// Nil is a regular working set, preserving compatibility with existing saves.
+  var kind: SetEntryKind? = nil
+}
+
+enum SetEntryKind: String, Codable {
+  case warmup
 }
 
 // MARK: - WatchConnectivity wire payloads (shared by PhoneSyncService and WatchSyncService)
@@ -199,8 +279,14 @@ struct SessionSyncPayload: Codable, Equatable {
   var restGeneration: UInt64?
   /// Live BPM from the device that owns HealthKit (usually Watch).
   var heartRate: Double?
+  /// Zone the sender shows for `heartRate` (1...5). The Watch may know the lifter's
+  /// age and resting rate; the iPhone must not guess a different color.
+  var heartRateZone: Int?
   /// Stage backdrop for this session. Both devices keep the same pick.
   var workoutScene: String?
+  /// Rest the Watch is following by heart rate instead of a countdown. Only the
+  /// Watch sends it. Nil when there is none.
+  var intelligentRest: IntelligentRestRound?
 }
 
 /// End-of-workout handoff so the phone History can store a Watch finish

@@ -197,7 +197,7 @@ private enum NumberPadDone {
     let width = max(UIScreen.main.bounds.width, 320)
     let bar = UIToolbar(frame: CGRect(x: 0, y: 0, width: width, height: 44))
     bar.autoresizingMask = [.flexibleWidth]
-    bar.tintColor = .systemBlue
+    bar.tintColor = .white
     bar.items = [
       UIBarButtonItem(barButtonSystemItem: .flexibleSpace, target: nil, action: nil),
       UIBarButtonItem(barButtonSystemItem: .done, target: DismissTarget.shared, action: #selector(DismissTarget.dismissKeyboard))
@@ -244,6 +244,8 @@ struct NumberPadTextField: UIViewRepresentable {
   @Binding var text: String
   var keyboard: UIKeyboardType
   var fontSize: CGFloat = 17
+  var maximumFontSize: CGFloat? = nil
+  var minimumHeight: CGFloat? = nil
   var onEditingChanged: (Bool) -> Void = { _ in }
   @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
@@ -262,8 +264,8 @@ struct NumberPadTextField: UIViewRepresentable {
     field.backgroundColor = .clear
     field.autocorrectionType = .no
     field.spellCheckingType = .no
-    field.adjustsFontForContentSizeCategory = true
-    field.font = Self.numberFont(size: fontSize)
+    field.adjustsFontForContentSizeCategory = maximumFontSize == nil
+    field.font = numberFont()
     field.text = text
     field.addTarget(context.coordinator, action: #selector(Coordinator.changed(_:)), for: .editingChanged)
     field.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
@@ -279,7 +281,7 @@ struct NumberPadTextField: UIViewRepresentable {
     if field.keyboardType != keyboard {
       field.keyboardType = keyboard
     }
-    let font = Self.numberFont(size: fontSize)
+    let font = numberFont()
     if field.font != font {
       field.font = font
     }
@@ -288,7 +290,16 @@ struct NumberPadTextField: UIViewRepresentable {
     }
   }
 
-  private static func numberFont(size: CGFloat) -> UIFont {
+  func sizeThatFits(_ proposal: ProposedViewSize, uiView: UITextField, context: Context) -> CGSize? {
+    guard let minimumHeight else { return nil }
+    return CGSize(
+      width: proposal.width ?? uiView.intrinsicContentSize.width,
+      height: max(minimumHeight, uiView.intrinsicContentSize.height)
+    )
+  }
+
+  private func numberFont() -> UIFont {
+    let size = fontSize
     let base = UIFont.systemFont(ofSize: size, weight: .bold)
     let designed: UIFont
     if let rounded = base.fontDescriptor.withDesign(.rounded) {
@@ -303,7 +314,11 @@ struct NumberPadTextField: UIViewRepresentable {
     case 17..<22: style = .body
     default: style = .callout
     }
-    return UIFontMetrics(forTextStyle: style).scaledFont(for: designed)
+    let metrics = UIFontMetrics(forTextStyle: style)
+    if let maximumFontSize {
+      return metrics.scaledFont(for: designed, maximumPointSize: maximumFontSize)
+    }
+    return metrics.scaledFont(for: designed)
   }
 
   final class Coordinator: NSObject, UITextFieldDelegate {

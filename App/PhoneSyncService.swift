@@ -95,6 +95,8 @@ final class PhoneSyncService: NSObject, WCSessionDelegate {
       "qsCharacterCatchphrase": catchphrase,
       "qsCharacterCategory": category,
       "qsWeeklySessionCount": max(0, weeklySessionsProvider?() ?? 0),
+      "qsIntelligentRest": defaults.bool(forKey: AppPreferenceKey.intelligentRestEnabled),
+      "qsDebugHeartZones": defaults.bool(forKey: HeartRateZoneDebug.cyclingStorageKey),
     ]
   }
 

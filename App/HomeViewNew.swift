@@ -129,17 +129,18 @@ struct HomeViewNew: View {
                 clearOnboardingSpeechIfResolved()
             }
             .onChange(of: previewRoutine) { _, _ in StatusBarAppearance.setHomeChromeVisible(showsHomeChrome) }
+            .onChange(of: showAddRoutine) { _, _ in StatusBarAppearance.setHomeChromeVisible(showsHomeChrome) }
             .navigationDestination(item: $previewRoutine) { routine in
                 RoutinePreviewView(routine: routine) {
                     let live = store.routines.first(where: { $0.id == routine.id }) ?? routine
                     onStart(live)
                 }
             }
-            .sheet(isPresented: $showAddRoutine) {
-                RoutineFormView()
+            .navigationDestination(isPresented: $showAddRoutine) {
+                RoutineEditorView(createsRoutine: true)
             }
             .sheet(item: $editingRoutine) { routine in
-                RoutineFormView(editing: routine)
+                NavigationStack { RoutineEditorView(routine: routine) }
             }
             .alert(
                 "Delete this routine?",
@@ -255,7 +256,7 @@ struct HomeViewNew: View {
     }
 
     /// Black status-bar items while the yellow home chrome is on screen.
-    private var showsHomeChrome: Bool { previewRoutine == nil }
+    private var showsHomeChrome: Bool { previewRoutine == nil && !showAddRoutine }
 
     private var scrollingTopChrome: some View {
         HomeCheckerStripe(square: 14)
@@ -575,6 +576,7 @@ struct HomeViewNew: View {
             .clipShape(RoundedRectangle(cornerRadius: Self.cardRadius, style: .continuous))
         }
         .buttonStyle(TilePressStyle())
+        .padding(.horizontal, 16)
         .accessibilityLabel(phrase)
     }
 

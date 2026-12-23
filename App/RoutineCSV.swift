@@ -2,6 +2,10 @@ import Foundation
 import UniformTypeIdentifiers
 
 enum RoutineCSV {
+  /// Splits one column when the sets differ: "60|60|40". Not a slash, which
+  /// spreadsheets turn into a date.
+  private static let setSeparator: Character = "|"
+
   static let header = "routine,exercise,sets,reps,kg,rest"
   static let contentType = UTType.commaSeparatedText
 
@@ -18,9 +22,9 @@ enum RoutineCSV {
           routineName,
           csvField(ex.name),
           "\(clamp(ex.targetSets, 1, 20))",
-          "\(clamp(ex.targetReps, 1, 100))",
-          weightText(ex.targetWeightKg),
-          "\(clamp(ex.restSeconds, 0, 600))",
+          perSet(ex) { "\(clamp($0.reps, 1, 100))" },
+          perSet(ex) { weightText($0.weightKg) },
+          perSet(ex) { "\(clamp($0.restSeconds, 0, 600))" },
         ].joined(separator: ","))
       }
     }
@@ -57,13 +61,15 @@ enum RoutineCSV {
       let exerciseName = cols[1].trimmingCharacters(in: .whitespacesAndNewlines)
       guard !routineName.isEmpty, !exerciseName.isEmpty else { continue }
 
-      let exercise = ExerciseTemplate(
-        name: exerciseName,
-        targetSets: intValue(cols, 2, fallback: 3, min: 1, max: 20),
-        targetReps: intValue(cols, 3, fallback: 12, min: 1, max: 100),
-        targetWeightKg: weightValue(cols, 4),
-        restSeconds: intValue(cols, 5, fallback: 60, min: 0, max: 600)
-      )
+      var exercise = ExerciseTemplate(name: exerciseName)
+      exercise.plannedSets = (0..<intValue(cols, 2, fallback: 3, min: 1, max: 20)).map { index in
+        let set = cols.map { column(for: index, in: $0) }
+        return SetTarget(
+          reps: intValue(set, 3, fallback: 12, min: 1, max: 100),
+          weightKg: weightValue(set, 4),
+          restSeconds: intValue(set, 5, fallback: 60, min: 0, max: 600)
+        )
+      }
       if grouped[routineName] == nil {
         order.append(routineName)
         grouped[routineName] = []
@@ -100,6 +106,19 @@ enum RoutineCSV {
   private static func isHeader(_ line: String, separator: Character) -> Bool {
     let first = splitCSV(line, separator: separator).first?.lowercased() ?? ""
     return first == "routine" || first == "workout" || first == "name"
+  }
+
+  /// One value when every set has the same, otherwise one per set.
+  private static func perSet(_ exercise: ExerciseTemplate, _ text: (SetTarget) -> String) -> String {
+    let values = exercise.plannedSets.map(text)
+    guard let first = values.first else { return text(exercise.plannedSet(0)) }
+    return values.allSatisfy { $0 == first } ? first : values.joined(separator: String(setSeparator))
+  }
+
+  /// The value of set `index` in a column. A short list repeats its last value.
+  private static func column(for index: Int, in text: String) -> String {
+    let values = text.split(separator: setSeparator).map(String.init)
+    return values.indices.contains(index) ? values[index] : values.last ?? text
   }
 
   private static func intValue(_ cols: [String], _ index: Int, fallback: Int, min: Int, max: Int) -> Int {

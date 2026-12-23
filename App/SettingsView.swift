@@ -6,9 +6,12 @@ struct SettingsView: View {
   @Environment(WorkoutStore.self) private var store
   @EnvironmentObject private var hkManager: HealthKitManager
   @AppStorage(AppPreferenceKey.measurementSystem) private var measurementSystemRaw = MeasurementSystem.metric.rawValue
+  @AppStorage(AppPreferenceKey.workoutSessionStyle) private var workoutSessionStyleRaw = WorkoutSessionStyle.cards.rawValue
   @AppStorage(AppPreferenceKey.soundEnabled) private var soundEnabled = true
   @AppStorage(AppPreferenceKey.hapticsEnabled) private var hapticsEnabled = true
   @AppStorage(AppPreferenceKey.restNotificationsEnabled) private var restNotificationsEnabled = true
+  @AppStorage(AppPreferenceKey.intelligentRestEnabled) private var intelligentRestEnabled = false
+  @AppStorage(HeartRateZoneDebug.cyclingStorageKey) private var fakeHeartZones = false
   @AppStorage(AppPreferenceKey.characterName) private var characterName = CharacterDefaults.name
   @AppStorage(AppPreferenceKey.characterCatchphrase) private var characterCatchphrase = CharacterDefaults.catchphrase
   @AppStorage(AppPreferenceKey.characterMonthlySetGoal) private var monthlySetGoalOverride = 0
@@ -30,13 +33,17 @@ struct SettingsView: View {
     MeasurementSystem(rawValue: measurementSystemRaw) ?? .metric
   }
 
+  private var workoutSessionStyle: WorkoutSessionStyle {
+    WorkoutSessionStyle(rawValue: workoutSessionStyleRaw) ?? .cards
+  }
+
   private func settingsActionLabel(_ title: String, systemImage: String) -> some View {
     Label {
       Text(title)
         .foregroundStyle(.white)
     } icon: {
       Image(systemName: systemImage)
-        .foregroundStyle(Color.brand)
+        .foregroundStyle(.white)
     }
   }
 
@@ -77,7 +84,28 @@ struct SettingsView: View {
         }
 
         #if DEBUG
-        Section("Developer") {
+        Section {
+          Toggle(isOn: $fakeHeartZones) {
+            Label("Fake heart zones", systemImage: "waveform.path.ecg.rectangle")
+          }
+          .tint(.green)
+          .onChange(of: fakeHeartZones) { _, enabled in
+            if !enabled { hkManager.clearDebugHeartRateZone() }
+            // The Watch fakes its own BPM with the same switch — it owns the
+            // workout session, so this is what makes the rest detection testable.
+            PhoneSyncService.shared.pushPreferences()
+          }
+          NavigationLink {
+            ButtonCatalogView()
+          } label: {
+            settingsActionLabel("Button lab", systemImage: "hand.tap")
+          }
+          .listRowSeparator(.visible)
+          NavigationLink {
+            WorkoutLayoutLabView()
+          } label: {
+            settingsActionLabel("Workout layouts", systemImage: "rectangle.3.group")
+          }
           NavigationLink {
             FreakPackLabView()
           } label: {
@@ -88,8 +116,30 @@ struct SettingsView: View {
           } label: {
             settingsActionLabel("Onboarding demo", systemImage: "play.rectangle.fill")
           }
+        } header: {
+          Text("Developer")
+        } footer: {
+          Text("Fake heart zones: in a workout, tap the BPM or the zone to climb Z1…Z5 (one more tap returns to the live sensor), and press and hold to walk back down. The Watch follows this switch, so the rest detection can be walked through without lifting.")
         }
         #endif
+
+        Section {
+          Picker(selection: $workoutSessionStyleRaw) {
+            ForEach(WorkoutSessionStyle.allCases) { style in
+              Text(style.title).tag(style.rawValue)
+            }
+          } label: {
+            Label("Workout layout", systemImage: "rectangle.split.2x1")
+          }
+          .onChange(of: workoutSessionStyleRaw) { _, _ in
+            #if DEBUG
+            WorkoutStageLayout.clearSelection()
+            #endif
+            CloudPrefsSync.push()
+          }
+        } footer: {
+          Text(workoutSessionStyle.subtitle)
+        }
 
         Section {
           Button {
@@ -112,14 +162,17 @@ struct SettingsView: View {
           Toggle(isOn: $soundEnabled) {
             Label("Sound", systemImage: "speaker.wave.2.fill")
           }
+          .tint(.green)
           .onChange(of: soundEnabled) { _, _ in CloudPrefsSync.push() }
           Toggle(isOn: $hapticsEnabled) {
             Label("Haptics", systemImage: "iphone.radiowaves.left.and.right")
           }
+          .tint(.green)
           .onChange(of: hapticsEnabled) { _, _ in CloudPrefsSync.push() }
           Toggle(isOn: $restNotificationsEnabled) {
             Label("Rest Timer Alerts", systemImage: "bell.badge.fill")
           }
+          .tint(.green)
           .onChange(of: restNotificationsEnabled) { _, enabled in
             if !enabled {
               UNUserNotificationCenter.current()
@@ -130,6 +183,19 @@ struct SettingsView: View {
           Text("Sound & Alerts")
         } footer: {
           Text("Sound and haptics play in-app. Rest timer alerts notify you when a rest finishes in the background.")
+        }
+
+        Section {
+          Toggle(isOn: $intelligentRestEnabled) {
+            Label("Intelligent Rest", systemImage: "waveform.path.ecg")
+          }
+          .tint(.green)
+          .onChange(of: intelligentRestEnabled) { _, _ in
+            CloudPrefsSync.push()
+            PhoneSyncService.shared.pushPreferences()
+          }
+        } footer: {
+          Text("The Watch follows your heart instead of a countdown. Fifteen seconds in zone 3 starts a set. When your heart falls off the peak, the rest begins, and once you are back in zone 1 the set is logged and the Watch buzzes you. Go now skips the wait. If zone 1 takes longer than three minutes, the set is logged anyway. Log Set still works, with the regular rest timer.")
         }
 
         Section {
@@ -151,6 +217,7 @@ struct SettingsView: View {
           Toggle(isOn: $iCloudSyncEnabled) {
             Label("iCloud Sync", systemImage: "icloud.fill")
           }
+          .tint(.green)
           .onChange(of: iCloudSyncEnabled) { _, enabled in
             CloudSyncService.shared.setEnabled(enabled)
           }
@@ -452,7 +519,7 @@ struct UnitsOfMeasureSheet: View {
                 Spacer()
                 Image(systemName: selectionRaw == system.rawValue ? "checkmark.circle.fill" : "circle")
                   .font(.title3)
-                  .foregroundStyle(selectionRaw == system.rawValue ? Color.brand : .secondary)
+                  .foregroundStyle(selectionRaw == system.rawValue ? Color.white : .secondary)
               }
               .contentShape(Rectangle())
             }
@@ -464,10 +531,12 @@ struct UnitsOfMeasureSheet: View {
       }
       .navigationTitle("Units of Measure")
       .navigationBarTitleDisplayMode(.inline)
+      .tint(.white)
       .toolbar {
         ToolbarItem(placement: .topBarTrailing) {
           Button("Done") { dismiss() }
             .bold()
+            .foregroundStyle(.white)
         }
       }
     }

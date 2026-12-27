@@ -52,12 +52,14 @@ enum WorkoutLiveBridge {
     snap.exercises[idx].completedSets += 1
     let start = Date()
     // Zero is a drop set: the next set comes right away.
-    snap.restStartDate = seconds > 0 ? start : nil
-    snap.restEndDate = seconds > 0 ? start.addingTimeInterval(seconds) : nil
-    snap.isResting = seconds > 0
+    let followsHeart = seconds > 0 && snap.followsHeart == true
+    let countsDown = seconds > 0 && !followsHeart
+    snap.restStartDate = countsDown ? start : nil
+    snap.restEndDate = countsDown ? start.addingTimeInterval(seconds) : nil
+    snap.isResting = countsDown
     snap.isRestFinished = false
-    snap.recovery = nil
-    if seconds > 0 { snap.rollRestCaption() }
+    snap.recovery = followsHeart ? WorkoutLiveRecovery(stage: .started) : nil
+    if countsDown { snap.rollRestCaption() }
     WorkoutLiveSnapshot.save(snap)
 
     let state = snap.contentState()
@@ -77,15 +79,6 @@ enum WorkoutLiveBridge {
       return
     }
 
-    // Go now: the set waiting for zone 1 counts right away.
-    if let recovery = snap.recovery, recovery.stage != .done {
-      for index in snap.exercises.indices
-      where recovery.exerciseIds.contains(snap.exercises[index].id)
-        && snap.exercises[index].completedSets < snap.exercises[index].targetSets
-      {
-        snap.exercises[index].completedSets += 1
-      }
-    }
     snap.recovery = nil
     snap.isResting = false
     snap.isRestFinished = false

@@ -13,6 +13,8 @@ struct ContentView: View {
   @StateObject private var hkManager = HealthKitManager()
   @State private var workoutPresentation: WorkoutPresentation?
   @State private var selectedTab: AppTab = .home
+  @AppStorage(AppPreferenceKey.characterEnabled) private var characterEnabled = true
+  @State private var evolution: EvolutionStage.Change?
   @State private var showHealthConnect = false
   @State private var healthConnectForWorkout = false
   @State private var healthConnectAccepted = false
@@ -46,13 +48,23 @@ struct ContentView: View {
       tabsWithActiveRoutineCard
         .opacity(isWorkoutVisible ? 0 : 1)
         .allowsHitTesting(!isWorkoutVisible)
-        .accessibilityHidden(isWorkoutVisible)
+        .accessibilityHidden(isWorkoutVisible || evolution != nil)
 
       // Keep the session mounted when minimized, including its pager, rest timer,
       // and the listeners for Watch and Live Activity controls.
       if let presentation = workoutPresentation {
         workoutScreen(presentation)
           .opacity(isWorkoutVisible ? 1 : 0)
+      }
+
+      if let evolution {
+        EvolutionScene(change: evolution) {
+          EvolutionStage.markSeen(evolution.to)
+          CloudPrefsSync.push()
+          withAnimation(.easeOut(duration: 0.35)) { self.evolution = nil }
+        }
+        .transition(.opacity)
+        .zIndex(1)
       }
     }
     .tint(.white)
@@ -98,6 +110,7 @@ struct ContentView: View {
         CloudSyncService.shared.refreshFromCloud()
         resumeActiveSessionIfNeeded()
         ensureLiveActivityForActiveSession()
+        playEvolutionIfNeeded()
       }
     }
     .onReceive(NotificationCenter.default.publisher(for: .quickSetRemoteSessionStart)) { note in
@@ -125,6 +138,7 @@ struct ContentView: View {
     }
     .onChange(of: store.sessions.count) { _, _ in
       PhoneSyncService.shared.pushPreferences()
+      playEvolutionIfNeeded()
     }
   }
 
@@ -167,7 +181,7 @@ struct ContentView: View {
         .tabItem { Label("Home", systemImage: "house") }
         .tag(AppTab.home)
 
-      HistoryView()
+      HistoryView(onPickWorkout: { selectedTab = .home })
         .tint(.white)
         .tabItem { Label("History", systemImage: "clock") }
         .tag(AppTab.history)
@@ -360,6 +374,23 @@ struct ContentView: View {
     hkManager.stopWorkout()
     WorkoutLiveActivityController.shared.end(routineId: routineId)
     workoutPresentation = nil
+    playEvolutionIfNeeded()
+  }
+
+  /// Plays once a workout is out of the way. If something covers the screen, or the workout
+  /// ended on the Watch with the iPhone locked, it waits for the next time the app opens.
+  private func playEvolutionIfNeeded() {
+    guard evolution == nil, characterEnabled, store.activeSession == nil, !isWorkoutVisible,
+          !showHealthConnect, UIApplication.shared.applicationState == .active, !isShowingModal,
+          let change = EvolutionStage.unseen
+    else { return }
+    evolution = change
+  }
+
+  private var isShowingModal: Bool {
+    UIApplication.shared.connectedScenes
+      .compactMap { ($0 as? UIWindowScene)?.keyWindow?.rootViewController }
+      .contains { $0.presentedViewController != nil }
   }
 
   private func applyRemoteSessionEnd(_ payload: SessionEndPayload) {

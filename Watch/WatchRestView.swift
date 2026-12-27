@@ -215,11 +215,10 @@ struct WatchRecoveryView: View {
   let round: IntelligentRestRound
   let exercise: ExerciseTemplate
   let completed: Int
-  /// "Ready for set 2", or the next exercise once this one is done.
+  /// "Set 2", or the name of the next exercise.
   let upNext: String
-  var onGoNow: () -> Void
   /// Back to the exercise page, where Log Set is.
-  var onDismiss: () -> Void
+  var onEndRest: () -> Void
   var onUncompleteSet: (Int) -> Void
 
   @EnvironmentObject private var hkManager: HealthKitManager
@@ -301,7 +300,7 @@ struct WatchRecoveryView: View {
 
       Spacer(minLength: 4)
 
-      actionButton("Go now", systemImage: "forward.fill", action: onGoNow)
+      actionButton("Go now", systemImage: "forward.fill", action: onEndRest)
     }
   }
 
@@ -311,7 +310,10 @@ struct WatchRecoveryView: View {
 
       Spacer(minLength: 0)
 
-      Text("SET \(round.setNumber) DONE")
+      Text("TIME'S UP")
+        .qsFont(13, weight: .heavy)
+
+      Text("TIME TO LIFT")
         .qsFont(30, weight: .black)
         .lineLimit(1)
         .minimumScaleFactor(0.6)
@@ -320,11 +322,10 @@ struct WatchRecoveryView: View {
         .qsFont(13, weight: .bold)
         .multilineTextAlignment(.center)
         .lineLimit(2)
-        .debugHeartRateZoneControl(hkManager)
 
       Spacer(minLength: 4)
 
-      actionButton("Go lift", systemImage: "checkmark", action: onDismiss)
+      actionButton("Go lift", systemImage: "checkmark", action: onEndRest)
     }
   }
 

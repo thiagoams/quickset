@@ -61,14 +61,16 @@ final class WorkoutLiveActivityController {
     isRestFinished: Bool,
     restCaption: String? = nil,
     heartRateZone: HeartRateZone? = nil,
-    round: IntelligentRestRound? = nil
+    round: IntelligentRestRound? = nil,
+    followsHeart: Bool = false
   ) {
     var snap = makeSnapshot(
       routine: routine,
       completed: completed,
-      rest: round?.stage == .recovering ? round?.exerciseIds.first : restExerciseId
+      rest: round?.stage == .recovering ? round?.exerciseId : restExerciseId
     )
     snap.recovery = round.map(Self.recovery(for:))
+    snap.followsHeart = followsHeart
     if let existing = WorkoutLiveSnapshot.load() {
       snap.restCopyCount = existing.restCopyCount
       snap.nextRestEggAt = existing.nextRestEggAt
@@ -124,11 +126,7 @@ final class WorkoutLiveActivityController {
       case .done: .done
       case .recovering: round.introRemaining() > 0 ? .started : .recovering
       }
-    return WorkoutLiveRecovery(
-      stage: stage,
-      setNumber: round.setNumber,
-      exerciseIds: round.exerciseIds
-    )
+    return WorkoutLiveRecovery(stage: stage)
   }
 
   /// Ends only the activity for this routine. A late "finish" for workout A

@@ -120,7 +120,7 @@ struct ButtonCatalogView: View {
     }
   }
 
-  /// Scripted heart-rate traces through the real detector — the same cases the
+  /// Scripted heart-rate zones through the real detector — the same cases the
   /// shell harness runs, so a threshold change can be eyeballed before a workout.
   private var detectorBench: some View {
     VStack(alignment: .leading, spacing: 12) {
@@ -136,17 +136,13 @@ struct ButtonCatalogView: View {
             Text(fixture.name)
               .font(.caption.weight(.bold))
           }
-          Text(fixture.events.map { "\($0.kind)@\(Int($0.time))s" }.joined(separator: " · "))
+          Text(IntelligentRestFixture.describe(fixture.outcome))
             .font(.caption2.monospaced())
             .foregroundStyle(.white.opacity(0.6))
-            .fixedSize(horizontal: false, vertical: true)
           if !fixture.passes {
-            ForEach(fixture.failures, id: \.self) { problem in
-              Text(problem)
-                .font(.caption2)
-                .foregroundStyle(.red)
-                .fixedSize(horizontal: false, vertical: true)
-            }
+            Text("expected \(IntelligentRestFixture.describe(fixture.expected))")
+              .font(.caption2)
+              .foregroundStyle(.red)
           }
         }
         .frame(maxWidth: .infinity, alignment: .leading)

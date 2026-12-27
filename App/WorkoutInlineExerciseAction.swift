@@ -75,7 +75,7 @@ struct WorkoutInlineExerciseAction: View {
 }
 
 /// Intelligent Rest inside the exercise card. The heart and the zone color take the
-/// place of the countdown; the Watch decides when the set is done.
+/// place of the countdown; the Watch decides when the rest is over.
 struct WorkoutInlineRecovery: View {
   let round: IntelligentRestRound
   let bpm: Double?
@@ -96,7 +96,7 @@ struct WorkoutInlineRecovery: View {
   var body: some View {
     Group {
       if round.stage == .done {
-        banner("SET \(round.setNumber) DONE", systemImage: "checkmark")
+        banner("TIME TO LIFT", systemImage: "checkmark")
       } else if showsIntro {
         banner("RESTING ACTIVATED", systemImage: "heart.fill")
       } else {
@@ -138,7 +138,7 @@ struct WorkoutInlineRecovery: View {
           .contentShape(.capsule)
       }
       .buttonStyle(.plain)
-      .accessibilityHint("Counts the set without waiting for your heart to recover")
+      .accessibilityHint("Ends the rest without waiting for your heart to recover")
 
       HStack(spacing: 6) {
         BeatingHeart(bpm: bpm, size: 18)

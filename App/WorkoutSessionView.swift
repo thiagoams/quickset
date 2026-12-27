@@ -50,7 +50,9 @@ struct WorkoutSessionView: View {
   /// Rest the Watch follows by heart rate. It has no countdown, so the rest timer
   /// stays idle while this is set.
   @State private var intelligentRound: IntelligentRestRound?
-  /// Last round settled on this phone (Go now, or "Set done" already shown). The
+  /// Round started here that the Watch has not mentioned yet.
+  @State private var unansweredRoundID: UUID?
+  /// Last round settled on this phone (Go now, or "Time to lift" already shown). The
   /// Watch may still mention it in a message sent before it heard.
   @State private var settledRoundID: UUID?
   @State private var lastRoundSentAt = Date.distantPast
@@ -85,14 +87,6 @@ struct WorkoutSessionView: View {
   @Namespace private var characterHero
   @State private var characterCardVisible = true
   @State private var hasWatch = PhoneSyncService.isWatchAvailable
-#if DEBUG
-  /// Test rig: the same detector the Watch runs, driven by the fake heart zones
-  /// on a phone-only session so the whole flow can be walked in the simulator.
-  @State private var intelligentRest = IntelligentRestDetector()
-  @State private var intelligentRestTargets: [ExerciseTemplate] = []
-  @State private var intelligentRestStatus = IntelligentRestDetector().statusLine
-  @State private var intelligentRestTimer: Timer?
-#endif
   @State private var inlineRestCaption = RestTimerCopy.plain
   @State private var logSetGlobalFrame: CGRect = .zero
   @State private var exerciseViewportTop: CGFloat?
@@ -254,12 +248,7 @@ struct WorkoutSessionView: View {
           let last = session.entries.last,
           let exercise = exercises.first(where: { $0.id == last.exerciseId })
     else { return firstIncompleteExerciseId }
-    if let partner = currentRoutine.supersetPartner(of: exercise),
-       store.completedSets(for: partner) < partner.targetSets {
-      return partner.id
-    }
-    if store.completedSets(for: exercise) < exercise.targetSets { return exercise.id }
-    return nextIncompleteExercise(after: exercise)?.id
+    return exerciseAfterRest(of: exercise)
   }
 
   private var dockBPM: String {
@@ -303,9 +292,6 @@ struct WorkoutSessionView: View {
       if restTimer.isActive || restTimer.isFinished {
         restTimer.reset()
       }
-#if DEBUG
-      stopIntelligentRestTimer()
-#endif
     }
     .background {
       ScreenEdgeBackGesture(
@@ -346,9 +332,6 @@ struct WorkoutSessionView: View {
         }
         if isStarted {
           beginTrackingClock()
-#if DEBUG
-          startIntelligentRestTimer()
-#endif
           catchUpLiveStartRestIfNeeded()
           WorkoutLiveActivityController.shared.ensureActivity(
             routine: currentRoutine,
@@ -505,11 +488,15 @@ struct WorkoutSessionView: View {
               guard !didSetInitialExerciseFocus else { return }
               didSetInitialExerciseFocus = true
             }
-            let restingID = isRestRunning ? restOwnerId : nil
+            let restingID = restCardID
             let initialID = usesForaForaCards && !usesInlineExerciseActions
               ? activeAccordionExerciseID ?? firstIncompleteExerciseId
               : restingID ?? activeAccordionExerciseID ?? firstIncompleteExerciseId
             if let id = initialID {
+              focusExercise(id, animated: false)
+              // The list ignores a scroll asked for before its first layout.
+              try? await Task.sleep(for: .milliseconds(50))
+              guard !Task.isCancelled, visibleExerciseID == id else { return }
               focusExercise(id, animated: false)
             }
           }
@@ -517,10 +504,9 @@ struct WorkoutSessionView: View {
             let completed = current.subtracting(previous)
             if !completed.isEmpty { collapseNewlyCompletedExercises(completed) }
           }
-          .onChange(of: restOwnerId) { _, current in
-            guard usesInlineExerciseActions, let current,
-                  !completedAccordionExercises.contains(current),
-                  !exerciseIsExpanded(current), !allSetsComplete else { return }
+          .onChange(of: restCardID) { _, current in
+            guard usesInlineExerciseActions, let current, !allSetsComplete,
+                  !exerciseIsExpanded(current) || visibleExerciseID != current else { return }
             focusExercise(current)
           }
           .onChange(of: allSetsComplete, initial: true) { _, complete in
@@ -964,7 +950,7 @@ struct WorkoutSessionView: View {
       buttonCenterFromBottom: buttonCenterFromBottom,
       expansionRequest: restExpansionRequest,
       caption: restKicker,
-      onSkipRest: skipRestFromDock
+      onSkipRest: finishRestFlash
     )
   }
 
@@ -998,15 +984,17 @@ struct WorkoutSessionView: View {
 
   @ViewBuilder
   private func inlineExerciseAction(_ exercise: ExerciseTemplate, isExpanded: Bool) -> some View {
-    if let round = intelligentRound, round.exerciseIds.first == exercise.id {
-      WorkoutInlineRecovery(
-        round: round,
-        bpm: hkManager.heartRate,
-        zone: hkManager.heartRateZone,
-        onGoNow: skipIntelligentRest
-      )
-    } else if ownsRest(exercise) {
-      WorkoutInlineExerciseAction(mode: .rest(timer: restTimer, caption: inlineRestCaption), action: finishRestFlash)
+    if restCardID == exercise.id {
+      if let round = intelligentRound {
+        WorkoutInlineRecovery(
+          round: round,
+          bpm: hkManager.heartRate,
+          zone: hkManager.heartRateZone,
+          onGoNow: finishRestFlash
+        )
+      } else {
+        WorkoutInlineExerciseAction(mode: .rest(timer: restTimer, caption: inlineRestCaption), action: finishRestFlash)
+      }
     } else if isExpanded,
               store.completedSets(for: exercise) < exercise.targetSets || nextIncompleteWarmup(for: exercise) != nil {
       WorkoutInlineExerciseAction(mode: .logSet(enabled: !isRestRunning)) {
@@ -1108,16 +1096,6 @@ struct WorkoutSessionView: View {
         .tint(.white)
         .accessibilityHint("Add a set, add a warmup set, rename, or undo")
       }
-
-#if DEBUG
-      if intelligentRestTestMode, exercise.id == intelligentRestVisibleExerciseId {
-        Text(intelligentRestStatus.uppercased())
-          .font(.caption2.weight(.heavy))
-          .tracking(0.8)
-          .foregroundStyle(Color.routineGreen)
-          .accessibilityLabel("Rest detector: \(intelligentRestStatus)")
-      }
-#endif
     }
   }
 
@@ -1239,8 +1217,8 @@ struct WorkoutSessionView: View {
     }
     let finished = exercises.last { completed.contains($0.id) && $0.id == visibleExerciseID }
       ?? exercises.last { completed.contains($0.id) }
-    if let finished, let next = nextIncompleteExercise(after: finished) {
-      focusExercise(next.id)
+    if let finished, let next = exerciseAfterRest(of: finished) {
+      focusExercise(next)
     } else if let visibleExerciseID, completed.contains(visibleExerciseID) {
       self.visibleExerciseID = nextIncompleteExercise?.id ?? visibleExerciseID
     }
@@ -1270,7 +1248,6 @@ struct WorkoutSessionView: View {
 
   private func focusExercise(_ id: UUID, animated: Bool = true) {
     visibleExerciseID = id
-    // The inline countdown remains visible on a closed card, including a resumed rest.
     let keepCollapsed = usesInlineExerciseActions && completedAccordionExercises.contains(id)
     if !keepCollapsed, !exerciseIsExpanded(id) {
       withAnimation(animated && !reduceMotion ? cardSpring : nil) {
@@ -1389,7 +1366,7 @@ struct WorkoutSessionView: View {
         }
         updateWarmup(warmupDraftID, exerciseID: exerciseID) { $0.entryID = nil }
       }
-      if activeRestExerciseId == exerciseID {
+      if restOwnerId == exerciseID {
         endPhoneOwnedRest()
       } else {
         pushLocalSession()
@@ -1419,8 +1396,7 @@ struct WorkoutSessionView: View {
   }
 
   private func requestWarmupLog(_ draft: SessionWarmupDraft, exercise: ExerciseTemplate) {
-    guard !isRecovering else { return }
-    if ownsRest(exercise), restTimer.isActive {
+    if ownsRest(exercise), restTimer.isActive || isRecovering {
       restExpansionRequest += 1
       return
     }
@@ -1455,15 +1431,7 @@ struct WorkoutSessionView: View {
     playLogSetHaptic()
     speakLogSet()
     revealLoggedExerciseCard(exercise)
-    beginRest(exercise.restSeconds, after: exercise)
-  }
-
-  private func skipRestFromDock() {
-    if isRecovering {
-      skipIntelligentRest()
-    } else {
-      finishRestFlash()
-    }
+    beginRest(exercise.restSeconds, after: exercise, isWarmup: true)
   }
 
   private func rollRestKicker() {
@@ -1550,123 +1518,8 @@ struct WorkoutSessionView: View {
     impact.impactOccurred()
   }
 
-  // MARK: - Intelligent rest, phone test rig (DEBUG only)
-
-#if DEBUG
-  /// Only on a phone-only session: the Watch owns detection whenever it is paired,
-  /// and nothing here exists outside DEBUG.
-  private var intelligentRestTestMode: Bool {
-    intelligentRestEnabled
-      && HeartRateZoneDebug.cyclingEnabled
-      && isStarted
-      && !hasWatch
-      && !isApplyingRemote
-  }
-
-  private var intelligentRestVisibleExerciseId: UUID? {
-    if let id = intelligentRestTargets.first?.id { return id }
-    return visibleExercise?.id ?? firstIncompleteExerciseId
-  }
-
-  private func startIntelligentRestTimer() {
-    intelligentRestTimer?.invalidate()
-    let timer = Timer(timeInterval: 1, repeats: true) { _ in
-      ingestPhoneIntelligentRest()
-    }
-    RunLoop.main.add(timer, forMode: .common)
-    intelligentRestTimer = timer
-  }
-
-  private func ingestPhoneIntelligentRest() {
-    guard intelligentRestTestMode else { return }
-    let now = Date()
-    let events = intelligentRest.expireRest(at: now) + intelligentRest.ingest(
-      bpm: hkManager.heartRate,
-      zone: hkManager.heartRateZone?.rawValue,
-      at: now,
-      minimumRest: intelligentRestTargets.count > 1 ? intelligentRest.config.minRestToCommit : 0
-    )
-    for event in events {
-      switch event {
-      case .armed:
-        if intelligentRestTargets.isEmpty { intelligentRestTargets = phoneRoundTargets() }
-        intelligentRound = nil
-      case .roundEnded:
-        beginPhoneIntelligentRest()
-      case .ready:
-        finishPhoneIntelligentRest(stage: .done)
-        let hapticsOn = UserDefaults.standard.object(forKey: AppPreferenceKey.hapticsEnabled) as? Bool ?? true
-        if hapticsOn { UINotificationFeedbackGenerator().notificationOccurred(.success) }
-      case .roundCommitted:
-        finishPhoneIntelligentRest(stage: nil)
-        intelligentRestTargets = phoneRoundTargets()
-      case .sameRound:
-        intelligentRound = nil
-        publishLiveActivity()
-      case .stale:
-        break
-      }
-    }
-    intelligentRestStatus = intelligentRest.statusLine
-  }
-
-  private func phoneRoundTargets() -> [ExerciseTemplate] {
-    guard let exercise = visibleExercise ?? exercises.first else { return [] }
-    var targets = [exercise]
-    if let partner = currentRoutine.supersetPartner(of: exercise),
-      store.completedSets(for: partner) < partner.targetSets
-    {
-      targets.append(partner)
-    }
-    return targets
-  }
-
-  /// Same round the Watch would send, built here because there is no Watch.
-  private func beginPhoneIntelligentRest() {
-    guard isStarted, let exercise = intelligentRestTargets.first else { return }
-    restTimer.reset()
-    let completed = store.completedSets(for: exercise)
-    intelligentRound = IntelligentRestRound(
-      exerciseIds: intelligentRestTargets.map(\.id),
-      setNumber: completed + (intelligentRestTargets.count == 1 ? exercise.setsWithoutRest(from: completed) : 1)
-    )
-    publishLiveActivity()
-  }
-
-  private func finishPhoneIntelligentRest(stage: IntelligentRestRound.Stage?) {
-    intelligentRestTargets = []
-    guard var round = intelligentRound else { return }
-    countSets(of: round)
-    if let stage, !allSetsComplete {
-      round.stage = stage
-      intelligentRound = round
-    } else {
-      intelligentRound = nil
-    }
-    if let next = nextExercise(after: round) { focusExercise(next) }
-    publishLiveActivity()
-  }
-
-  private func stopIntelligentRestTimer() {
-    intelligentRestTimer?.invalidate()
-    intelligentRestTimer = nil
-  }
-
-  private func resetIntelligentRestTest() {
-    intelligentRest.reset()
-    intelligentRestTargets = []
-    intelligentRestStatus = intelligentRest.statusLine
-  }
-#endif
-
   private func endSession() {
     guard isStarted else { return }
-    // Ending mid-recovery: the effort that just finished still counts.
-    if isRecovering, let intelligentRound { countSets(of: intelligentRound) }
-#if DEBUG
-    stopIntelligentRestTimer()
-    resetIntelligentRestTest()
-#endif
     sessionStartedAt = nil
     restTimer.reset()
     intelligentRound = nil
@@ -1694,12 +1547,7 @@ struct WorkoutSessionView: View {
   }
 
   private func requestRest(for exercise: ExerciseTemplate, reps: Int, weightKg: Double) {
-    // The set waiting for zone 1 is the one being checked off here.
-    if isRecovering {
-      skipIntelligentRest()
-      return
-    }
-    if ownsRest(exercise), restTimer.isActive {
+    if ownsRest(exercise), restTimer.isActive || isRecovering {
       restExpansionRequest += 1
       return
     }
@@ -1789,7 +1637,9 @@ struct WorkoutSessionView: View {
       sentAt: Date(),
       restGeneration: restGeneration,
       heartRate: hkManager.heartRate,
-      workoutScene: workoutScene
+      workoutScene: workoutScene,
+      intelligentRest: unansweredRound,
+      settledRestId: settledRoundID
     )
   }
 
@@ -1815,10 +1665,15 @@ struct WorkoutSessionView: View {
     playLogSetHaptic()
     speakLogSet()
     revealLoggedExerciseCard(exercise)
-    beginRest(exercise.plannedSet(already).restSeconds, after: exercise, presentSheet: presentSheet)
+    beginRest(exercise.plannedSet(already).restSeconds, after: exercise, isWarmup: false, presentSheet: presentSheet)
   }
 
-  private func beginRest(_ seconds: Int, after exercise: ExerciseTemplate, presentSheet: Bool = false) {
+  private func beginRest(
+    _ seconds: Int,
+    after exercise: ExerciseTemplate,
+    isWarmup: Bool,
+    presentSheet: Bool = false
+  ) {
     if allSetsComplete {
       clearRestForCompletion()
       pushLocalSession()
@@ -1835,31 +1690,40 @@ struct WorkoutSessionView: View {
     }
     // "No rest" after this set, as in a drop set.
     guard seconds > 0 else {
-      continueWithoutRest(to: exerciseAfterRest(of: exercise))
+      continueWithoutRest(to: exerciseAfterRest(of: exercise) ?? exercise.id)
       return
     }
+    let rest = TimeInterval(min(seconds, 3600))
+    // A warmup barely moves the heart, so it always gets the countdown.
+    if followsHeart, !isWarmup {
+      beginIntelligentRest(IntelligentRestRound(exerciseId: exercise.id, plannedRest: rest))
+      return
+    }
+    startCountdown(rest, for: exercise.id)
+    if presentSheet, !usesInlineExerciseActions { showRestSheet = true }
+  }
+
+  private func startCountdown(_ seconds: TimeInterval, for exerciseID: UUID) {
     restTimer.reset()
     localRestStartedAt = Date()
     restGeneration += 1
     rollRestKicker()
     phoneOwnsRest = true
-    activeRestExerciseId = exercise.id
-    restSheetExerciseId = exercise.id
-    restTimer.start(duration: TimeInterval(min(seconds, 3600)))
-    if presentSheet, !usesInlineExerciseActions { showRestSheet = true }
+    activeRestExerciseId = exerciseID
+    restSheetExerciseId = exerciseID
+    restTimer.start(duration: seconds)
     pushLocalSession()
     publishLiveActivity()
   }
 
   /// Where the next set is once `exercise` has rested: back to the superset partner,
-  /// the same exercise, or the first one still open.
-  private func exerciseAfterRest(of exercise: ExerciseTemplate) -> UUID {
-    if let partner = currentRoutine.supersetPartner(of: exercise),
-      store.completedSets(for: partner) < partner.targetSets {
+  /// the same exercise, or the next one still open. Nil when nothing is left.
+  private func exerciseAfterRest(of exercise: ExerciseTemplate) -> UUID? {
+    if let partner = currentRoutine.partnerAfterRest(of: exercise, completed: store.completedSets(for:)) {
       return partner.id
     }
     if store.completedSets(for: exercise) < exercise.targetSets { return exercise.id }
-    return firstIncompleteExerciseId ?? exercise.id
+    return nextIncompleteExercise(after: exercise)?.id
   }
 
   /// Set logged with no rest after it — go straight to the exercise of the next one.
@@ -1885,7 +1749,15 @@ struct WorkoutSessionView: View {
 
   /// Exercise the current rest belongs to, countdown or not.
   private var restOwnerId: UUID? {
-    isRecovering ? intelligentRound?.exerciseIds.first : activeRestExerciseId
+    isRecovering ? intelligentRound?.exerciseId : activeRestExerciseId
+  }
+
+  /// Card that shows the rest bar. The last set of an exercise closes its card and moves
+  /// the screen to the next one, so the bar goes along.
+  private var restCardID: UUID? {
+    let ownerID = intelligentRound?.exerciseId ?? (isRestRunning ? activeRestExerciseId : nil)
+    guard let owner = exercises.first(where: { $0.id == ownerID }), isExerciseComplete(owner) else { return ownerID }
+    return exerciseAfterRest(of: owner) ?? ownerID
   }
 
   private func ownsRest(_ exercise: ExerciseTemplate) -> Bool {
@@ -1894,98 +1766,141 @@ struct WorkoutSessionView: View {
 
   // MARK: - Intelligent rest
 
-  /// Go now: the set counts without waiting for zone 1, and the Watch follows.
-  private func skipIntelligentRest() {
-    guard isRecovering, !isApplyingRemote, let round = intelligentRound else { return }
-    settledRoundID = round.id
-    intelligentRound = nil
+  /// The heart rate comes from the Watch. Fake zones stand in for it in the simulator.
+  private var followsHeart: Bool { intelligentRestEnabled && (hasWatch || testsHeartHere) }
+
+  /// No Watch and fake zones on: this phone runs the rule itself.
+  private var testsHeartHere: Bool {
 #if DEBUG
-    intelligentRest.skipRest()
-    intelligentRestTargets = []
+    HeartRateZoneDebug.cyclingEnabled && !hasWatch
+#else
+    false
 #endif
-    if countSets(of: round) {
-      playLogSetHaptic()
-      speakLogSet()
-    }
-    if allSetsComplete {
-      clearRestForCompletion()
-    } else if let next = nextExercise(after: round) {
-      focusExercise(next)
-    }
+  }
+
+  /// The round started here, until the Watch mentions it.
+  private var unansweredRound: IntelligentRestRound? {
+    intelligentRound?.id == unansweredRoundID ? intelligentRound : nil
+  }
+
+  /// Log Set here starts a rest with no countdown. The Watch takes it from there.
+  private func beginIntelligentRest(_ round: IntelligentRestRound) {
+    restTimer.reset()
+    localRestStartedAt = round.startedAt
+    restGeneration += 1
+    phoneOwnsRest = false
+    activeRestExerciseId = nil
+    restSheetExerciseId = round.exerciseId
+    unansweredRoundID = testsHeartHere ? nil : round.id
+    intelligentRound = round
     pushLocalSession()
     publishLiveActivity()
   }
 
-  /// One set for each exercise of the round, with the numbers typed on this phone.
-  /// Drops done without rest belong to the same effort, so they count along.
-  @discardableResult
-  private func countSets(of round: IntelligentRestRound) -> Bool {
-    var counted = false
-    for id in round.exerciseIds {
-      guard let exercise = currentRoutine.exercises.first(where: { $0.id == id }) else { continue }
-      let first = store.completedSets(for: exercise)
-      guard first < exercise.targetSets else { continue }
-      let sets = round.exerciseIds.count == 1 ? exercise.setsWithoutRest(from: first) : 1
-      for done in first..<(first + sets) {
-        let draft = setDraft(for: exercise)
-        guard let entryID = store.logSet(
-          exercise: exercise,
-          setNumber: done + 1,
-          reps: max(1, draft.reps),
-          weightKg: max(0, draft.weightKg)
-        ) else { break }
-        undoStack.append(.activatedSet(exerciseID: id, entryID: entryID, warmupDraftID: nil))
-        setDrafts[id] = nil
-        counted = true
-      }
-    }
-    return counted
+  /// Takes this round off the screen for good, whatever late messages say.
+  private func settleRound() {
+    guard let round = intelligentRound else { return }
+    settledRoundID = round.id
+    intelligentRound = nil
   }
 
-  /// Where to go after a round. Nil while its exercise still has sets to do.
-  private func nextExercise(after round: IntelligentRestRound) -> UUID? {
-    guard let exercise = currentRoutine.exercises.first(where: { $0.id == round.exerciseIds.first }),
-      store.completedSets(for: exercise) >= exercise.targetSets
-    else { return nil }
-    return firstIncompleteExerciseId
+  /// The heart cannot tell when this rest is over, so the clock finishes it.
+  private func fallBackToCountdown(from round: IntelligentRestRound) {
+    let remaining = round.plannedRemaining()
+    settleRound()
+    if remaining >= 1 {
+      startCountdown(remaining, for: round.exerciseId)
+    } else {
+      moveOnAfterRest(of: round.exerciseId)
+      pushLocalSession()
+      publishLiveActivity()
+    }
   }
 
   /// Takes the round the Watch reports. Messages can arrive twice, late, or out of
   /// order, so older ones and rounds already settled here are ignored.
-  private func applyRemoteRound(_ remote: IntelligentRestRound?, sentAt: Date) {
+  private func applyRemoteRound(_ p: SessionSyncPayload, sentAt: Date) {
     guard sentAt >= lastRoundSentAt else { return }
     lastRoundSentAt = sentAt
-    let round = remote.flatMap {
+    let round = p.intelligentRest.flatMap {
       $0.id == settledRoundID || $0.remainingLifetime() <= 0 ? nil : $0
     }
-    guard round != intelligentRound else { return }
-    if round != nil, restTimer.isActive || restTimer.isFinished {
-      // A countdown from an earlier Log Set. Skipping it would play "rest over".
-      restTimer.reset()
-      phoneOwnsRest = false
-      activeRestExerciseId = nil
+    if let unansweredRound {
+      // Sent before the Watch heard about the set logged here.
+      guard let round, round.startedAt >= unansweredRound.startedAt else { return }
     }
+    guard round != intelligentRound else {
+      if round != nil { unansweredRoundID = nil }
+      return
+    }
+    unansweredRoundID = nil
+    if let round {
+      if restTimer.isActive || restTimer.isFinished {
+        // A countdown from an earlier Log Set. Skipping it would play "rest over".
+        restTimer.reset()
+        phoneOwnsRest = false
+        activeRestExerciseId = nil
+      }
+      restSheetExerciseId = round.exerciseId
+    }
+    let ended = round == nil ? intelligentRound : nil
     intelligentRound = round
+    if let ended, p.restRemaining == nil { moveOnAfterRest(of: ended.exerciseId) }
   }
 
-  /// Clock side of a round on this phone: the intro ends, "Set done" goes away, and a
-  /// Watch that went quiet does not hold the screen forever.
+  /// Clock side of a round on this phone: the intro ends, "Time to lift" goes away, and
+  /// a Watch that says nothing does not hold the rest forever.
   private func followIntelligentRound() async {
     guard let round = intelligentRound else { return }
-    switch round.stage {
-    case .recovering:
+    if round.stage == .recovering {
       try? await Task.sleep(for: .seconds(round.introRemaining()))
       guard !Task.isCancelled else { return }
       publishLiveActivity()
+#if DEBUG
+      if testsHeartHere {
+        await followFakeHeart(through: round)
+        return
+      }
+#endif
+      let untilTimeout = max(0, IntelligentRestRound.answerTimeout - round.elapsed())
+      try? await Task.sleep(for: .seconds(untilTimeout))
+      guard !Task.isCancelled else { return }
+      if unansweredRound != nil {
+        fallBackToCountdown(from: round)
+        return
+      }
       try? await Task.sleep(for: .seconds(round.remainingLifetime()))
-    case .done:
-      try? await Task.sleep(for: .seconds(4))
+    } else {
+      try? await Task.sleep(for: .seconds(IntelligentRestRound.doneDuration))
     }
     guard !Task.isCancelled else { return }
-    settledRoundID = round.id
-    intelligentRound = nil
+    settleRound()
+    moveOnAfterRest(of: round.exerciseId)
     publishLiveActivity()
   }
+
+#if DEBUG
+  /// What the Watch does with a round, driven by the fake heart zones, so the whole
+  /// flow can be walked through on a phone-only session in the simulator.
+  private func followFakeHeart(through round: IntelligentRestRound) async {
+    var detector = IntelligentRestDetector(round: round)
+    while !Task.isCancelled {
+      switch detector.update(zone: hkManager.heartRateZone?.rawValue, at: Date()) {
+      case .resting:
+        try? await Task.sleep(for: .seconds(1))
+      case .ready:
+        intelligentRound?.stage = .done
+        let hapticsOn = UserDefaults.standard.object(forKey: AppPreferenceKey.hapticsEnabled) as? Bool ?? true
+        if hapticsOn { UINotificationFeedbackGenerator().notificationOccurred(.success) }
+        publishLiveActivity()
+        return
+      case .countdown:
+        fallBackToCountdown(from: round)
+        return
+      }
+    }
+  }
+#endif
 
   private func restCountdown(for exercise: ExerciseTemplate) -> String? {
     guard ownsRest(exercise) else { return nil }
@@ -1994,6 +1909,7 @@ struct WorkoutSessionView: View {
 
   private func endPhoneOwnedRest() {
     restPoseStartedAt = nil
+    settleRound()
     restTimer.reset()
     phoneOwnsRest = false
     activeRestExerciseId = nil
@@ -2096,10 +2012,18 @@ struct WorkoutSessionView: View {
 
   private func finishRestFlash() {
     restPoseStartedAt = nil
-    let restOwnerId = activeRestExerciseId ?? restSheetExerciseId
+    let ownerID = restOwnerId ?? restSheetExerciseId
+    settleRound()
     restTimer.reset()
     phoneOwnsRest = false
     activeRestExerciseId = nil
+    moveOnAfterRest(of: ownerID)
+    markRestClearedLocally()
+    pushLocalSession()
+    publishLiveActivity()
+  }
+
+  private func moveOnAfterRest(of ownerID: UUID?) {
     if let ex = restPanelExercise, store.completedSets(for: ex) >= ex.targetSets {
       restSheetExerciseId = firstIncompleteExerciseId
     }
@@ -2107,17 +2031,13 @@ struct WorkoutSessionView: View {
       showRestSheet = false
     }
     // Superset: rest ran after the second half of the round — return to the partner.
-    if let ownerId = restOwnerId,
-      let owner = currentRoutine.exercises.first(where: { $0.id == ownerId }),
-      let partner = currentRoutine.supersetPartner(of: owner),
-      store.completedSets(for: partner) < partner.targetSets
+    if let ownerID,
+      let owner = currentRoutine.exercises.first(where: { $0.id == ownerID }),
+      let partner = currentRoutine.partnerAfterRest(of: owner, completed: store.completedSets(for:))
     {
       restSheetExerciseId = partner.id
       focusExercise(partner.id)
     }
-    markRestClearedLocally()
-    pushLocalSession()
-    publishLiveActivity()
   }
 
   private func logSetFromRestPanel() {
@@ -2152,18 +2072,14 @@ struct WorkoutSessionView: View {
       isRestFinished: restTimer.isFinished,
       restCaption: restTimer.isActive ? restKicker : nil,
       heartRateZone: hkManager.heartRateZone,
-      round: intelligentRound
+      round: intelligentRound,
+      followsHeart: followsHeart
     )
   }
 
   private func handleLiveStartRest() {
     guard isStarted, !isApplyingRemote else { return }
-    if restTimer.isActive { return }
-    // Log Set tapped just as the round began: it is that set.
-    if isRecovering {
-      skipIntelligentRest()
-      return
-    }
+    if restTimer.isActive || isRecovering { return }
     let snapId = WorkoutLiveSnapshot.load()?.currentExerciseId
     let exercise = currentRoutine.exercises.first(where: { $0.id == snapId })
       ?? currentRoutine.exercises.first(where: { store.completedSets(for: $0) < $0.targetSets })
@@ -2174,27 +2090,23 @@ struct WorkoutSessionView: View {
   /// Darwin notify is missed if the session view was not in memory yet.
   private func catchUpLiveStartRestIfNeeded() {
     guard let snap = WorkoutLiveSnapshot.load() else { return }
-    guard snap.isResting || hasUnloggedDrop(in: snap) else { return }
+    guard snap.isResting || hasUnloggedSet(in: snap) else { return }
     handleLiveStartRest()
   }
 
-  /// A set logged on the Lock Screen right before a drop starts no rest, so the
-  /// only trace of it is one set more than the store has.
-  private func hasUnloggedDrop(in snap: WorkoutLiveSnapshot.Payload) -> Bool {
+  /// A set logged on the Lock Screen starts no countdown right before a drop, or when
+  /// the heart decides. The only trace of it is one set more than the store has.
+  private func hasUnloggedSet(in snap: WorkoutLiveSnapshot.Payload) -> Bool {
     guard snap.routineId == routine.id, let live = snap.current,
       let exercise = currentRoutine.exercises.first(where: { $0.id == live.id })
     else { return false }
     let completed = store.completedSets(for: exercise)
-    return live.completedSets == completed + 1 && exercise.plannedSet(completed).restSeconds == 0
+    return live.completedSets == completed + 1
+      && (snap.followsHeart == true || exercise.plannedSet(completed).restSeconds == 0)
   }
 
   private func handleLiveSkipRest() {
-    guard isStarted, !isApplyingRemote else { return }
-    if isRecovering {
-      skipIntelligentRest()
-      return
-    }
-    guard restTimer.isActive || restTimer.isFinished else { return }
+    guard isStarted, !isApplyingRemote, isRestRunning else { return }
     endPhoneOwnedRest()
   }
 
@@ -2208,11 +2120,9 @@ struct WorkoutSessionView: View {
 
     isApplyingRemote = true
     defer { isApplyingRemote = false }
-    // Sent before the Watch heard about Go now here, so its counts miss that set.
-    let predatesGoNow = p.intelligentRest.map {
-      $0.stage == .recovering && $0.id == settledRoundID
-    } ?? false
-    if sentAt >= lastAppliedCountsSentAt, !predatesGoNow {
+    // Sent before the Watch heard about the set logged here, so its counts miss it.
+    let predatesRound = unansweredRound.map { $0.id != p.intelligentRest?.id } ?? false
+    if sentAt >= lastAppliedCountsSentAt, !predatesRound {
       lastAppliedCountsSentAt = sentAt
       store.mergeRemoteSessionCounts(
         p.completedByExercise,
@@ -2232,12 +2142,13 @@ struct WorkoutSessionView: View {
     if let hr = p.heartRate {
       hkManager.applyMirroredHeartRate(hr, zone: p.heartRateZone)
     }
-    applyRemoteRound(p.intelligentRest, sentAt: sentAt)
+    applyRemoteRound(p, sentAt: sentAt)
 
     if let rem = p.restRemaining, rem >= 1 {
       if remoteGen < lastAppliedRestGeneration { return }
-      if restTimer.isActive, sentAt < localRestStartedAt { return }
+      if restTimer.isActive || isRecovering, sentAt < localRestStartedAt { return }
       lastAppliedRestGeneration = max(lastAppliedRestGeneration, remoteGen)
+      settleRound()
       let shouldRollKicker = !restTimer.isActive
       phoneOwnsRest = false
       activeRestExerciseId = p.restExerciseId

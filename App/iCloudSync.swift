@@ -367,6 +367,9 @@ enum CloudPrefsSync {
     AppPreferenceKey.workoutSessionStyle,
   ]
 
+  /// "Seen" comes first, so a new iPhone doesn't replay a scene already watched.
+  private static let stageKeys = [AppPreferenceKey.evolutionSeen, AppPreferenceKey.evolutionStage]
+
   static func push() {
     guard CloudSyncService.isEnabled,
           FileManager.default.ubiquityIdentityToken != nil
@@ -377,6 +380,10 @@ enum CloudPrefsSync {
       if let value = ud.object(forKey: key) {
         kvs.set(value, forKey: key)
       }
+    }
+    // An earned stage only goes up, so the highest one wins on both sides.
+    for key in stageKeys where ud.integer(forKey: key) > Int(kvs.longLong(forKey: key)) {
+      kvs.set(Int64(ud.integer(forKey: key)), forKey: key)
     }
     kvs.synchronize()
   }
@@ -389,6 +396,9 @@ enum CloudPrefsSync {
       if let value = kvs.object(forKey: key) {
         ud.set(value, forKey: key)
       }
+    }
+    for key in stageKeys where Int(kvs.longLong(forKey: key)) > ud.integer(forKey: key) {
+      ud.set(Int(kvs.longLong(forKey: key)), forKey: key)
     }
   }
 }

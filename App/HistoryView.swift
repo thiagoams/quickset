@@ -1,8 +1,10 @@
-import CoreMotion
 import SwiftUI
 import UIKit
 
 struct HistoryView: View {
+  /// Leaves for the tab where workouts start.
+  var onPickWorkout: () -> Void = {}
+
   @Environment(WorkoutStore.self) private var store
   @EnvironmentObject private var hkManager: HealthKitManager
   @AppStorage(AppPreferenceKey.characterEnabled) private var characterEnabled = true
@@ -31,6 +33,34 @@ struct HistoryView: View {
       .sorted { $0.startDate > $1.startDate }
   }
 
+  private func laundry(for month: HistoryMonth, in sessionsByMonth: [HistoryMonth: [WorkoutSession]]) -> LaundryMonth {
+    LaundryMonth(
+      name: month.name,
+      tag: month.tag,
+      dayCount: month.dayCount,
+      isCurrent: month.isCurrent,
+      sessions: sessionsByMonth[month] ?? []
+    )
+  }
+
+  @ViewBuilder
+  private func characterCard(months: [HistoryMonth]) -> some View {
+    let sessionsByMonth = Dictionary(grouping: store.sessions) { HistoryMonth(containing: $0.startDate) }
+    let laundries = months.map { laundry(for: $0, in: sessionsByMonth) }
+    let index = months.firstIndex(of: activeMonth) ?? 0
+    CharacterHistoryCard(
+      month: laundries[index],
+      previous: laundries.dropFirst(index + 1).first,
+      scale: LaundryScale(
+        bestLiters: laundries.map(\.liters).max() ?? 0,
+        bestPairs: laundries.map(\.pairs).max() ?? 0
+      ),
+      roomLift: historyTopPull,
+      isCovered: selectedSession != nil,
+      onOpenSession: { selectedSession = $0 }
+    )
+  }
+
   var body: some View {
     NavigationStack {
       let months = availableMonths
@@ -38,25 +68,21 @@ struct HistoryView: View {
       ScrollView {
         LazyVStack(alignment: .leading, spacing: 0) {
           if characterEnabled {
-            CharacterHistoryCard(
-              sessionCount: monthSessions.count,
-              roomLift: historyTopPull
-            )
-            .padding(.bottom, 20)
+            characterCard(months: months)
+              .padding(.bottom, 20)
           }
 
           LazyVStack(alignment: .leading, spacing: 0) {
-            if !months.isEmpty {
+            // One chip with nothing behind it is not a choice.
+            if !store.sessions.isEmpty {
               monthFilter
                 .padding(.bottom, 12)
             }
 
             if store.sessions.isEmpty {
-              emptyState
-                .padding(.top, 24)
+              emptyHistory
             } else if monthSessions.isEmpty {
-              emptyMonthState
-                .padding(.top, 24)
+              emptyMonth(previous: months.drop { $0 != activeMonth }.dropFirst().first)
             } else {
               ForEach(Array(monthSessions.enumerated()), id: \.element.id) { index, session in
                 if index > 0 {
@@ -194,36 +220,48 @@ struct HistoryView: View {
     }
   }
 
-  private var emptyState: some View {
-    VStack(spacing: 10) {
-      Image(systemName: "clock")
-        .qsFont(36, weight: .bold)
-        .foregroundStyle(.white.opacity(0.35))
-      Text("NO SESSIONS YET")
-        .font(.headline.bold())
-        .foregroundStyle(.white)
-      Text("Completed workouts show up here.")
-        .font(.subheadline)
-        .foregroundStyle(.secondary)
-    }
-    .multilineTextAlignment(.center)
-    .frame(maxWidth: .infinity)
+  /// Nothing saved at all.
+  private var emptyHistory: some View {
+    EmptyHistoryReceipt(
+      title: "Nothing to declare",
+      lines: [
+        characterEnabled
+          ? .init(label: "Clean socks", value: "All of them")
+          : .init(label: "Workouts", value: "0"),
+        .init(label: "Excuses", value: "Plenty"),
+      ],
+      note: "Finish a workout and this prints a real one.",
+      onPickWorkout: onPickWorkout
+    )
   }
 
-  private var emptyMonthState: some View {
-    VStack(spacing: 10) {
-      Image(systemName: "calendar")
-        .qsFont(36, weight: .bold)
-        .foregroundStyle(.white.opacity(0.35))
-      Text("NO SESSIONS IN \(activeMonth.title)")
-        .font(.headline.bold())
-        .foregroundStyle(.white)
-      Text("Pick another month above.")
-        .font(.subheadline)
-        .foregroundStyle(.secondary)
+  /// Workouts in other months, none in this one. Only the current month can be listed without any.
+  private func emptyMonth(previous: HistoryMonth?) -> some View {
+    var lines: [EmptyHistoryReceipt.Line] = []
+    if let last = store.sessions.map(\.startDate).max() {
+      lines.append(.init(label: "Last workout", value: Self.daysAgo(last)))
     }
-    .multilineTextAlignment(.center)
-    .frame(maxWidth: .infinity)
+    if let previous {
+      let toBeat = store.sessions.count { previous.contains($0.startDate) } + 1
+      lines.append(.init(label: "To beat \(previous.name)", value: "\(toBeat) workouts"))
+    }
+    return EmptyHistoryReceipt(
+      title: "\(activeMonth.name) is bone dry",
+      lines: lines,
+      onPickWorkout: onPickWorkout
+    )
+  }
+
+  private static func daysAgo(_ date: Date) -> String {
+    let calendar = Calendar.current
+    let days = calendar.dateComponents(
+      [.day], from: calendar.startOfDay(for: date), to: calendar.startOfDay(for: Date())
+    ).day ?? 0
+    switch days {
+    case ..<1: return "Today"
+    case 1: return "Yesterday"
+    default: return "\(days) days ago"
+    }
   }
 }
 
@@ -233,9 +271,12 @@ private struct HistoryMonth: Hashable, Identifiable {
 
   var id: String { "\(year)-\(month)" }
 
-  static var current: HistoryMonth {
-    let comps = Calendar.current.dateComponents([.year, .month], from: Date())
-    return HistoryMonth(year: comps.year ?? 0, month: comps.month ?? 1)
+  static var current: HistoryMonth { HistoryMonth(containing: Date()) }
+
+  init(containing date: Date) {
+    let comps = Calendar.current.dateComponents([.year, .month], from: date)
+    year = comps.year ?? 0
+    month = comps.month ?? 1
   }
 
   var isCurrent: Bool { self == .current }
@@ -249,6 +290,27 @@ private struct HistoryMonth: Hashable, Identifiable {
     guard let date else { return id }
     return Self.shortTitleFormatter.string(from: date).uppercased()
   }
+
+  /// "November"
+  var name: String {
+    guard let date else { return id }
+    return Self.nameFormatter.string(from: date)
+  }
+
+  /// "NOV"
+  var tag: String { String(name.prefix(3)).uppercased() }
+
+  var dayCount: Int {
+    guard let date else { return 31 }
+    return Calendar.current.range(of: .day, in: .month, for: date)?.count ?? 31
+  }
+
+  private static let nameFormatter: DateFormatter = {
+    let df = DateFormatter()
+    df.locale = Locale(identifier: "en_US_POSIX")
+    df.dateFormat = "LLLL"
+    return df
+  }()
 
   private static let titleFormatter: DateFormatter = {
     let df = DateFormatter()
@@ -278,8 +340,7 @@ private struct HistoryMonth: Hashable, Identifiable {
     var result: [HistoryMonth] = []
     let sorted = sessions.sorted { $0.startDate > $1.startDate }
     for session in sorted {
-      let comps = Calendar.current.dateComponents([.year, .month], from: session.startDate)
-      let month = HistoryMonth(year: comps.year ?? 0, month: comps.month ?? 1)
+      let month = HistoryMonth(containing: session.startDate)
       if seen.insert(month).inserted {
         result.append(month)
       }
@@ -369,23 +430,35 @@ private struct HistoryNavigationBarPassThrough: UIViewControllerRepresentable {
 }
 
 struct CharacterHistoryCard: View {
-  /// Workouts logged in the month on screen. One session is one pair and five liters.
-  var sessionCount: Int
+  /// The month on screen. Socks count its workouts, sweat follows its calories.
+  var month: LaundryMonth
+  /// The month before it that has workouts. Marked on the glass.
+  var previous: LaundryMonth?
+  var scale: LaundryScale
   /// Draws the room up under the large title without moving the scroll content.
   var roomLift: CGFloat = 0
+  /// Something is on top of the screen, so nothing here has to move.
+  var isCovered = false
+  var onOpenSession: (WorkoutSession) -> Void = { _ in }
 
   @Environment(\.scenePhase) private var scenePhase
-  @StateObject private var tilt = TiltMotionManager()
-  @State private var sweatShine: CGFloat = 0
-  @State private var socksShine: CGFloat = 0
-  @State private var shineTask: Task<Void, Never>?
+  @Environment(\.dynamicTypeSize) private var typeSize
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
+  @State private var isOnScreen = false
+  /// Each tap on a card shakes its kettlebell once more.
+  @State private var sweatShakes = 0
+  @State private var socksShakes = 0
+  @State private var speech: String?
+  @State private var speechTask: Task<Void, Never>?
+  /// Next line for each card. Every tap moves on to another one.
+  @State private var sweatTurn = 0
+  @State private var socksTurn = 0
 
   private static let statGold = Color(red: 0.79, green: 0.62, blue: 0.16)
-  /// Same weekly target as the home marks.
-  private static let weeklyGoal = 3
-  /// 3 sessions a week, across the month, fills both tubes.
-  private static let weeksInMonth = 4
-  private static let litersPerSession = 5
+  private static let characterHeight: CGFloat = 180
+  private static let characterLift: CGFloat = 4
+  /// `qsLargeTitle` adds this under the title.
+  private static let titleMargin: CGFloat = 32
 
   var body: some View {
     VStack(spacing: 0) {
@@ -394,58 +467,165 @@ struct CharacterHistoryCard: View {
         .scaledToFit()
         .frame(maxWidth: .infinity)
         .overlay(alignment: .top) { topScrim }
-        .overlay(alignment: .bottom) {
-          ZStack(alignment: .bottom) {
-            VStack(spacing: 2) {
-              CharacterGIFArt(name: "CharacterHome", fit: true)
-                .frame(height: 180)
-                .offset(y: -4)
-                .accessibilityLabel("Character")
-            }
-            .frame(maxWidth: .infinity)
-            .zIndex(1)
-
-            HStack(spacing: 6) {
-              HistoryLiquidTube(goo: tilt.sweat, fill: tubeFill)
-                .frame(width: 52, height: 196)
-                .overlay { TubeShine(amount: sweatShine) }
-              HistorySocksTube(goo: tilt.socks, fill: tubeFill)
-                .frame(width: 52, height: 196)
-                .overlay { TubeShine(amount: socksShine) }
-              Spacer(minLength: 0)
-            }
-            .padding(.leading, 14)
-            .offset(y: -16)
+        .overlay {
+          GeometryReader { geo in
+            room(size: geo.size)
           }
-          .offset(y: 16)
-          .padding(.bottom, 16)
-            
         }
         .clipped()
         .offset(y: -roomLift)
         .padding(.bottom, -roomLift)
 
       HStack(spacing: 10) {
-        statPill(symbol: "drop.fill", title: "Sweat", value: sweatLiters, unit: sweatLiters == 1 ? "liter" : "liters") {
-          pulseTube(\.sweatShine)
+        statPill(
+          symbol: "drop.fill",
+          title: "Sweat",
+          value: LaundryMonth.text(month.liters),
+          unit: month.liters == 1 ? "liter" : "liters"
+        ) {
+          thump()
+          sweatShakes += 1
+          let lines = LaundryLine.sweat(month, previous: previous)
+          say(lines[sweatTurn % lines.count])
+          sweatTurn += 1
         }
-        statPill(symbol: "allergens.fill", title: "Dirty Socks", value: sockPairs, unit: sockPairs == 1 ? "pair" : "pairs") {
-          pulseTube(\.socksShine)
+        statPill(
+          symbol: "allergens.fill",
+          title: "Dirty Socks",
+          value: "\(month.pairs)",
+          unit: month.pairs == 1 ? "pair" : "pairs"
+        ) {
+          thump()
+          socksShakes += 1
+          let lines = LaundryLine.socks(month, previous: previous)
+          say(lines[socksTurn % lines.count])
+          socksTurn += 1
         }
       }
       .padding(.horizontal, 12)
       .padding(.top, -12)
       .zIndex(1)
     }
-    .onAppear {
-      tilt.start()
-    }
+    .onAppear { greet() }
     .onDisappear {
-      tilt.stop()
-      shineTask?.cancel()
+      speechTask?.cancel()
+      speech = nil
     }
-    .onChange(of: scenePhase) { _, phase in
-      if phase == .active { tilt.start() } else { tilt.stop() }
+    .onChange(of: month.name) {
+      speechTask?.cancel()
+      speech = nil
+      sweatTurn = 0
+      socksTurn = 0
+    }
+  }
+
+  /// Rope under the title, a kettlebell on each side, character in the middle.
+  private func room(size: CGSize) -> some View {
+    // The lift is the title plus the screen's top margin. Before it is known, sit where it usually lands.
+    let ropeTop = roomLift > 0 ? roomLift - Self.titleMargin : size.height * 0.42
+    let design = KettlebellsView.designSize
+    let glassHeight = min(design.height * min(1.1, size.width / design.width), max(140, size.height - ropeTop - 50))
+    // A narrow screen has a shorter room. Shrink a little there, so the socks don't cover the face.
+    let characterHeight = min(Self.characterHeight, max(140, size.height - ropeTop - 60))
+    let headTop = size.height - Self.characterLift - characterHeight
+
+    return ZStack(alignment: .bottom) {
+      GlassKettlebells(
+        contents: kettlebells,
+        roomHeight: size.height,
+        sweatShakes: sweatShakes,
+        socksShakes: socksShakes,
+        isRunning: isOnScreen && !isCovered && scenePhase == .active
+      )
+      .frame(height: glassHeight)
+      .onScrollVisibilityChange(threshold: 0.01) { isOnScreen = $0 }
+      .onDisappear { isOnScreen = false }
+      .accessibilityElement()
+      .accessibilityLabel(kettlebellsLabel)
+
+      CharacterHomeArt()
+        .frame(height: characterHeight)
+        .offset(y: -Self.characterLift)
+        .accessibilityLabel("Character")
+        .allowsHitTesting(false)
+
+      SockRope(month: month, onOpen: onOpenSession)
+        .frame(maxHeight: .infinity, alignment: .top)
+        .offset(y: ropeTop)
+
+      if let speech {
+        // Beside the title, so it never covers the glass. A longer line grows up, away from the rope.
+        // Very large titles need the whole width, so then it goes above.
+        let isTitleLarge = typeSize.isAccessibilitySize
+        let bottom = ropeTop - (isTitleLarge ? 54 : 12)
+        LaundrySpeechBubble(
+          line: speech,
+          tailLength: max(20, headTop - bottom - 6),
+          maxHeight: isTitleLarge ? 68 : 98
+        )
+        .frame(width: size.width / 2 + 3)
+        .transition(speechTransition)
+        .frame(maxWidth: .infinity, alignment: .trailing)
+        .padding(.trailing, 19)
+        .frame(height: max(0, bottom), alignment: .bottom)
+        .frame(maxHeight: .infinity, alignment: .top)
+        .allowsHitTesting(false)
+      }
+    }
+    .frame(width: size.width, height: size.height, alignment: .bottom)
+  }
+
+  private var kettlebells: KettlebellContents {
+    KettlebellContents(
+      sweat: scale.sweatFill(month),
+      socks: month.sessions.map { SockFilth(session: $0) },
+      socksWhenFull: scale.pairs,
+      mark: markedMonth.map {
+        KettlebellContents.Mark(tag: $0.tag, sweat: scale.sweatFill($0), socks: scale.socksFill($0))
+      }
+    )
+  }
+
+  private var markedMonth: LaundryMonth? {
+    previous.flatMap { $0.pairs > 0 ? $0 : nil }
+  }
+
+  private var kettlebellsLabel: String {
+    let now = "Two glass kettlebells. One holds \(LaundryMonth.text(month.liters)) liters of sweat, the other \(pairs(month)) of dirty socks."
+    guard let markedMonth else { return now }
+    return now + " Marked with \(markedMonth.name): \(LaundryMonth.text(markedMonth.liters)) liters, \(pairs(markedMonth))."
+  }
+
+  private func pairs(_ month: LaundryMonth) -> String {
+    "\(month.pairs) \(month.pairs == 1 ? "pair" : "pairs")"
+  }
+
+  /// First line on the way in, so the number means something before any tap.
+  private func greet() {
+    guard month.pairs > 0 else {
+      say(LaundryLine.emptyRoom, announce: false)
+      return
+    }
+    guard let line = LaundryLine.sweat(month, previous: previous).first else { return }
+    sweatTurn = 1
+    say(line, announce: false)
+  }
+
+  /// Blown out of the character's mouth, so it grows from the tip of the tail.
+  private var speechTransition: AnyTransition {
+    reduceMotion ? .opacity : .scale(scale: 0.2, anchor: UnitPoint(x: 0.1, y: 1.7)).combined(with: .opacity)
+  }
+
+  private func say(_ line: String, announce: Bool = true) {
+    speechTask?.cancel()
+    withAnimation(.spring(response: 0.38, dampingFraction: 0.62)) { speech = line }
+    if announce {
+      AccessibilityNotification.Announcement(line).post()
+    }
+    speechTask = Task { @MainActor in
+      try? await Task.sleep(for: .seconds(5))
+      guard !Task.isCancelled else { return }
+      withAnimation(.smooth(duration: 0.3)) { speech = nil }
     }
   }
 
@@ -462,36 +642,21 @@ struct CharacterHistoryCard: View {
     .allowsHitTesting(false)
   }
 
-  private func pulseTube(_ shine: ReferenceWritableKeyPath<CharacterHistoryCard, CGFloat>) {
-    let hapticsOn = UserDefaults.standard.object(forKey: AppPreferenceKey.hapticsEnabled) as? Bool ?? true
-    if hapticsOn {
-      let impact = UIImpactFeedbackGenerator(style: .soft)
-      impact.prepare()
-      impact.impactOccurred(intensity: 0.85)
-    }
-    shineTask?.cancel()
-    withAnimation(.smooth(duration: 0.55)) {
-      sweatShine = shine == \.sweatShine ? 1 : 0
-      socksShine = shine == \.socksShine ? 1 : 0
-    }
-    shineTask = Task { @MainActor in
-      try? await Task.sleep(for: .milliseconds(650))
-      guard !Task.isCancelled else { return }
-      withAnimation(.smooth(duration: 0.95)) {
-        sweatShine = 0
-        socksShine = 0
-      }
-    }
+  private func thump() {
+    guard UserDefaults.standard.object(forKey: AppPreferenceKey.hapticsEnabled) as? Bool ?? true else { return }
+    let impact = UIImpactFeedbackGenerator(style: .soft)
+    impact.prepare()
+    impact.impactOccurred(intensity: 0.85)
   }
 
-  private func statPill(symbol: String, title: String, value: Int, unit: String, action: @escaping () -> Void) -> some View {
+  private func statPill(symbol: String, title: String, value: String, unit: String, action: @escaping () -> Void) -> some View {
     Button(action: action) {
       pillLabel(symbol: symbol, title: title, value: value, unit: unit)
     }
     .buttonStyle(.plain)
   }
 
-  private func pillLabel(symbol: String, title: String, value: Int, unit: String) -> some View {
+  private func pillLabel(symbol: String, title: String, value: String, unit: String) -> some View {
     VStack(alignment: .leading, spacing: 6) {
       HStack(spacing: 6) {
         Image(systemName: symbol)
@@ -503,7 +668,7 @@ struct CharacterHistoryCard: View {
       }
       .foregroundStyle(Self.statGold)
       HStack(alignment: .firstTextBaseline, spacing: 6) {
-        Text("\(value)")
+        Text(value)
           .font(.system(size: 34, weight: .bold, design: .rounded))
         Text(unit)
           .font(.system(size: 17, weight: .regular, design: .rounded))
@@ -516,24 +681,23 @@ struct CharacterHistoryCard: View {
     .background(.thinMaterial, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
     .environment(\.colorScheme, .dark)
   }
-
-  /// 3× a week for a month is 12. That height is a full tube.
-  private var monthSessionTarget: Int {
-    Self.weeklyGoal * Self.weeksInMonth
-  }
-
-  private var sockPairs: Int { sessionCount }
-
-  private var sweatLiters: Int { sessionCount * Self.litersPerSession }
-
-  private var tubeFill: Double {
-    guard monthSessionTarget > 0 else { return 0 }
-    return min(1, Double(sessionCount) / Double(monthSessionTarget))
-  }
 }
 
 #Preview("History card") {
-  CharacterHistoryCard(sessionCount: 4)
+  let calendar = Calendar.current
+  let today = Date()
+  let sessions = [(1, 312.0), (3, 598), (5, 168), (9, 410)].map { day, kcal in
+    let start = calendar.date(bySetting: .day, value: day, of: today) ?? today
+    return WorkoutSession(
+      routineId: UUID(),
+      routineName: "Leg Day",
+      startDate: start,
+      endDate: start.addingTimeInterval(50 * 60),
+      activeCalories: kcal
+    )
+  }
+  let month = LaundryMonth(name: "December", tag: "DEC", dayCount: 31, isCurrent: true, sessions: sessions)
+  CharacterHistoryCard(month: month, scale: LaundryScale(bestLiters: month.liters, bestPairs: month.pairs))
     .background(Color.black)
     .preferredColorScheme(.dark)
 }
@@ -732,8 +896,9 @@ struct HistorySessionDetailView: View {
   @State private var confirmDelete = false
   @EnvironmentObject private var hkManager: HealthKitManager
   @AppStorage(AppPreferenceKey.measurementSystem) private var measurementSystemRaw = MeasurementSystem.metric.rawValue
-  @State private var zoneBreakdown: HeartRateZoneBreakdown?
-  @State private var isLoadingZones = false
+  @AppStorage(AppPreferenceKey.characterEnabled) private var characterEnabled = true
+  @State private var heart: WorkoutHeart?
+  @State private var isLoadingHeart = true
   @State private var sharePhrase = ""
 
   private var measurementSystem: MeasurementSystem {
@@ -747,7 +912,9 @@ struct HistorySessionDetailView: View {
     return WorkoutFinishStats(
       duration: max(0, end.timeIntervalSince(session.startDate)),
       activeCalories: session.activeCalories,
-      averageHeartRate: zoneBreakdown?.averageBPM,
+      averageHeartRate: heart?.breakdown.averageBPM,
+      maxHeartRate: heart?.peak.bpm,
+      sweatLiters: characterEnabled ? SweatEstimate.liters(for: session) : nil,
       startedAt: session.startDate,
       endedAt: end,
       workoutTitle: session.routineName
@@ -781,20 +948,8 @@ struct HistorySessionDetailView: View {
     }
   }
 
-  private var exercises: [(id: String, name: String, sets: [SetEntry])] {
-    var order: [String] = []
-    var buckets: [String: [SetEntry]] = [:]
-    var ids: [String: String] = [:]
-    for entry in session.entries.sorted(by: { $0.timestamp < $1.timestamp }) {
-      let key = entry.exerciseId.uuidString
-      if buckets[key] == nil {
-        order.append(key)
-        buckets[key] = []
-        ids[key] = entry.exerciseName
-      }
-      buckets[key]?.append(entry)
-    }
-    return order.map { ($0, ids[$0] ?? "Exercise", buckets[$0] ?? []) }
+  private var exercises: [LoggedExercise] {
+    LoggedExercise.list(in: session)
   }
 
   var body: some View {
@@ -802,8 +957,6 @@ struct HistorySessionDetailView: View {
       ScrollView(.vertical) {
         VStack(alignment: .leading, spacing: 20) {
           header
-
-          statsGrid
 
           WorkoutTapeCoupon(
             stats: shareStats,
@@ -826,19 +979,28 @@ struct HistorySessionDetailView: View {
           .tint(.white)
           .foregroundStyle(.white)
 
-          if let zoneBreakdown {
-            HistoryHeartRateZonesSection(breakdown: zoneBreakdown)
-          } else if isLoadingZones {
-            ProgressView()
-              .tint(.white)
-              .frame(maxWidth: .infinity)
-              .padding(.vertical, 8)
-          }
+          heartSection
+            .padding(.top, 16)
 
           if exercises.isEmpty {
             importedNote
+              .padding(.top, 16)
           } else {
-            setsSection
+            WorkoutLiftsSection(
+              board: LiftBoard(
+                session: session,
+                exercises: exercises,
+                allSessions: store.sessions,
+                system: measurementSystem
+              ),
+              efforts: heart?.efforts,
+              system: measurementSystem
+            )
+            .padding(.top, 20)
+          }
+
+          if characterEnabled, SweatEstimate.kcal(for: session) > 0 {
+            WorkoutSocksCard(session: session)
           }
 
           Button("Delete workout", role: .destructive) {
@@ -854,6 +1016,12 @@ struct HistorySessionDetailView: View {
       .navigationTitle("Workout")
       .navigationBarTitleDisplayMode(.inline)
       .toolbar {
+        ToolbarItem(placement: .topBarLeading) {
+          Button(action: shareHistoryCard) {
+            Label("Share the pain", systemImage: "square.and.arrow.up")
+          }
+          .foregroundStyle(.white)
+        }
         ToolbarItem(placement: .topBarTrailing) {
           Button("Done") { dismiss() }
             .bold()
@@ -871,7 +1039,7 @@ struct HistorySessionDetailView: View {
         Text("This removes it from History on this iPhone. It stays in Apple Health if it was saved there.")
       }
       .task(id: session.id) {
-        await loadHeartRateZones()
+        await loadHeart()
       }
     }
   }
@@ -904,28 +1072,18 @@ struct HistorySessionDetailView: View {
     }
   }
 
-  private var statsGrid: some View {
-    HStack(spacing: 10) {
-      statTile(title: "DURATION", value: durationLabel, tint: .white)
-      statTile(title: "ACTIVE", value: caloriesLabel, tint: Color.routineGreen)
-      statTile(title: "SETS", value: "\(session.entries.count)", tint: Color.brandYellow)
+  @ViewBuilder
+  private var heartSection: some View {
+    if let heart {
+      WorkoutHeartSection(heart: heart)
+    } else if isLoadingHeart {
+      ProgressView()
+        .tint(.white)
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 8)
+    } else {
+      NoPulseSection()
     }
-  }
-
-  private func statTile(title: String, value: String, tint: Color) -> some View {
-    VStack(alignment: .leading, spacing: 6) {
-      Text(title)
-        .qsFont(10, weight: .black)
-        .foregroundStyle(.secondary)
-      Text(value)
-        .qsNumberFont(20)
-        .foregroundStyle(tint)
-        .lineLimit(1)
-        .fixedSize(horizontal: false, vertical: true)
-    }
-    .frame(maxWidth: .infinity, alignment: .leading)
-    .padding(14)
-    .background(Color.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
   }
 
   private var importedNote: some View {
@@ -943,59 +1101,19 @@ struct HistorySessionDetailView: View {
     .background(Color.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
   }
 
-  private var setsSection: some View {
-    VStack(alignment: .leading, spacing: 16) {
-      Text("SETS")
-        .qsFont(11, weight: .black)
-        .foregroundStyle(.secondary)
-
-      ForEach(Array(exercises.enumerated()), id: \.element.id) { _, group in
-        VStack(alignment: .leading, spacing: 10) {
-          Text(group.name.uppercased())
-            .qsFont(18, weight: .black)
-            .foregroundStyle(.white)
-
-          ForEach(group.sets) { entry in
-            HStack {
-              Group {
-                if entry.kind == .warmup {
-                  Label("Warmup", systemImage: "flame.fill")
-                } else {
-                  Text("SET \(entry.setNumber)")
-                }
-              }
-              .font(.caption.bold())
-              .foregroundStyle(.secondary)
-              .frame(width: 72, alignment: .leading)
-              Text("\(entry.reps) REPS")
-                .qsNumberFont(16)
-                .foregroundStyle(.white)
-              Spacer()
-              Text("\(WeightFormatting.displayText(kg: entry.weightKg, system: measurementSystem)) \(measurementSystem.weightLabel)")
-                .qsNumberFont(16)
-                .foregroundStyle(Color.brandYellow)
-            }
-            .padding(.vertical, 6)
-          }
-        }
-        .padding(14)
-        .background(Color.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-      }
-    }
-  }
-
-  private func loadHeartRateZones() async {
-    isLoadingZones = true
-    defer { isLoadingZones = false }
+  private func loadHeart() async {
+    isLoadingHeart = true
+    defer { isLoadingHeart = false }
 
     let end = session.endDate
       ?? session.entries.map(\.timestamp).max()
       ?? session.startDate.addingTimeInterval(60)
     let start = session.startDate
-    zoneBreakdown = await hkManager.heartRateZoneBreakdown(
+    let breakdown = await hkManager.heartRateZoneBreakdown(
       from: start,
       to: max(end, start.addingTimeInterval(60))
     )
+    heart = breakdown.flatMap { WorkoutHeart(breakdown: $0, session: session, exercises: exercises) }
   }
 
   private var dateLabel: String {
@@ -1023,560 +1141,10 @@ struct HistorySessionDetailView: View {
     df.dateFormat = "HH:mm"
     return df
   }()
-
-  private var durationLabel: String {
-    guard let end = session.endDate else { return "--" }
-    let total = max(0, Int(end.timeIntervalSince(session.startDate)))
-    let h = total / 3600
-    let m = (total % 3600) / 60
-    if h > 0 { return "\(h)h \(m)m" }
-    return "\(m) min"
-  }
-
-  private var caloriesLabel: String {
-    guard let cal = session.activeCalories, cal.isFinite, cal > 0 else { return "--" }
-    return "\(Int(min(cal, 9_999))) kcal"
-  }
-}
-
-/// Fitness-like heart-rate zone rows for History workout detail.
-private struct HistoryHeartRateZonesSection: View {
-  let breakdown: HeartRateZoneBreakdown
-
-  private var avgTint: Color {
-    HeartRateZone.estimated(from: breakdown.averageBPM).badgeColor
-  }
-
-  var body: some View {
-    VStack(alignment: .leading, spacing: 14) {
-      VStack(alignment: .leading, spacing: 4) {
-        Text("Avg. Heart Rate")
-          .font(.subheadline.weight(.semibold))
-          .foregroundStyle(.secondary)
-        Text("\(Int(breakdown.averageBPM.rounded())) BPM")
-          .qsFont(34, weight: .bold)
-          .foregroundStyle(avgTint)
-          .monospacedDigit()
-      }
-
-      VStack(alignment: .leading, spacing: 12) {
-        ForEach(breakdown.rows) { row in
-          zoneRow(row)
-        }
-      }
-
-      Text("Estimated time in each heart rate zone.")
-        .font(.caption)
-        .foregroundStyle(.secondary)
-    }
-    .padding(14)
-    .frame(maxWidth: .infinity, alignment: .leading)
-    .background(Color.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-  }
-
-  private func zoneRow(_ row: HeartRateZoneBreakdown.Row) -> some View {
-    let maxDuration = max(breakdown.maxDuration, 1)
-    let fraction = min(1, row.duration / maxDuration)
-
-    return HStack(spacing: 10) {
-      Text(row.zone.title)
-        .qsFont(15, weight: .semibold)
-        .foregroundStyle(row.zone.badgeColor)
-        .frame(width: 58, alignment: .leading)
-
-      GeometryReader { geo in
-        ZStack(alignment: .leading) {
-          if row.duration <= 0.5 {
-            Circle()
-              .fill(row.zone.badgeColor)
-              .frame(width: 8, height: 8)
-          } else {
-            Capsule()
-              .fill(row.zone.badgeColor)
-              .frame(width: max(10, geo.size.width * fraction), height: 8)
-          }
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
-      }
-      .frame(height: 10)
-
-      Text(row.durationLabel)
-        .qsFont(14, weight: .semibold)
-        .monospacedDigit()
-        .foregroundStyle(.white)
-        .frame(width: 48, alignment: .trailing)
-
-      Text(row.rangeLabel)
-        .qsFont(12, weight: .medium)
-        .monospacedDigit()
-        .foregroundStyle(.secondary)
-        .frame(width: 84, alignment: .trailing)
-        .lineLimit(1)
-        .minimumScaleFactor(0.75)
-    }
-  }
 }
 
 #Preview {
   HistoryView()
     .environment(WorkoutStore())
     .environmentObject(HealthKitManager())
-}
-
-/// Knobs for the sweat goo. Socks uses a lighter preset and ignores these.
-struct LiquidPhysics: Equatable {
-  /// How hard the surface chases gravity. Slider: Inclinação.
-  var stiffness: Double = 8
-  /// Higher settles slower and swings past the level, like beer. Slider: Lentidão.
-  var slowness: Double = 1.8
-  /// Resting ripple, in points. Slider: Gosma. Real waves come from the slosh, not from this.
-  var goo: Double = 0.35
-  /// How far the surface travels past level before it comes back. Slider: Escorrega.
-  var slip: Double = 1
-
-  static let sweat = LiquidPhysics(stiffness: 18.9, slowness: 1.8, goo: 1.5, slip: 1.8)
-  static let socks = LiquidPhysics(stiffness: 12, slowness: 2.4, goo: 0.15, slip: 0.9)
-}
-
-struct GooSample: Equatable {
-  var tilt: CGFloat = 0
-  var phase: CGFloat = 0
-  var energy: CGFloat = 0
-}
-
-/// One tube's integrator. Publishes on its own so the rest of History does not redraw every frame.
-@MainActor
-final class GooSimulator: ObservableObject {
-  @Published private(set) var sample = GooSample()
-  /// Angle of "down" on the screen, from gravity. The liquid chases this.
-  var screenTilt: CGFloat = 0
-  var physics = LiquidPhysics.sweat
-
-  private var tilt: CGFloat = 0
-  private var angularVelocity: CGFloat = 0
-  private var phase: CGFloat = 0
-  private var lastTime: CFTimeInterval?
-  private var timer: Timer?
-
-  func start() {
-    guard timer == nil else { return }
-    let timer = Timer(timeInterval: 1.0 / 60.0, repeats: true) { [weak self] _ in
-      MainActor.assumeIsolated {
-        self?.tick()
-      }
-    }
-    RunLoop.main.add(timer, forMode: .common)
-    self.timer = timer
-  }
-
-  func stop() {
-    timer?.invalidate()
-    timer = nil
-    lastTime = nil
-  }
-
-  private func tick() {
-    let now = CACurrentMediaTime()
-    let dt = CGFloat(min(0.05, max(1.0 / 120.0, now - (lastTime ?? now))))
-    lastTime = now
-
-    // Underdamped pendulum: it swings past level, then settles. Still liquid stays flat.
-    let target = min(1.15, max(-1.15, screenTilt))
-    let stiffness = CGFloat(max(1, physics.stiffness))
-    let damping = CGFloat(4 / max(0.4, physics.slowness))
-    let slip = CGFloat(max(0.4, physics.slip))
-    let accel = (target - tilt) * stiffness - angularVelocity * damping
-    angularVelocity += accel * dt
-    tilt += angularVelocity * dt * slip
-    let energy = abs(angularVelocity)
-    phase += angularVelocity * 3 * dt
-
-    let next = GooSample(tilt: tilt, phase: phase, energy: energy)
-    if abs(next.tilt - sample.tilt) > 0.0008
-      || abs(next.energy - sample.energy) > 0.0015
-      || abs(next.phase - sample.phase) > 0.01 {
-      sample = next
-    }
-  }
-}
-
-/// Raw gyro only. Each tube integrates that into goo on its own clock.
-@MainActor
-final class TiltMotionManager: ObservableObject {
-  let sweat = GooSimulator()
-  let socks = GooSimulator()
-  @Published var sweatPhysics = LiquidPhysics.sweat {
-    didSet { sweat.physics = sweatPhysics }
-  }
-
-  private let motion = CMMotionManager()
-
-  init() {
-    sweat.physics = LiquidPhysics.sweat
-    socks.physics = LiquidPhysics.socks
-  }
-
-  func start() {
-    sweat.start()
-    socks.start()
-    guard motion.isDeviceMotionAvailable, !motion.isDeviceMotionActive else { return }
-    motion.deviceMotionUpdateInterval = 1.0 / 60.0
-    motion.startDeviceMotionUpdates(using: .xArbitraryZVertical, to: .main) { [weak self] data, _ in
-      guard let data else { return }
-      let gravity = data.gravity
-      let screenTilt = CGFloat(atan2(gravity.x, -gravity.y))
-      MainActor.assumeIsolated {
-        self?.sweat.screenTilt = screenTilt
-        self?.socks.screenTilt = screenTilt
-      }
-    }
-  }
-
-  func stop() {
-    sweat.stop()
-    socks.stop()
-    guard motion.isDeviceMotionActive else { return }
-    motion.stopDeviceMotionUpdates()
-  }
-}
-
-struct HistoryLiquidTube: View {
-  @ObservedObject var goo: GooSimulator
-  var fill: Double
-
-  var body: some View {
-    GooTube(
-      sample: goo.sample,
-      fill: fill,
-      amplitude: goo.physics.goo,
-      colors: [
-        Color(red: 0.78, green: 0.62, blue: 0.14),
-        Color(red: 0.50, green: 0.36, blue: 0.05),
-        Color(red: 0.36, green: 0.25, blue: 0.03),
-      ],
-      icon: "TubeSweatDrop",
-      bubbles: 0
-    )
-    .accessibilityLabel("Sweat tube")
-  }
-}
-
-struct HistorySocksTube: View {
-  @ObservedObject var goo: GooSimulator
-  var fill: Double
-
-  var body: some View {
-    GooTube(
-      sample: goo.sample,
-      fill: fill,
-      amplitude: goo.physics.goo,
-      colors: [
-        Color.white.opacity(0.62),
-        Color(white: 0.82).opacity(0.42),
-      ],
-      icon: "TubeSocksPair",
-      bubbles: 4
-    )
-    .accessibilityLabel("Socks tube")
-  }
-}
-
-/// Wavy fill. The icon sits above this and does not move.
-private struct GooTube: View {
-  var sample: GooSample
-  var fill: Double
-  var amplitude: Double
-  var colors: [Color]
-  var icon: String
-  var bubbles: Int
-
-  var body: some View {
-    TubeVessel {
-      GeometryReader { geo in
-        let shape = GooLiquidShape(
-          levelFraction: fill,
-          tiltAngle: sample.tilt,
-          wavePhase: sample.phase,
-          sloshEnergy: sample.energy,
-          baseAmplitude: CGFloat(amplitude)
-        )
-        ZStack {
-          shape.fill(LinearGradient(colors: colors, startPoint: .top, endPoint: .bottom))
-          shape.surfacePath(in: CGRect(origin: .zero, size: geo.size))
-            .stroke(Color.white.opacity(0.6), style: StrokeStyle(lineWidth: 1.4, lineCap: .round))
-            .blur(radius: 1.2)
-          TestTubeShape()
-            .strokeBorder(Color.black.opacity(0.35), lineWidth: 12)
-            .blur(radius: 8)
-          if bubbles > 0 {
-            GooBubbles(count: bubbles, phase: sample.phase)
-          }
-        }
-        .offset(x: sample.tilt * 5)
-        .clipShape(shape)
-        .clipShape(TestTubeShape())
-        .drawingGroup()
-      }
-    }
-    .overlay(alignment: .bottom) {
-      Image(icon)
-        .resizable()
-        .scaledToFit()
-        .frame(width: 324, height: 32)
-        .padding(.bottom, 16)
-        .allowsHitTesting(false)
-    }
-  }
-}
-
-private struct GooBubbles: View {
-  var count: Int
-  var phase: CGFloat
-
-  var body: some View {
-    GeometryReader { geo in
-      ForEach(0..<count, id: \.self) { index in
-        let t = CGFloat(index)
-        let cycle = (phase * 0.25 + t * 0.37).truncatingRemainder(dividingBy: 1)
-        let wrapped = cycle < 0 ? cycle + 1 : cycle
-        let fade = sin(Double(wrapped) * Double.pi)
-        Circle()
-          .fill(Color.white.opacity(0.35 * fade))
-          .blur(radius: 0.5)
-          .frame(width: 2.5 + t, height: 2.5 + t)
-          .position(
-            x: geo.size.width * (0.3 + 0.13 * t),
-            y: geo.size.height * (0.95 - wrapped * 0.6)
-          )
-      }
-    }
-    .allowsHitTesting(false)
-  }
-}
-
-/// Smooth half-wave pinned to the walls, with a little meniscus at the edges.
-private struct GooLiquidShape: Shape {
-  var levelFraction: CGFloat
-  var tiltAngle: CGFloat
-  var wavePhase: CGFloat
-  var sloshEnergy: CGFloat
-  var baseAmplitude: CGFloat
-
-  static let tiltGain: CGFloat = 34
-  var meniscus: CGFloat = 2.5
-
-  func surfacePath(in rect: CGRect) -> Path {
-    Self.smooth(through: surfacePoints(in: rect))
-  }
-
-  func path(in rect: CGRect) -> Path {
-    var path = surfacePath(in: rect)
-    path.addLine(to: CGPoint(x: rect.width, y: rect.height))
-    path.addLine(to: CGPoint(x: 0, y: rect.height))
-    path.closeSubpath()
-    return path
-  }
-
-  private func surfacePoints(in rect: CGRect) -> [CGPoint] {
-    let w = rect.width
-    let h = rect.height
-    let baseY = h * (1 - min(1, max(0, levelFraction)))
-    let tilt = min(1.05, max(-1.05, tiltAngle))
-    let tiltShift = tilt * Self.tiltGain
-    let amplitude = baseAmplitude + min(sloshEnergy * 22, 6)
-    return stride(from: 0.0, through: 1.0, by: 1.0 / 14.0).map { t in
-      let tt = CGFloat(t)
-      let tiltC = (0.5 - tt) * 2 * tiltShift
-      let wave = sin(tt * .pi) * cos(wavePhase) * amplitude
-      let edge = -pow(abs(tt - 0.5) * 2, 3) * meniscus
-      return CGPoint(x: tt * w, y: baseY + tiltC + wave + edge)
-    }
-  }
-
-  /// Catmull-Rom turned into cubics, so the surface isn't a jagged polyline.
-  private static func smooth(through pts: [CGPoint]) -> Path {
-    var path = Path()
-    guard pts.count > 1 else { return path }
-    path.move(to: pts[0])
-    for i in 0..<pts.count - 1 {
-      let p0 = pts[max(i - 1, 0)]
-      let p1 = pts[i]
-      let p2 = pts[i + 1]
-      let p3 = pts[min(i + 2, pts.count - 1)]
-      path.addCurve(
-        to: p2,
-        control1: CGPoint(x: p1.x + (p2.x - p0.x) / 6, y: p1.y + (p2.y - p0.y) / 6),
-        control2: CGPoint(x: p2.x - (p3.x - p1.x) / 6, y: p2.y - (p3.y - p1.y) / 6)
-      )
-    }
-    return path
-  }
-}
-
-/// Soft wash that fades across the glass. `amount` runs from 0 to 1.
-private struct TubeShine: View {
-  var amount: CGFloat
-  /// #8EFAFC
-  private static let glow = Color(red: 142 / 255, green: 250 / 255, blue: 252 / 255)
-
-  var body: some View {
-    TestTubeShape()
-      .fill(
-        LinearGradient(
-          colors: [
-            Self.glow.opacity(0.78 * amount),
-            Self.glow.opacity(0.34 * amount),
-            Self.glow.opacity(0.06 * amount),
-          ],
-          startPoint: .top,
-          endPoint: .bottom
-        )
-      )
-      .overlay {
-        TestTubeShape()
-          .stroke(Self.glow.opacity(0.9 * amount), lineWidth: 1.5)
-          .blur(radius: 1.5)
-      }
-      .allowsHitTesting(false)
-  }
-}
-
-/// Open flat lip, round bottom. A test tube, not a pill.
-private struct TestTubeShape: InsettableShape {
-  var insetAmount: CGFloat = 0
-
-  func path(in rect: CGRect) -> Path {
-    let rect = rect.insetBy(dx: insetAmount, dy: insetAmount)
-    let radius = max(0, min(rect.width, rect.height) / 2)
-    return UnevenRoundedRectangle(
-      topLeadingRadius: 1.5,
-      bottomLeadingRadius: radius,
-      bottomTrailingRadius: radius,
-      topTrailingRadius: 1.5
-    ).path(in: rect)
-  }
-
-  func inset(by amount: CGFloat) -> TestTubeShape {
-    var copy = self
-    copy.insetAmount += amount
-    return copy
-  }
-}
-
-/// Tube body plus the rolled lip at the mouth. Glass only. Liquid stays on TestTubeShape.
-private struct TestTubeGlassShape: InsettableShape {
-  var insetAmount: CGFloat = 0
-  var lipHeight: CGFloat = 9
-  var flare: CGFloat = 2.5
-
-  func path(in rect: CGRect) -> Path {
-    let r = rect.insetBy(dx: insetAmount + flare, dy: insetAmount)
-    let w = r.width
-    let lipR = lipHeight / 2
-    let bottomR = w / 2
-    let lipRect = CGRect(x: r.minX - flare, y: r.minY, width: w + flare * 2, height: lipHeight)
-
-    var path = Path()
-    path.move(to: CGPoint(x: lipRect.minX + lipR, y: lipRect.minY))
-    path.addLine(to: CGPoint(x: lipRect.maxX - lipR, y: lipRect.minY))
-    path.addArc(
-      center: CGPoint(x: lipRect.maxX - lipR, y: lipRect.midY),
-      radius: lipR,
-      startAngle: .degrees(-90),
-      endAngle: .degrees(90),
-      clockwise: false
-    )
-    path.addQuadCurve(
-      to: CGPoint(x: r.maxX, y: lipRect.maxY + 4),
-      control: CGPoint(x: r.maxX, y: lipRect.maxY)
-    )
-    path.addLine(to: CGPoint(x: r.maxX, y: r.maxY - bottomR))
-    path.addArc(
-      center: CGPoint(x: r.midX, y: r.maxY - bottomR),
-      radius: bottomR,
-      startAngle: .degrees(0),
-      endAngle: .degrees(180),
-      clockwise: false
-    )
-    path.addLine(to: CGPoint(x: r.minX, y: lipRect.maxY + 4))
-    path.addQuadCurve(
-      to: CGPoint(x: lipRect.minX, y: lipRect.maxY),
-      control: CGPoint(x: r.minX, y: lipRect.maxY)
-    )
-    path.addArc(
-      center: CGPoint(x: lipRect.minX + lipR, y: lipRect.midY),
-      radius: lipR,
-      startAngle: .degrees(90),
-      endAngle: .degrees(270),
-      clockwise: false
-    )
-    path.closeSubpath()
-    return path
-  }
-
-  func inset(by amount: CGFloat) -> TestTubeGlassShape {
-    var copy = self
-    copy.insetAmount += amount
-    return copy
-  }
-}
-
-private struct TubeVessel<Content: View>: View {
-  @ViewBuilder let content: Content
-
-  var body: some View {
-    TestTubeGlassShape()
-      .fill(Color(red: 0.96, green: 0.93, blue: 0.82).opacity(0.28))
-      .overlay {
-        content
-          .clipShape(TestTubeShape())
-      }
-      .overlay { TubeGlassChrome() }
-      .shadow(color: .black.opacity(0.28), radius: 8, y: 5)
-  }
-}
-
-/// Static rim and highlight. Stays put while the inside sloshes.
-private struct TubeGlassChrome: View {
-  var body: some View {
-    TestTubeGlassShape()
-      .strokeBorder(
-        LinearGradient(
-          colors: [
-            Color.white.opacity(0.85),
-            Color(red: 0.62, green: 0.52, blue: 0.16).opacity(0.7),
-            Color.white.opacity(0.2),
-            Color(red: 0.28, green: 0.24, blue: 0.08).opacity(0.85),
-          ],
-          startPoint: .topLeading,
-          endPoint: .bottomTrailing
-        ),
-        lineWidth: 2.5
-      )
-      .overlay(alignment: .leading) {
-        TestTubeShape()
-          .fill(
-            LinearGradient(
-              colors: [Color.white.opacity(0.55), Color.white.opacity(0)],
-              startPoint: .leading,
-              endPoint: .trailing
-            )
-          )
-          .frame(width: 6)
-          .padding(.top, 22)
-          .padding(.bottom, 16)
-          .padding(.leading, 4)
-      }
-      .overlay(alignment: .top) {
-        Capsule()
-          .stroke(Color.black.opacity(0.25), lineWidth: 1)
-          .frame(height: 9)
-          .padding(.top, 2)
-          .blur(radius: 0.6)
-          .mask {
-            Rectangle().padding(.top, 5)
-          }
-      }
-      .allowsHitTesting(false)
-  }
 }

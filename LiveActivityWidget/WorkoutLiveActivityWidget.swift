@@ -158,7 +158,7 @@ private enum LiveActivityCopy {
       case .recovering:
         return ["Recovering", state.heartRateZone?.title].compactMap(\.self).joined(separator: zoneSeparator)
       case .done:
-        return "Set \(recovery.setNumber) done"
+        return "Time to lift"
       }
     }
     if state.isResting {
@@ -248,7 +248,7 @@ private struct LiveActivityActionButton: View {
       }
       .buttonStyle(.plain)
       .accessibilityLabel("Go now")
-      .accessibilityHint("Counts the set without waiting for your heart to recover")
+      .accessibilityHint("Ends the rest without waiting for your heart to recover")
       .accessibilityInputLabels(["Go now"])
     } else {
       Button(intent: StartRestLiveIntent()) {
@@ -284,7 +284,7 @@ private struct LiveActivityActionButton: View {
 #Preview("Recovering") {
   LiveActivityLockPreview(
     resting: false,
-    recovery: WorkoutLiveRecovery(stage: .recovering, setNumber: 1, exerciseIds: []),
+    recovery: WorkoutLiveRecovery(stage: .recovering),
     zone: .three
   )
 }

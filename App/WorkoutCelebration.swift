@@ -126,7 +126,7 @@ struct WorkoutCelebrationOverlay: View {
   }
 }
 
-private struct ConfettiTuning {
+struct ConfettiTuning {
   var gravity: Double
   var life: Double
   var speed: ClosedRange<Double>
@@ -178,7 +178,7 @@ private struct ConfettiTuning {
   )
 }
 
-private struct ConfettiPiece {
+struct ConfettiPiece {
   var vx: Double
   var vy: Double
   var size: CGSize
@@ -246,7 +246,7 @@ private struct ConfettiPiece {
   }
 }
 
-private struct ConfettiCanvas: View {
+struct ConfettiCanvas: View {
   let pieces: [ConfettiPiece]
   let launchedAt: Date
   let tuning: ConfettiTuning
@@ -350,6 +350,13 @@ enum WorkoutCelebration {
     }
   }
 
+  /// One tap per shape swap while the character evolves.
+  static func playEvolutionTick(_ intensity: Double) {
+    let hapticsOn = UserDefaults.standard.object(forKey: AppPreferenceKey.hapticsEnabled) as? Bool ?? true
+    guard hapticsOn else { return }
+    UIImpactFeedbackGenerator(style: .rigid).impactOccurred(intensity: intensity)
+  }
+
   static func playStageUpFeedback() {
     let hapticsOn = UserDefaults.standard.object(forKey: AppPreferenceKey.hapticsEnabled) as? Bool ?? true
     guard hapticsOn else { return }
@@ -373,6 +380,8 @@ struct WorkoutFinishStats {
   var duration: TimeInterval
   var activeCalories: Double?
   var averageHeartRate: Double?
+  var maxHeartRate: Double? = nil
+  var sweatLiters: Double? = nil
   var startedAt: Date? = nil
   var endedAt: Date? = nil
   var workoutTitle: String = ""
@@ -481,11 +490,26 @@ struct WorkoutFinishFiscalNote: View {
               settled: settled
             ) { WorkoutFinishStats.durationText(seconds: $0) }
           }
-          statRow("Active calories", symbol: "flame.fill", symbolColor: .orange) {
-            optionalCount(stats.activeCalories) { "\(Int($0.rounded())) kcal" }
+          // No reading, no line: a receipt full of dashes is not worth sharing.
+          if hasValue(stats.activeCalories) {
+            statRow("Active calories", symbol: "flame.fill", symbolColor: .orange) {
+              optionalCount(stats.activeCalories) { "\(Int($0.rounded())) kcal" }
+            }
           }
-          statRow("Avg heart rate", symbol: "heart.fill", symbolColor: .red) {
-            optionalCount(stats.averageHeartRate) { "\(Int($0.rounded())) bpm" }
+          if hasValue(stats.sweatLiters) {
+            statRow("Sweat lost", symbol: "drop.fill", symbolColor: .brandYellow) {
+              optionalCount(stats.sweatLiters) { String(format: "%.2f L", $0) }
+            }
+          }
+          if hasValue(stats.averageHeartRate) {
+            statRow("Avg heart rate", symbol: "heart.fill", symbolColor: .red) {
+              optionalCount(stats.averageHeartRate) { "\(Int($0.rounded())) bpm" }
+            }
+          }
+          if hasValue(stats.maxHeartRate) {
+            statRow("Max heart rate", symbol: "bolt.heart.fill", symbolColor: .red) {
+              optionalCount(stats.maxHeartRate) { "\(Int($0.rounded())) bpm" }
+            }
           }
         }
       }
@@ -501,6 +525,11 @@ struct WorkoutFinishFiscalNote: View {
     }
     .frame(maxWidth: .infinity)
     .clipped()
+  }
+
+  private func hasValue(_ value: Double?) -> Bool {
+    guard let value else { return false }
+    return value.isFinite && value > 0
   }
 
   private var songRow: some View {
@@ -566,9 +595,6 @@ struct WorkoutFinishFiscalNote: View {
         Image(systemName: symbol)
           .font(.system(size: 15, weight: .semibold))
           .foregroundStyle(symbolColor)
-          .alignmentGuide(.firstTextBaseline) { dimensions in
-            dimensions[VerticalAlignment.center]
-          }
       }
       value()
         .font(.system(size: 17, weight: .bold, design: .rounded))
@@ -580,7 +606,7 @@ struct WorkoutFinishFiscalNote: View {
 
   private var compactBody: some View {
     VStack(spacing: 0) {
-      CharacterGIFArt(name: CharacterArt.celebrateAsset)
+      CharacterGIFArt(name: CharacterArt.celebrateAsset, fit: CharacterArt.celebratesWithEvolvedPose)
         .frame(maxWidth: .infinity)
         .frame(height: 76)
         .clipped()
@@ -777,7 +803,7 @@ private struct CelebrationScrollBar: View {
 }
 
 /// Sawtooth tear at the bottom of a receipt / fiscal note.
-private struct ReceiptTearShape: Shape {
+struct ReceiptTearShape: Shape {
   var teeth: Int = 22
 
   func path(in rect: CGRect) -> Path {

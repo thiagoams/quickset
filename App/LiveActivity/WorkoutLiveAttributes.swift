@@ -24,9 +24,6 @@ struct WorkoutLiveRecovery: Codable, Hashable {
   }
 
   var stage: Stage
-  var setNumber: Int
-  /// Exercises that get a set when Go now is tapped.
-  var exerciseIds: [UUID]
 }
 
 struct WorkoutLiveAttributes: ActivityAttributes {
@@ -56,7 +53,7 @@ struct WorkoutLiveAttributes: ActivityAttributes {
     /// Optional so an activity started by an older build still decodes.
     var recovery: WorkoutLiveRecovery?
 
-    /// The set is not counted yet: the button is Go now.
+    /// The rest is not over yet: the button is Go now.
     var isRecovering: Bool {
       recovery.map { $0.stage != .done } ?? false
     }
@@ -94,6 +91,8 @@ enum WorkoutLiveSnapshot {
     var restCaption: String = RestTimerCopy.plain
     var heartRateZoneRaw: Int? = nil
     var recovery: WorkoutLiveRecovery? = nil
+    /// Log Set starts a rest that follows the heart, not a countdown.
+    var followsHeart: Bool? = nil
     var lastRestEgg: String? = nil
     var restCopyCount: Int = 0
     var nextRestEggAt: Int = 2

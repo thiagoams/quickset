@@ -25,7 +25,8 @@ final class WorkoutLiveActivityController {
     isRestFinished: Bool,
     restCaption: String? = nil,
     heartRateZone: HeartRateZone? = nil,
-    round: IntelligentRestRound? = nil
+    round: IntelligentRestRound? = nil,
+    followsHeart: Bool = false
   ) {
     _ = routine
     _ = completed
@@ -37,6 +38,7 @@ final class WorkoutLiveActivityController {
     _ = restCaption
     _ = heartRateZone
     _ = round
+    _ = followsHeart
   }
 
   func end(routineId: UUID) {
@@ -54,6 +56,7 @@ enum WorkoutLiveSnapshot {
     var restEndDate: Date?
     var isResting: Bool
     var isRestFinished: Bool
+    var followsHeart: Bool? = nil
 
     struct Exercise: Codable, Hashable, Identifiable {
       var id: UUID

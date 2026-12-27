@@ -64,6 +64,23 @@ class WorkoutStore {
     return routines[(lastIdx + 1) % routines.count]
   }
 
+  /// Finished workouts. Runs under 15 minutes don't count.
+  var countedSessions: [WorkoutSession] {
+    sessions.filter { $0.endDate != nil && !$0.isTestSession }
+  }
+
+  /// Working sets from finished workouts, without the warm-ups.
+  var lifetimeSets: Int { workingSets().count }
+
+  var setsThisMonth: Int {
+    let calendar = Calendar.current
+    return workingSets { calendar.isDate($0.startDate, equalTo: .now, toGranularity: .month) }.count
+  }
+
+  func workingSets(where isIncluded: (WorkoutSession) -> Bool = { _ in true }) -> [SetEntry] {
+    countedSessions.filter(isIncluded).flatMap { $0.entries.filter { $0.kind != .warmup } }
+  }
+
   func startSession(routine: WorkoutRoutine) {
     activeSession = WorkoutSession(routineId: routine.id, routineName: routine.name)
     persistLocally()
@@ -504,6 +521,7 @@ class WorkoutStore {
     deletedRoutineIDs = stored.deletedRoutineIDs
     deletedSessionIDs = stored.deletedSessionIDs
     historyGeneration = stored.historyGeneration
+    EvolutionStage.record(lifetimeSets: lifetimeSets)
     if let active = stored.activeSession,
        Date().timeIntervalSince(active.startDate) < Self.activeSessionLifetime {
       activeSession = active
@@ -582,6 +600,7 @@ class WorkoutStore {
 #if DEBUG
     if isSandbox { return }
 #endif
+    EvolutionStage.record(lifetimeSets: lifetimeSets)
     let snapshot = cloudSnapshot()
     try? JSONEncoder().encode(snapshot).write(to: storeURL)
     if pushCloud {

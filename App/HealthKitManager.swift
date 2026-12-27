@@ -257,7 +257,12 @@ class HealthKitManager: NSObject, ObservableObject {
       )
     }
 
-    return HeartRateZoneBreakdown(averageBPM: average, rows: rows)
+    return HeartRateZoneBreakdown(
+      averageBPM: average,
+      rows: rows,
+      samples: samples.map { .init(date: $0.date, bpm: $0.bpm) },
+      limits: profile.boundaries
+    )
   }
 
   private func heartRateSamples(from start: Date, to end: Date) async -> [(date: Date, bpm: Double)] {

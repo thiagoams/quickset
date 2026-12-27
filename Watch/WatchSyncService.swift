@@ -194,6 +194,9 @@ final class WatchSyncService: NSObject, WCSessionDelegate {
     if let weeklySessions = dict["qsWeeklySessionCount"] as? Int {
       UserDefaults.standard.set(max(0, weeklySessions), forKey: AppPreferenceKey.weeklySessionCount)
     }
+    if let stage = dict["qsEvolutionStage"] as? Int {
+      UserDefaults.standard.set(stage, forKey: AppPreferenceKey.evolutionStage)
+    }
     if let intelligentRest = dict["qsIntelligentRest"] as? Bool {
       UserDefaults.standard.set(intelligentRest, forKey: AppPreferenceKey.intelligentRestEnabled)
     }

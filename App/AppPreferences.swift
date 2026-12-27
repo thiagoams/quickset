@@ -70,13 +70,19 @@ enum AppPreferenceKey {
   static let weeklySessionCount = "qs.weeklySessionCount"
   /// 0 = automatic (routine sets × 12 sessions). Any other value is a manual override.
   static let characterMonthlySetGoal = "qs.characterMonthlySetGoal"
+  /// Highest `EvolutionStage` earned so far.
+  static let evolutionStage = "qs.evolutionStage"
+  /// Highest `EvolutionStage` whose evolution scene was watched.
+  static let evolutionSeen = "qs.evolutionSeen"
+  /// DEBUG only. Shows this stage instead of the earned one. Missing means off.
+  static let debugEvolutionStage = "qs.debug.evolutionStage"
   /// iCloud backup/sync for routines, history, and character. Default on.
   static let iCloudSyncEnabled = "qs.iCloudSyncEnabled"
   /// User tapped Continue on the Health sheet, so the system prompt was shown.
   static let healthPrepromptAnswered = "qs.healthPrepromptAnswered"
   /// User closed the first Home Health sheet without connecting.
   static let healthHomePromptDismissed = "qs.healthHomePromptDismissed"
-  /// Watch-only heart-rate set detection. Off leaves workouts untouched.
+  /// Log Set starts a rest that ends when the heart is back in zone 1. Off keeps the countdown.
   static let intelligentRestEnabled = "qs.intelligentRestEnabled"
   /// Cards (Butaumzinho) or Classic (pager). Missing value means Cards.
   static let workoutSessionStyle = "qs.workoutSessionStyle"

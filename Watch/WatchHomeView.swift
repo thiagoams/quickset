@@ -212,7 +212,7 @@ struct WatchHomeView: View {
             }
             .offset(y: 93)
 //AQUI QUE MEXE O ESCROTINHO
-          CharacterGIFArt(name: "CharacterHome", fit: true)
+          CharacterHomeArt()
             .frame(width: 193, height: 180)
             .offset(x: -2, y: 57)
                   }

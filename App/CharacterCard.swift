@@ -51,16 +51,13 @@ enum CharacterSpeechLine {
 
 enum CharacterArt {
   static let placeholder = "CharacterPlaceholder"
-  static let home = "CharacterHome"
-  static let rest = "CharacterRest"
+  /// These follow the character's `EvolutionStage`.
+  static var home: String { EvolutionStage.current.homeAsset }
+  static var rest: String { restPoses[0] }
   /// Idle pose while the rest timer is still running. Back to `home` when it ends.
-  static let resting = "CharacterResting1"
-  /// Log-set burst. Add a name here to take a turn with the others.
-  static let restPoses = [
-    rest,
-    "CharacterRest2",
-    "CharacterRest3",
-  ]
+  static var resting: String { EvolutionStage.current.restingAsset }
+  /// Log-set burst, taking turns. Never empty.
+  static var restPoses: [String] { EvolutionStage.current.liftAssets }
   /// Bench press etc. — wider than the standing poses. Keep the list tiny.
   private static let wideRestPoses: Set<String> = ["CharacterRest3"]
   /// Native aspect of CharacterRest3 (width / height).
@@ -72,6 +69,7 @@ enum CharacterArt {
 
   /// Stage frame width so a wide pose fills height like Home under aspect-fit.
   static func sessionArtWidth(for name: String?, height: CGFloat, defaultWidth: CGFloat) -> CGFloat {
+    if let name, let aspect = EvolutionArt.aspect(named: name) { return height * aspect }
     guard let name, isWideRestPose(name) else { return defaultWidth }
     return height * wideRestPoseAspect
   }
@@ -79,12 +77,12 @@ enum CharacterArt {
   /// Canvas aspect of each session GIF, so every pose can share one height.
   static func sessionCanvasAspect(for name: String?) -> CGFloat? {
     switch name {
-    case home: 536.0 / 800.0
-    case resting: 1200.0 / 1307.0
-    case rest: 723.0 / 800.0
+    case "CharacterHome": 536.0 / 800.0
+    case "CharacterResting1": 1200.0 / 1307.0
+    case "CharacterRest": 723.0 / 800.0
     case "CharacterRest2": 633.0 / 786.0
     case "CharacterRest3": wideRestPoseAspect
-    default: nil
+    default: name.flatMap(EvolutionArt.aspect)
     }
   }
 
@@ -130,23 +128,28 @@ enum CharacterArt {
     name.hasPrefix("CharacterSession")
       || name.hasPrefix("CharacterMonth")
       || name == "CharacterCelebrate"
-      || name == home
-      || name == resting
-      || restPoses.contains(name)
+      || name == "CharacterHome"
+      || name == "CharacterResting1"
+      || EvolutionStage.chicken.liftAssets.contains(name)
+      || EvolutionArt.contains(name)
   }
 
   static var hasRestGIF: Bool {
-    Bundle.main.url(forResource: rest, withExtension: "gif") != nil
+    Bundle.main.url(forResource: "CharacterRest", withExtension: "gif") != nil
   }
 
   /// Finish-celebration art. Uses CharacterCelebrate when the GIF ships,
   /// otherwise falls back to the strongest available session pose.
   static var celebrateAsset: String {
+    if celebratesWithEvolvedPose { return rest }
     if Bundle.main.url(forResource: "CharacterCelebrate", withExtension: "gif") != nil {
       return "CharacterCelebrate"
     }
     return sessionAsset(for: 4)
   }
+
+  /// The evolved poses are full bodies, so they need `fit` where the ring scene fills the frame.
+  static var celebratesWithEvolvedPose: Bool { EvolutionStage.current.drawn != .chicken }
 
   static func restBurstRemaining(since start: Date?) -> TimeInterval? {
     remaining(since: start, duration: restBurstDuration)
@@ -1119,6 +1122,18 @@ struct CharacterGIFArt: View {
   }
 }
 
+/// The character standing, at the stage it has reached. Swaps on its own when the stage changes.
+struct CharacterHomeArt: View {
+  @AppStorage(AppPreferenceKey.evolutionStage) private var stage = 0
+  @AppStorage(AppPreferenceKey.debugEvolutionStage) private var debugStage: Int?
+
+  var body: some View {
+    let name = CharacterArt.home
+    CharacterGIFArt(name: name, fit: true)
+      .id(name)
+  }
+}
+
 /// Poster plus full frames, off the main thread. Safe to call when a screen opens.
 func prewarmCharacterGIFs(_ names: [String]) async {
   let unique = Array(Set(names.filter { !$0.isEmpty }))
@@ -1128,13 +1143,7 @@ func prewarmCharacterGIFs(_ names: [String]) async {
 }
 
 func prewarmWorkoutCharacterGIFs(currentAsset: String?) {
-  var names = [
-    CharacterArt.home,
-    CharacterArt.resting,
-    CharacterArt.rest,
-    "CharacterRest2",
-    "CharacterRest3",
-  ]
+  var names = [CharacterArt.home, CharacterArt.resting] + CharacterArt.restPoses
   if let currentAsset { names.append(currentAsset) }
   Task.detached(priority: .userInitiated) {
     await prewarmCharacterGIFs(names)
@@ -1267,7 +1276,7 @@ private final class CharacterGIFCache: @unchecked Sendable {
   private static func load(named name: String) -> CharacterGIFClip? {
     guard let url = gifURL(named: name),
           let data = try? Data(contentsOf: url) else { return nil }
-    return clip(from: data)
+    return clip(from: data, maxWidth: watchMaxWidth(for: name))
   }
 
   private static func makePoster(named name: String) -> GIFPoster? {
@@ -1275,15 +1284,21 @@ private final class CharacterGIFCache: @unchecked Sendable {
           let data = try? Data(contentsOf: url),
           let source = CGImageSourceCreateWithData(data as CFData, nil),
           let cgImage = CGImageSourceCreateImageAtIndex(source, 0, decodeNow) else { return nil }
-    return GIFPoster(image: downscaleIfNeeded(cgImage))
+    return GIFPoster(image: downscaleIfNeeded(cgImage, maxWidth: watchMaxWidth(for: name)))
   }
 
   private static func gifURL(named name: String) -> URL? {
-    Bundle.main.url(forResource: name, withExtension: "gif")
+    EvolutionArt.url(named: name)
+      ?? Bundle.main.url(forResource: name, withExtension: "gif")
       ?? Bundle.main.url(forResource: name, withExtension: "GIF")
   }
 
-  private static func clip(from data: Data) -> CharacterGIFClip? {
+  /// Evolved canvases are square or wider, so they keep the 240 px height `CharacterHome` gets at 160 wide.
+  private static func watchMaxWidth(for name: String) -> Int {
+    EvolutionArt.aspect(named: name).map { max(160, Int($0 * 240)) } ?? 160
+  }
+
+  private static func clip(from data: Data, maxWidth: Int) -> CharacterGIFClip? {
     guard let source = CGImageSourceCreateWithData(data as CFData, nil) else { return nil }
     let count = CGImageSourceGetCount(source)
     #if os(watchOS)
@@ -1306,7 +1321,7 @@ private final class CharacterGIFCache: @unchecked Sendable {
         delay += frameDelay(source: source, index: sub)
       }
       duration += delay
-      frames.append(downscaleIfNeeded(cgImage))
+      frames.append(downscaleIfNeeded(cgImage, maxWidth: maxWidth))
       delays.append(delay)
       index += step
     }
@@ -1314,9 +1329,8 @@ private final class CharacterGIFCache: @unchecked Sendable {
     return CharacterGIFClip(frames: frames, delays: delays, duration: max(duration, 0.1))
   }
 
-  private static func downscaleIfNeeded(_ image: CGImage) -> CGImage {
+  private static func downscaleIfNeeded(_ image: CGImage, maxWidth: Int) -> CGImage {
     #if os(watchOS)
-    let maxWidth = 160
     guard image.width > maxWidth else { return image }
     let height = max(1, Int((Double(image.height) / Double(image.width)) * Double(maxWidth)))
     let colorSpace = CGColorSpaceCreateDeviceRGB()

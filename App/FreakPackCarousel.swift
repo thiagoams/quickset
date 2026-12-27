@@ -129,6 +129,13 @@ struct FreakPackTuning: Codable, Equatable {
     return base * foilStrength
   }
 
+  /// Idle shimmer so the foil breathes even when the phone is held still.
+  /// Y stays at 0.8× the X phase so the two axes don't lock together.
+  func wobble(at time: TimeInterval) -> CGPoint {
+    let drift = time * idleSpeed
+    return CGPoint(x: sin(drift) * idleWobbleX, y: cos(drift * 0.8) * idleWobbleY)
+  }
+
   /// Same card, quieter chrome. Used on the back face during a spin.
   func withFoilScale(_ scale: Double) -> FreakPackTuning {
     var copy = self
@@ -171,154 +178,112 @@ final class FreakPackTuningStore: ObservableObject {
   }
 }
 
-/// Horizontal pack under Evolution. A tap centers the card and opens its detail sheet.
-struct FreakPackCarousel: View {
+/// One impact, or nothing when Haptics is off in Settings.
+@MainActor
+func playImpact(_ style: UIImpactFeedbackGenerator.FeedbackStyle, intensity: CGFloat = 1) {
+  guard UserDefaults.standard.object(forKey: AppPreferenceKey.hapticsEnabled) as? Bool ?? true else { return }
+  let impact = UIImpactFeedbackGenerator(style: style)
+  impact.prepare()
+  impact.impactOccurred(intensity: intensity)
+}
+
+/// One line on the back of the card.
+struct FreakPackStat: Identifiable {
   var name: String
+  var value: String
+  var id: String { name }
+}
 
-  private struct Slot: Identifiable {
-    var id: Int
-    var unlocked: Bool
+/// Both faces, leaning with the light. Animatable, so a turn that eases between two angles
+/// shows the right face on every frame.
+struct FreakPackTiltedCard: View, Animatable {
+  static let aspect: CGFloat = 157.0 / 211.0
+
+  var unlocked = true
+  var title: String
+  var art: String = CharacterArt.rest
+  var stats: [FreakPackStat] = []
+  /// Phone tilt plus wobble, each axis -1...1.
+  var light: CGPoint
+  /// Where a finger pulls the card, same range. At `grip` 1 only the finger counts.
+  var held: CGPoint = .zero
+  var grip: CGFloat = 0
+  /// Turn around Y, in degrees.
+  var angle: Double = 0
+  var time: TimeInterval = 0
+  var tuning: FreakPackTuning = .defaults
+
+  var animatableData: AnimatablePair<Double, AnimatablePair<CGPoint.AnimatableData, CGFloat>> {
+    get { .init(angle, .init(held.animatableData, grip)) }
+    set {
+      angle = newValue.first
+      held.animatableData = newValue.second.first
+      grip = newValue.second.second
+    }
   }
-
-  private static let slots = [
-    Slot(id: 0, unlocked: true),
-    Slot(id: 1, unlocked: false),
-    Slot(id: 2, unlocked: false),
-    Slot(id: 3, unlocked: false),
-  ]
-
-  @Environment(\.accessibilityReduceMotion) private var reduceMotion
-  @StateObject private var motion = FreakPackMotion()
-  @State private var selectedID: Int? = 0
-  @State private var detailSlot: Slot?
-  @State private var width: CGFloat = 360
 
   var body: some View {
-    let allowsMotion = !reduceMotion
-    VStack(alignment: .leading, spacing: 12) {
-      VStack(alignment: .leading, spacing: 2) {
-        Text("Freak Pack")
-          .font(.system(size: 34, weight: .bold))
-          .foregroundStyle(.white)
-        Text("Collect them all!")
-          .font(.system(size: 20, weight: .regular))
-          .foregroundStyle(.white)
-      }
-      .padding(.horizontal, 16)
-      .accessibilityElement(children: .combine)
-
-      ScrollView(.horizontal) {
-        HStack(spacing: 18) {
-          ForEach(Self.slots) { slot in
-            FreakPackCard(
-              unlocked: slot.unlocked,
-              title: packName,
-              roll: allowsMotion ? motion.roll : 0,
-              pitch: allowsMotion ? motion.pitch : 0,
-              tiltEnabled: allowsMotion,
-              onSelect: { focus(slot.id) },
-              onSettled: { detailSlot = slot }
-            )
-            .containerRelativeFrame(.horizontal) { length, _ in
-              min(236, max(172, length * 0.64))
-            }
-            .scrollTransition(.interactive, axis: .horizontal) { content, phase in
-              content
-                .scaleEffect(allowsMotion ? 1 - abs(phase.value) * 0.08 : 1)
-                .opacity(1 - abs(phase.value) * 0.25)
-            }
-          }
-        }
-        .scrollTargetLayout()
-        .padding(.vertical, 30)
-      }
-      .scrollTargetBehavior(.viewAligned)
-      .scrollPosition(id: $selectedID, anchor: .center)
-      .scrollIndicators(.hidden)
-      .scrollClipDisabled()
-      .contentMargins(.horizontal, 16, for: .scrollContent)
-      .frame(height: carouselHeight)
-
-      FreakPackPageDots(count: Self.slots.count, selectedID: selectedID ?? 0, select: focus)
+    let lightX = light.x * (1 - grip) + held.x * grip
+    let lightY = light.y * (1 - grip) + held.y * grip
+    let radians = angle * .pi / 180
+    let showingBack = cos(radians) < 0
+    let foilX = lightX + CGFloat(sin(radians) * tuning.spinFoilBoost)
+    let edge = abs(sin(radians))
+    ZStack {
+      FreakPackCardFace(
+        unlocked: unlocked,
+        title: title,
+        art: art,
+        lightX: foilX,
+        lightY: lightY,
+        foilTime: time,
+        tuning: tuning
+      )
+      .opacity(showingBack ? 0 : 1)
+      FreakPackCardBack(
+        title: title,
+        stats: stats,
+        lightX: foilX,
+        lightY: lightY,
+        foilTime: time,
+        tuning: tuning.withFoilScale(0.4)
+      )
+      .rotation3DEffect(
+        .degrees(180),
+        axis: (x: 0, y: 1, z: 0),
+        perspective: tuning.perspective
+      )
+      .opacity(showingBack ? 1 : 0)
     }
-    .padding(.top, 16)
-    .padding(.bottom, 14)
-    .background(Color.black, in: RoundedRectangle(cornerRadius: 28, style: .continuous))
-    .buttonStyle(.plain)
-    .onGeometryChange(for: CGFloat.self, of: \.size.width) { width = $0 }
-    .onAppear(perform: updateMotion)
-    .onDisappear { motion.stop() }
-    .onChange(of: reduceMotion) { _, _ in updateMotion() }
-    .sheet(item: $detailSlot) { slot in
-      FreakPackDetailSheet(name: packName, unlocked: slot.unlocked)
-    }
-  }
-
-  private var packName: String {
-    let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
-    let raw = trimmed.isEmpty ? CharacterDefaults.name : trimmed
-    return raw.uppercased()
-  }
-
-  private var cardWidth: CGFloat { min(236, max(172, width * 0.64)) }
-
-  private var carouselHeight: CGFloat { cardWidth * 211 / 157 + 60 }
-
-  private func focus(_ id: Int) {
-    withAnimation(.snappy) {
-      selectedID = id
-    }
-  }
-
-  private func updateMotion() {
-    if reduceMotion {
-      motion.stop()
-    } else {
-      motion.start()
-    }
+    .animation(.none, value: showingBack)
+    .rotation3DEffect(
+      .degrees(Double(lightX) * tuning.tiltYMaxDeg + angle),
+      axis: (x: 0, y: 1, z: 0),
+      perspective: tuning.perspective
+    )
+    .rotation3DEffect(
+      .degrees(Double(-lightY) * tuning.tiltXMaxDeg),
+      axis: (x: 1, y: 0, z: 0),
+      perspective: tuning.perspective
+    )
+    .shadow(
+      color: .black.opacity(tuning.shadowOpacity),
+      radius: tuning.shadowRadius * (1 + edge * 0.7),
+      x: lightX * -tuning.shadowXFactor + CGFloat(sin(radians)) * tuning.shadowXFactor * 0.45,
+      y: tuning.shadowYBase - lightY * tuning.shadowYFactor
+    )
+    .shadow(color: .black.opacity(tuning.contactOpacity), radius: tuning.contactRadius, y: 4)
   }
 }
 
-private struct FreakPackDetailSheet: View {
-  var name: String
-  var unlocked: Bool
-
-  var body: some View {
-    NavigationStack {
-      VStack(alignment: .leading, spacing: 28) {
-        VStack(alignment: .leading, spacing: 6) {
-          Text("Character")
-            .font(.caption.weight(.semibold))
-            .foregroundStyle(.secondary)
-          Text(unlocked ? name : "Coming soon")
-            .font(.title2.weight(.bold))
-        }
-        VStack(alignment: .leading, spacing: 6) {
-          Text("Author")
-            .font(.caption.weight(.semibold))
-            .foregroundStyle(.secondary)
-          Text("Placeholder")
-            .font(.body)
-            .foregroundStyle(.secondary)
-        }
-        Spacer()
-      }
-      .frame(maxWidth: .infinity, alignment: .leading)
-      .padding(24)
-      .navigationTitle("Freak Pack")
-      .navigationBarTitleDisplayMode(.inline)
-    }
-    .presentationDetents([.medium, .large])
-    .presentationDragIndicator(.visible)
-  }
-}
-
+#if DEBUG
 private struct CardSpinPose {
   var angle: Double = 0
   var scale: Double = 1
   var shake: Double = 0
 }
 
+/// Card Lab's card. A tap spins it, or shakes it while locked.
 private struct FreakPackCard: View {
   var unlocked: Bool
   var title: String
@@ -350,11 +315,10 @@ private struct FreakPackCard: View {
       Button(action: poke) {
         if tiltEnabled {
           TimelineView(.animation(minimumInterval: 1.0 / 40.0)) { timeline in
-            let drift = timeline.date.timeIntervalSinceReferenceDate * tuning.idleSpeed
-            tiltedFace(idle: drift, time: timeline.date.timeIntervalSinceReferenceDate, pose: pose)
+            tiltedFace(time: timeline.date.timeIntervalSinceReferenceDate, pose: pose)
           }
         } else {
-          tiltedFace(idle: 0, time: 0, pose: pose)
+          tiltedFace(time: 0, pose: pose)
         }
       }
       .buttonStyle(.plain)
@@ -460,9 +424,9 @@ private struct FreakPackCard: View {
     spinToken += 1
     switch motion {
     case .spin, .shake:
-      haptic(.rigid, intensity: motion == .spin ? 1 : 0.85)
+      playImpact(.rigid, intensity: motion == .spin ? 1 : 0.85)
     case .pulse:
-      haptic(.soft, intensity: 0.7)
+      playImpact(.soft, intensity: 0.7)
     }
     let duration: Double
     switch motion {
@@ -474,85 +438,32 @@ private struct FreakPackCard: View {
       try? await Task.sleep(for: .seconds(duration))
       guard !Task.isCancelled else { return }
       if motion == .spin {
-        haptic(.soft, intensity: 0.65)
+        playImpact(.soft, intensity: 0.65)
       }
       spinning = false
     }
   }
 
-  private func haptic(_ style: UIImpactFeedbackGenerator.FeedbackStyle, intensity: CGFloat) {
-    let hapticsOn = UserDefaults.standard.object(forKey: AppPreferenceKey.hapticsEnabled) as? Bool ?? true
-    guard hapticsOn else { return }
-    let impact = UIImpactFeedbackGenerator(style: style)
-    impact.prepare()
-    impact.impactOccurred(intensity: intensity)
-  }
-
-  /// Idle shimmer so the foil breathes even when the phone is held still.
-  /// Y stays at 0.8× the X phase so the two axes don't lock together.
-  private func effectiveLight(idle: Double) -> (x: CGFloat, y: CGFloat) {
-    guard tiltEnabled else { return (0, 0) }
-    let wobbleX = CGFloat(sin(idle)) * tuning.idleWobbleX
-    let wobbleY = CGFloat(cos(idle * 0.8)) * tuning.idleWobbleY
-    return (roll + wobbleX, pitch + wobbleY)
-  }
-
-  private func tiltedFace(idle: Double, time: TimeInterval, pose: CardSpinPose) -> some View {
-    let light = effectiveLight(idle: idle)
-    let radians = pose.angle * .pi / 180
-    let showingBack = cos(radians) < 0
-    let foilX = light.x + CGFloat(sin(radians) * tuning.spinFoilBoost)
-    let edge = abs(sin(radians))
-    return ZStack {
-      FreakPackCardFace(
-        unlocked: unlocked,
-        title: title,
-        lightX: foilX,
-        lightY: light.y,
-        foilTime: time,
-        tuning: tuning
-      )
-      .opacity(showingBack ? 0 : 1)
-      FreakPackCardBack(
-        title: title,
-        lightX: foilX,
-        lightY: light.y,
-        foilTime: time,
-        tuning: tuning.withFoilScale(0.4)
-      )
-      .rotation3DEffect(
-        .degrees(180),
-        axis: (x: 0, y: 1, z: 0),
-        perspective: tuning.perspective
-      )
-      .opacity(showingBack ? 1 : 0)
-    }
-    .animation(.none, value: showingBack)
+  private func tiltedFace(time: TimeInterval, pose: CardSpinPose) -> some View {
+    let wobble = tiltEnabled ? tuning.wobble(at: time) : .zero
+    return FreakPackTiltedCard(
+      unlocked: unlocked,
+      title: title,
+      light: tiltEnabled ? CGPoint(x: roll + wobble.x, y: pitch + wobble.y) : .zero,
+      angle: pose.angle,
+      time: time,
+      tuning: tuning
+    )
     .scaleEffect(pose.scale)
-    .rotation3DEffect(
-      .degrees(Double(light.x) * tuning.tiltYMaxDeg + pose.angle),
-      axis: (x: 0, y: 1, z: 0),
-      perspective: tuning.perspective
-    )
-    .rotation3DEffect(
-      .degrees(Double(-light.y) * tuning.tiltXMaxDeg),
-      axis: (x: 1, y: 0, z: 0),
-      perspective: tuning.perspective
-    )
-    .shadow(
-      color: .black.opacity(tuning.shadowOpacity),
-      radius: tuning.shadowRadius * (1 + edge * 0.7),
-      x: light.x * -tuning.shadowXFactor + CGFloat(sin(radians)) * tuning.shadowXFactor * 0.45,
-      y: tuning.shadowYBase - light.y * tuning.shadowYFactor
-    )
-    .shadow(color: .black.opacity(tuning.contactOpacity), radius: tuning.contactRadius, y: 4)
     .offset(x: pose.shake)
   }
 }
+#endif
 
 /// Beige back. Rotated 180° on Y by the card so it faces the camera mid-spin, unmirrored.
 private struct FreakPackCardBack: View {
   var title: String
+  var stats: [FreakPackStat] = []
   var lightX: CGFloat
   var lightY: CGFloat
   var foilTime: TimeInterval
@@ -560,6 +471,7 @@ private struct FreakPackCardBack: View {
 
   private static let frame = Color(freakHex: 0xF4EAD0)
   private static let ink = Color(red: 0.55, green: 0.42, blue: 0.28)
+  private static let statInk = Color(freakHex: 0x4A3620)
 
   var body: some View {
     GeometryReader { geo in
@@ -580,16 +492,14 @@ private struct FreakPackCardBack: View {
         FreakPackBackPattern()
           .padding(inset)
           .clipShape(RoundedRectangle(cornerRadius: max(4, radius - inset), style: .continuous))
-        VStack(spacing: 4) {
-          Text("?")
-            .font(.system(size: size.width * 0.2, weight: .heavy, design: .rounded))
-          Text(title)
-            .font(.system(size: size.width * 0.07, weight: .heavy, design: .rounded))
-            .lineLimit(1)
-            .minimumScaleFactor(0.5)
+        Group {
+          if stats.isEmpty {
+            question(width: size.width)
+              .padding(.horizontal, inset)
+          } else {
+            statSheet(width: size.width)
+          }
         }
-        .foregroundStyle(Self.ink)
-        .padding(.horizontal, inset)
         .accessibilityHidden(true)
       }
       .clipShape(shape)
@@ -627,7 +537,49 @@ private struct FreakPackCardBack: View {
           .allowsHitTesting(false)
       }
     }
-    .aspectRatio(157.0 / 211.0, contentMode: .fit)
+    .aspectRatio(FreakPackTiltedCard.aspect, contentMode: .fit)
+  }
+
+  private func question(width: CGFloat) -> some View {
+    VStack(spacing: 4) {
+      Text("?")
+        .font(.system(size: width * 0.2, weight: .heavy, design: .rounded))
+      Text(title)
+        .font(.system(size: width * 0.07, weight: .heavy, design: .rounded))
+        .lineLimit(1)
+        .minimumScaleFactor(0.5)
+    }
+    .foregroundStyle(Self.ink)
+  }
+
+  /// Measured on a 288-point card.
+  private func statSheet(width: CGFloat) -> some View {
+    let unit = width / 288
+    return VStack(alignment: .leading, spacing: 0) {
+      Text("Freak Pack, No. 001")
+        .font(.system(size: 15 * unit, weight: .bold, design: .rounded))
+      Text(title)
+        .font(.system(size: 30 * unit, weight: .black, design: .rounded))
+        .lineLimit(1)
+        .minimumScaleFactor(0.5)
+      Spacer(minLength: 0)
+      ForEach(stats) { stat in
+        Rectangle()
+          .fill(Self.statInk.opacity(0.35))
+          .frame(height: 2 * unit)
+        HStack {
+          Text(stat.name).fontWeight(.bold)
+          Spacer(minLength: 12 * unit)
+          Text(stat.value).fontWeight(.black)
+        }
+        .font(.system(size: 17 * unit, design: .rounded))
+        .lineLimit(1)
+        .padding(.vertical, 11 * unit)
+      }
+    }
+    .foregroundStyle(Self.statInk)
+    .padding(.horizontal, 32 * unit)
+    .padding(.vertical, 34 * unit)
   }
 }
 
@@ -675,6 +627,7 @@ private func easeOutProgress(_ x: Double, sharpness: Double) -> Double {
 private struct FreakPackCardFace: View {
   var unlocked: Bool
   var title: String
+  var art: String
   var lightX: CGFloat
   var lightY: CGFloat
   var foilTime: TimeInterval = 0
@@ -699,7 +652,7 @@ private struct FreakPackCardFace: View {
             tuning: tuning
           ))
           .clipShape(shape)
-        artwork
+        artwork(size)
       }
       .overlay {
         if unlocked && tuning.useShaderFoil {
@@ -742,43 +695,51 @@ private struct FreakPackCardFace: View {
         }
       }
     }
-    .aspectRatio(157.0 / 211.0, contentMode: .fit)
+    .aspectRatio(FreakPackTiltedCard.aspect, contentMode: .fit)
   }
 
+  /// Insets were drawn on a 236-point card.
+  private func unit(_ width: CGFloat) -> CGFloat { width / 236 }
+
   @ViewBuilder
-  private var artwork: some View {
+  private func artwork(_ size: CGSize) -> some View {
+    let unit = unit(size.width)
     if unlocked {
-      CharacterGIFArt(name: CharacterArt.resting, fit: true)
-        .padding(.horizontal, 12)
-        .padding(.top, 16)
-        .padding(.bottom, 42)
+      let width = size.width - 24 * unit
+      let aspect = CharacterArt.sessionCanvasAspect(for: art) ?? 1
+      CharacterGIFArt(name: art, fit: true)
+        .id(art)
+        .frame(width: width, height: min(size.height - 58 * unit, width / aspect))
+        .padding(.bottom, 42 * unit)
+        .frame(maxHeight: .infinity, alignment: .bottom)
         .accessibilityHidden(true)
     } else {
       Image("FreakPackMonster")
         .resizable()
         .scaledToFit()
-        .padding(.horizontal, 16)
-        .padding(.top, 14)
-        .padding(.bottom, 46)
+        .padding(.horizontal, 16 * unit)
+        .padding(.top, 14 * unit)
+        .padding(.bottom, 46 * unit)
         .overlay {
           Image("EvolutionLock")
             .resizable()
             .scaledToFit()
-            .frame(width: 46, height: 46)
+            .frame(width: 46 * unit, height: 46 * unit)
         }
         .accessibilityHidden(true)
     }
   }
 
   private func pill(width: CGFloat) -> some View {
-    Text(unlocked ? title : "COMING SOON")
+    let unit = unit(width)
+    return Text(unlocked ? title : "COMING SOON")
       .font(.system(size: width * 0.1, weight: .black))
       .foregroundStyle(.black)
       .lineLimit(1)
       .minimumScaleFactor(0.6)
-      .padding(.horizontal, 14)
-      .padding(.vertical, 4)
-      .frame(maxWidth: width - 42)
+      .padding(.horizontal, 14 * unit)
+      .padding(.vertical, 4 * unit)
+      .frame(maxWidth: width - 42 * unit)
       .background(unlocked ? Self.collected : Self.locked, in: Capsule())
       .padding(.bottom, width * 0.1)
   }
@@ -1052,42 +1013,14 @@ private struct FreakPackSticker: View {
   }
 }
 
-private struct FreakPackPageDots: View {
-  var count: Int
-  var selectedID: Int
-  var select: (Int) -> Void
-
-  private static let current = Color(red: 103 / 255, green: 251 / 255, blue: 165 / 255)
-
-  var body: some View {
-    HStack(spacing: 8) {
-      ForEach(0..<count, id: \.self) { index in
-        let selected = index == selectedID
-        Button {
-          select(index)
-        } label: {
-          Capsule()
-            .fill(selected ? Self.current : Color.white)
-            .frame(width: selected ? 22 : 8, height: 8)
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel("Card \(index + 1) of \(count)")
-        .accessibilityAddTraits(selected ? .isSelected : [])
-      }
-    }
-    .frame(maxWidth: .infinity)
-    .animation(.snappy, value: selectedID)
-  }
-}
-
 /// Gravity, pulled toward the phone by a damped spring.
 @MainActor
-private final class FreakPackMotion: ObservableObject {
+final class FreakPackMotion: ObservableObject {
   @Published var roll: CGFloat = 0
   @Published var pitch: CGFloat = 0
   var tuning: FreakPackTuning = .defaults
 
-  private let motion = CMMotionManager()
+  private lazy var motion = CMMotionManager()
   private var rollPosition: CGFloat = 0
   private var pitchPosition: CGFloat = 0
   private var rollVelocity: CGFloat = 0
@@ -1096,6 +1029,12 @@ private final class FreakPackMotion: ObservableObject {
   private var manualRollTarget: CGFloat = 0
   private var manualPitchTarget: CGFloat = 0
   private var lastManualTick: TimeInterval?
+
+  /// Phone tilt plus the idle wobble.
+  func light(at time: TimeInterval) -> CGPoint {
+    let wobble = tuning.wobble(at: time)
+    return CGPoint(x: roll + wobble.x, y: pitch + wobble.y)
+  }
 
   func start() {
     guard motion.isDeviceMotionAvailable, !motion.isDeviceMotionActive else { return }
@@ -1203,13 +1142,6 @@ private final class FreakPackMotion: ObservableObject {
       remaining -= h
     }
   }
-}
-
-#Preview("Freak Pack") {
-  FreakPackCarousel(name: "BENSINHO")
-    .padding()
-    .background(Color(white: 0.08))
-    .preferredColorScheme(.dark)
 }
 
 #if DEBUG

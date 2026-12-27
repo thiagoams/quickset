@@ -74,15 +74,6 @@ extension ExerciseTemplate {
     if between.allSatisfy({ $0.weightKg == target.weightKg }) { target.weightKg = weightKg }
     return target
   }
-
-  /// How many sets one effort covers from the set at `index`: that set and the drops
-  /// that follow it without rest. The heart rate only sees a single effort there.
-  func setsWithoutRest(from index: Int) -> Int {
-    guard setTargets != nil else { return 1 }
-    var count = 1
-    while index + count < targetSets, plannedSet(index + count - 1).restSeconds == 0 { count += 1 }
-    return count
-  }
 }
 
 extension Array where Element == Int {
@@ -114,6 +105,17 @@ extension WorkoutRoutine {
   func supersetPartner(of exercise: ExerciseTemplate) -> ExerciseTemplate? {
     guard let group = exercise.supersetGroupId else { return nil }
     return exercises.first { $0.id != exercise.id && $0.supersetGroupId == group }
+  }
+
+  /// The partner, when it has the next set after `exercise` rests. A rest that follows a
+  /// warmup is still this exercise's turn: its working set of the round is yet to come.
+  func partnerAfterRest(
+    of exercise: ExerciseTemplate,
+    completed: (ExerciseTemplate) -> Int
+  ) -> ExerciseTemplate? {
+    guard let partner = supersetPartner(of: exercise), completed(partner) < partner.targetSets else { return nil }
+    let done = completed(exercise)
+    return done > 0 && done >= completed(partner) ? partner : nil
   }
 
   /// True when `exercise` comes before its partner in routine order.
@@ -284,9 +286,11 @@ struct SessionSyncPayload: Codable, Equatable {
   var heartRateZone: Int?
   /// Stage backdrop for this session. Both devices keep the same pick.
   var workoutScene: String?
-  /// Rest the Watch is following by heart rate instead of a countdown. Only the
-  /// Watch sends it. Nil when there is none.
+  /// Rest that follows the heart instead of a countdown. The iPhone only sends the
+  /// ones it started, until the Watch answers. Nil when there is none.
   var intelligentRest: IntelligentRestRound?
+  /// Last such rest that was ended on the iPhone, by its `id`.
+  var settledRestId: UUID?
 }
 
 /// End-of-workout handoff so the phone History can store a Watch finish

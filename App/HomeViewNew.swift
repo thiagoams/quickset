@@ -384,7 +384,7 @@ struct HomeViewNew: View {
                         }
                         .offset(y: 65)
 
-                    CharacterGIFArt(name: "CharacterHome", fit: true)
+                    CharacterHomeArt()
                         .frame(width: 289, height: 289)
                 }
                 .frame(width: 72, height: 133, alignment: .top)

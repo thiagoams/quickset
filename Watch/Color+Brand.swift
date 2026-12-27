@@ -57,11 +57,11 @@ struct HeartRateZoneBreakdown: Equatable {
     var rangeLabel: String {
       switch (lowerBPM, upperBPM) {
       case (nil, let upper?):
-        return "<\(upper)BPM"
+        return "under \(upper + 1)"
       case (let lower?, nil):
-        return "\(lower)+BPM"
+        return "over \(lower - 1)"
       case (let lower?, let upper?):
-        return "\(lower)–\(upper)BPM"
+        return "\(lower)–\(upper)"
       default:
         return "—"
       }
@@ -75,8 +75,21 @@ struct HeartRateZoneBreakdown: Equatable {
     }
   }
 
+  struct Sample: Equatable {
+    var date: Date
+    var bpm: Double
+  }
+
   var averageBPM: Double
   var rows: [Row]
+  /// Every reading in the workout, oldest first.
+  var samples: [Sample]
+  /// Where zones 1 through 4 end, in BPM. Zone 5 has no top.
+  var limits: [Double]
+
+  func zone(for bpm: Double) -> HeartRateZone {
+    HeartRateZone(rawValue: limits.prefix(while: { bpm >= $0 }).count + 1) ?? .five
+  }
 
   var maxDuration: TimeInterval {
     rows.map(\.duration).max() ?? 0

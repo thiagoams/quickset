@@ -34,7 +34,9 @@
 		BZ01BZ01BZ01BZ01BZ01BZ02 /* WorkoutButaumzinhoStage.swift in Sources */ = {isa = PBXBuildFile; fileRef = BZ01BZ01BZ01BZ01BZ01BZ01 /* WorkoutButaumzinhoStage.swift */; };
 		BZ01BZ01BZ01BZ01BZ01BZ03 /* WorkoutButaumzinhoStage.swift in Sources */ = {isa = PBXBuildFile; fileRef = BZ01BZ01BZ01BZ01BZ01BZ01 /* WorkoutButaumzinhoStage.swift */; };
 		BZ02BZ02BZ02BZ02BZ02BZ02 /* WorkoutInlineExerciseAction.swift in Sources */ = {isa = PBXBuildFile; fileRef = BZ02BZ02BZ02BZ02BZ02BZ01 /* WorkoutInlineExerciseAction.swift */; };
+		BZ03BZ03BZ03BZ03BZ03BZ02 /* WorkoutBensoleta.swift in Sources */ = {isa = PBXBuildFile; fileRef = BZ03BZ03BZ03BZ03BZ03BZ01 /* WorkoutBensoleta.swift */; };
 		BZ02BZ02BZ02BZ02BZ02BZ03 /* WorkoutInlineExerciseAction.swift in Sources */ = {isa = PBXBuildFile; fileRef = BZ02BZ02BZ02BZ02BZ02BZ01 /* WorkoutInlineExerciseAction.swift */; };
+		BZ03BZ03BZ03BZ03BZ03BZ03 /* WorkoutBensoleta.swift in Sources */ = {isa = PBXBuildFile; fileRef = BZ03BZ03BZ03BZ03BZ03BZ01 /* WorkoutBensoleta.swift */; };
 		4C2634CEB4660EC48B631AEF /* ClipDemoRoutine.swift in Sources */ = {isa = PBXBuildFile; fileRef = D2224DDC6F8837A4B4C02FBE /* ClipDemoRoutine.swift */; };
 		4C83CA0D3E874B19D4E16E1D /* CharacterSession0.gif in Resources */ = {isa = PBXBuildFile; fileRef = C4A1AC7E1D00000000000041 /* CharacterSession0.gif */; };
 		4CAA29E106E28B6B3FE25F05 /* Models.swift in Sources */ = {isa = PBXBuildFile; fileRef = 22808C59B6999FAE455A7ACB /* Models.swift */; };
@@ -283,6 +285,7 @@
 		WL01WL01WL01WL01WL01WL01 /* WorkoutLayoutLab.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkoutLayoutLab.swift; sourceTree = "<group>"; };
 		BZ01BZ01BZ01BZ01BZ01BZ01 /* WorkoutButaumzinhoStage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkoutButaumzinhoStage.swift; sourceTree = "<group>"; };
 		BZ02BZ02BZ02BZ02BZ02BZ01 /* WorkoutInlineExerciseAction.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkoutInlineExerciseAction.swift; sourceTree = "<group>"; };
+		BZ03BZ03BZ03BZ03BZ03BZ01 /* WorkoutBensoleta.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkoutBensoleta.swift; sourceTree = "<group>"; };
 		4ADB659643668F0799AF21B7 /* ClipGetFullAppView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ClipGetFullAppView.swift; sourceTree = "<group>"; };
 		50F6A8E54F1A971B3CECA1D2 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		688B8A52DE163C41524A4365 /* ClearHostingBackground.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ClearHostingBackground.swift; sourceTree = "<group>"; };
@@ -503,6 +506,7 @@
 				WL01WL01WL01WL01WL01WL01 /* WorkoutLayoutLab.swift */,
 				BZ01BZ01BZ01BZ01BZ01BZ01 /* WorkoutButaumzinhoStage.swift */,
 				BZ02BZ02BZ02BZ02BZ02BZ01 /* WorkoutInlineExerciseAction.swift */,
+				BZ03BZ03BZ03BZ03BZ03BZ01 /* WorkoutBensoleta.swift */,
 			);
 			path = App;
 			sourceTree = "<group>";
@@ -804,6 +808,7 @@
 				WL01WL01WL01WL01WL01WL03 /* WorkoutLayoutLab.swift in Sources */,
 				BZ01BZ01BZ01BZ01BZ01BZ03 /* WorkoutButaumzinhoStage.swift in Sources */,
 				BZ02BZ02BZ02BZ02BZ02BZ03 /* WorkoutInlineExerciseAction.swift in Sources */,
+				BZ03BZ03BZ03BZ03BZ03BZ03 /* WorkoutBensoleta.swift in Sources */,
 				8655BC3C896943C4EA1AD71B /* RestTimerManager.swift in Sources */,
 				52E4F603DC9DB882103F4211 /* Color+Brand.swift in Sources */,
 				E2AA9EDDFC4F52E2E5130668 /* PhoneSyncServiceStub.swift in Sources */,
@@ -856,6 +861,7 @@
 				WL01WL01WL01WL01WL01WL02 /* WorkoutLayoutLab.swift in Sources */,
 				BZ01BZ01BZ01BZ01BZ01BZ02 /* WorkoutButaumzinhoStage.swift in Sources */,
 				BZ02BZ02BZ02BZ02BZ02BZ02 /* WorkoutInlineExerciseAction.swift in Sources */,
+				BZ03BZ03BZ03BZ03BZ03BZ02 /* WorkoutBensoleta.swift in Sources */,
 				04871A24F430ED8BD26963D7 /* RestTimerManager.swift in Sources */,
 				2A74AB792D4C0ECECCF1FEBE /* RoutineFormView.swift in Sources */,
 				D9DB4BA23C9D82FCE77D6E1C /* SettingsView.swift in Sources */,

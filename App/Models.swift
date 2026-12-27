@@ -28,6 +28,8 @@ struct ExerciseTemplate: Codable, Identifiable, Hashable {
   /// Only there when the sets differ, as in a drop set. The four fields above then
   /// hold the number of sets and the first one. Read and write through `plannedSets`.
   var setTargets: [SetTarget]? = nil
+  /// Reminder written during a workout. Optional so old persisted/synced JSON keeps decoding.
+  var note: String? = nil
 }
 
 /// What one set of an exercise asks for.

@@ -729,11 +729,14 @@ private struct DraftExercise: Identifiable {
   var name: String
   var sets: [DraftSet]
   var supersetGroupId: UUID?
+  /// Not shown here, only carried through so saving the routine keeps it.
+  let note: String?
 
   init(_ template: ExerciseTemplate) {
     id = template.id
     name = template.name
     supersetGroupId = template.supersetGroupId
+    note = template.note
     let planned = template.plannedSets.isEmpty ? [template.plannedSet(0)] : template.plannedSets
     sets = planned.map { DraftSet(reps: max(1, $0.reps), weightKg: $0.weightKg, rest: $0.restSeconds) }
   }
@@ -741,6 +744,7 @@ private struct DraftExercise: Identifiable {
   var template: ExerciseTemplate {
     var template = ExerciseTemplate(id: id, name: name, supersetGroupId: supersetGroupId)
     template.plannedSets = sets.map { SetTarget(reps: $0.reps, weightKg: $0.weightKg, restSeconds: $0.rest) }
+    template.note = note
     return template
   }
 }

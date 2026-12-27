@@ -96,6 +96,8 @@ struct WorkoutSessionView: View {
   @State private var nextRestEggAt = Int.random(in: 2...3)
   @State private var lastRestEgg: String?
   @State private var didSetInitialExerciseFocus = false
+  /// Set targets being stepped in BENSOLETA, saved to the routine a moment later.
+  @State private var bensoletaPlan: BensoletaPlan?
 
   private struct ExerciseScrollRequest: Equatable {
     let exerciseID: UUID
@@ -107,10 +109,16 @@ struct WorkoutSessionView: View {
     case finish
   }
 
+  private struct BensoletaPlan: Equatable {
+    let exerciseID: UUID
+    var sets: [SetTarget]
+  }
+
   private enum WorkoutUndoAction {
     case addedSet(exerciseID: UUID, previousCount: Int)
     case addedWarmup(exerciseID: UUID, draftID: UUID)
     case activatedSet(exerciseID: UUID, entryID: UUID, warmupDraftID: UUID?)
+    case deletedExercise(ExerciseTemplate, index: Int, partnerID: UUID?)
   }
 
   init(
@@ -209,8 +217,14 @@ struct WorkoutSessionView: View {
     workoutSessionStyleRaw == WorkoutSessionStyle.classic.rawValue
   }
 
+  /// One exercise at a time over the full scene. Shares the session rules of Cards.
+  private var usesBensoleta: Bool {
+    workoutSessionStyleRaw == WorkoutSessionStyle.bensoleta.rawValue
+  }
+
   private var usesForaForaCards: Bool {
     if usesClassicSession { return false }
+    if usesBensoleta { return true }
 #if DEBUG
     return WorkoutStageLayout.selected.usesForaForaCards
 #else
@@ -220,6 +234,7 @@ struct WorkoutSessionView: View {
 
   private var usesInlineExerciseActions: Bool {
     if usesClassicSession { return false }
+    if usesBensoleta { return true }
 #if DEBUG
     return WorkoutStageLayout.selected.usesInlineExerciseActions
 #else
@@ -421,6 +436,8 @@ struct WorkoutSessionView: View {
   private var focusedSession: some View {
     if usesClassicSession {
       classicFocusedSession
+    } else if usesBensoleta, let visibleExercise {
+      bensoletaFocusedSession(visibleExercise)
     } else {
       cardsFocusedSession
     }
@@ -536,6 +553,400 @@ struct WorkoutSessionView: View {
     }
     .animation(reduceMotion ? nil : .snappy(duration: 0.18, extraBounce: 0), value: isRestRunning)
     .animation(reduceMotion ? nil : .spring(response: 0.46, dampingFraction: 0.86), value: allSetsComplete)
+  }
+
+  // MARK: - BENSOLETA
+
+  private func bensoletaFocusedSession(_ saved: ExerciseTemplate) -> some View {
+    let exercise = withBensoletaPlan(saved)
+    return NavigationStack {
+      BensoletaScreen(
+        routineName: currentRoutine.name,
+        position: bensoletaPosition(of: exercise),
+        stage: WorkoutStageLabModel(
+          scene: workoutScene,
+          character: characterEnabled ? CharacterArt.home : nil,
+          restStartedAt: restPoseStartedAt,
+          restTimerActive: restTimer.isActive || isRecovering,
+          restPose: restPose,
+          speechToken: 0,
+          speechText: bensoletaSpeech,
+          hp: sessionHP
+        ),
+        zone: hasWatch || hkManager.heartRateZone != nil
+          ? BensoletaZone(current: hkManager.heartRateZone, marksLift: followsHeart)
+          : nil,
+        exercise: exercise,
+        supersetText: supersetBadgeText(for: exercise),
+        sets: bensoletaSets(of: exercise),
+        exercises: bensoletaExercises(current: exercise.id),
+        actions: bensoletaActions(for: exercise.id)
+      ) {
+        SessionLiveStats(
+          startedAt: isStarted ? (sessionStartedAt ?? store.activeSession?.startDate) : nil,
+          bpm: dockBPM,
+          kcal: dockKCAL,
+          hasWatch: hasWatch,
+          inWorkoutHeader: true
+        )
+      } mainAction: {
+        bensoletaMainAction(exercise)
+      }
+    }
+    .task {
+      guard !didSetInitialExerciseFocus else { return }
+      didSetInitialExerciseFocus = true
+      visibleExerciseID = restCardID ?? activeAccordionExerciseID ?? firstIncompleteExerciseId ?? visibleExerciseID
+    }
+    .task(id: bensoletaPlan) {
+      guard bensoletaPlan != nil else { return }
+      try? await Task.sleep(for: .milliseconds(600))
+      guard !Task.isCancelled else { return }
+      commitBensoletaPlan()
+    }
+    .onDisappear { commitBensoletaPlan() }
+    .onChange(of: scenePhase) { _, phase in
+      if phase != .active { commitBensoletaPlan() }
+    }
+    .onChange(of: completedAccordionExercises) { previous, current in
+      let completed = current.subtracting(previous)
+      if !completed.isEmpty { collapseNewlyCompletedExercises(completed) }
+    }
+    .onChange(of: restCardID) { _, current in
+      guard let current, !allSetsComplete, visibleExerciseID != current else { return }
+      focusExercise(current)
+    }
+    .animation(reduceMotion ? nil : .snappy(duration: 0.18, extraBounce: 0), value: isRestRunning)
+    .animation(reduceMotion ? nil : .spring(response: 0.46, dampingFraction: 0.86), value: allSetsComplete)
+  }
+
+  @ViewBuilder
+  private func bensoletaMainAction(_ exercise: ExerciseTemplate) -> some View {
+    if allSetsComplete {
+      FinishItButton(action: celebrateCompletion)
+    } else if let round = intelligentRound {
+      WorkoutInlineRecovery(
+        round: round,
+        bpm: hkManager.heartRate,
+        zone: hkManager.heartRateZone,
+        onGoNow: finishRestFlash
+      )
+    } else if isRestRunning {
+      WorkoutInlineExerciseAction(mode: .rest(timer: restTimer, caption: inlineRestCaption), action: finishRestFlash)
+    } else if let warmup = nextIncompleteWarmup(for: exercise) {
+      BensoletaMainButton(
+        title: "Log Warmup",
+        systemImage: "flame.fill",
+        detail: bensoletaLoad(reps: warmup.reps, weightKg: warmup.weightKg)
+      ) {
+        onBensoletaExercise(exercise.id, logNextSet)
+      }
+    } else if isExerciseComplete(exercise) {
+      BensoletaMainButton(title: "Next exercise", systemImage: "forward.fill", action: advanceFromDone)
+    } else {
+      let draft = setDraft(for: exercise)
+      BensoletaMainButton(
+        title: "Log Set",
+        systemImage: "play.fill",
+        detail: bensoletaLoad(reps: draft.reps, weightKg: draft.weightKg)
+      ) {
+        onBensoletaExercise(exercise.id, logNextSet)
+      }
+    }
+  }
+
+  private var bensoletaSpeech: String {
+    if allSetsComplete { return "YOU DID THE THING." }
+    if restTimer.isFinished || intelligentRound?.stage == .done { return CharacterSpeechLine.liftPrompt }
+    guard isRestRunning else { return CharacterSpeechLine.start }
+    return CharacterSpeechLine.isLogSetLine(speechText) ? speechText : CharacterSpeechLine.logSet
+  }
+
+  private func bensoletaPosition(of exercise: ExerciseTemplate) -> String {
+    if allSetsComplete { return "All done" }
+    let index = exercises.firstIndex { $0.id == exercise.id } ?? 0
+    return "\(index + 1) of \(exercises.count)"
+  }
+
+  private func bensoletaLoad(reps: Int, weightKg: Double) -> String {
+    let weight = WeightFormatting.displayText(kg: weightKg, system: measurementSystem)
+    return "\(reps) × \(weight) \(measurementSystem == .metric ? "kg" : "lb")"
+  }
+
+  /// One target per set: what was logged, then the numbers the next sets will use.
+  private func bensoletaTargets(of exercise: ExerciseTemplate) -> [SetTarget] {
+    let logged = store.setEntries(for: exercise)
+    let draft = setDraft(for: exercise)
+    return exercise.plannedSets.enumerated().map { index, planned in
+      guard logged.indices.contains(index) else {
+        return exercise.plannedSet(index, carrying: draft.reps, weightKg: draft.weightKg, from: logged.count)
+      }
+      return SetTarget(
+        reps: logged[index].reps,
+        weightKg: logged[index].weightKg,
+        restSeconds: planned.restSeconds
+      )
+    }
+  }
+
+  private func bensoletaSets(of exercise: ExerciseTemplate) -> [BensoletaSet] {
+    let completed = store.completedSets(for: exercise)
+    let nextWarmup = nextIncompleteWarmup(for: exercise)?.id
+    let targets = bensoletaTargets(of: exercise)
+    let warmups = warmupRows(for: exercise).map { warmup in
+      BensoletaSet(
+        id: .warmup(warmup.id),
+        phase: warmup.entryID != nil ? .done : warmup.id == nextWarmup ? .next : .later,
+        target: SetTarget(reps: warmup.reps, weightKg: warmup.weightKg, restSeconds: exercise.restSeconds),
+        canRemove: warmup.entryID == nil
+      )
+    }
+    return warmups + targets.enumerated().map { index, target in
+      BensoletaSet(
+        id: .working(index),
+        phase: index < completed ? .done : index == completed && nextWarmup == nil ? .next : .later,
+        target: target,
+        canCopyDown: targets.indices.contains { $0 > index && $0 >= completed && targets[$0] != target },
+        canRemove: index >= completed && targets.count > 1
+      )
+    }
+  }
+
+  private func bensoletaExercises(current: UUID) -> [BensoletaExercise] {
+    exercises.map { exercise in
+      let completed = store.completedSets(for: exercise)
+      let isComplete = isExerciseComplete(exercise)
+      let isCurrent = exercise.id == current
+      let warmup = nextIncompleteWarmup(for: exercise)
+      let next = setDraft(for: exercise)
+      return BensoletaExercise(
+        id: exercise.id,
+        name: exercise.name,
+        completedSets: min(completed, exercise.targetSets),
+        totalSets: exercise.targetSets,
+        isCurrent: isCurrent,
+        isComplete: isComplete,
+        isSuperset: currentRoutine.supersetPartner(of: exercise) != nil,
+        progress: !isCurrent || isComplete
+          ? nil
+          : warmup == nil ? "Set \(completed + 1) of \(exercise.targetSets)" : "Warmup",
+        detail: isComplete
+          ? "Done"
+          : bensoletaLoad(reps: warmup?.reps ?? next.reps, weightKg: warmup?.weightKg ?? next.weightKg)
+      )
+    }
+  }
+
+  private func bensoletaActions(for id: UUID) -> BensoletaActions {
+    BensoletaActions(
+      back: showsBackButton ? {
+        commitBensoletaPlan()
+        goBack()
+      } : nil,
+      finish: allSetsComplete ? nil : {
+        commitBensoletaPlan()
+        confirmEndSession = true
+      },
+      select: { selected in
+        commitBensoletaPlan()
+        focusExercise(selected)
+      },
+      addSet: { onBensoletaExercise(id, addSet) },
+      addWarmup: { onBensoletaExercise(id, addWarmupSet) },
+      edit: { set, target in
+        guard let exercise = exercises.first(where: { $0.id == id }) else { return }
+        editBensoletaSet(set, to: target, of: withBensoletaPlan(exercise))
+      },
+      copyDown: { set in
+        guard let exercise = exercises.first(where: { $0.id == id }) else { return }
+        copyBensoletaSetDown(set, of: withBensoletaPlan(exercise))
+      },
+      undoSet: { set in onBensoletaExercise(id) { undoBensoletaSet(set, of: $0) } },
+      remove: { set in onBensoletaExercise(id) { removeBensoletaSet(set, of: $0) } },
+      rename: { name in
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        onBensoletaExercise(id) { exercise in
+          var updated = exercise
+          updated.name = trimmed
+          saveExercise(updated)
+        }
+      },
+      saveNote: { text in
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        onBensoletaExercise(id) { exercise in
+          var updated = exercise
+          updated.note = trimmed.isEmpty ? nil : trimmed
+          saveExercise(updated)
+        }
+      },
+      undoLast: undoStack.isEmpty ? nil : {
+        commitBensoletaPlan()
+        undoLastExerciseAction()
+      },
+      deleteExercise: exercises.count > 1 ? { onBensoletaExercise(id, deleteExercise) } : nil
+    )
+  }
+
+  // Every tap on a stepper would send the whole routine to the Watch and iCloud, so the
+  // new targets wait here until the taps stop.
+
+  private func withBensoletaPlan(_ exercise: ExerciseTemplate) -> ExerciseTemplate {
+    guard let plan = bensoletaPlan, plan.exerciseID == exercise.id,
+          plan.sets.count == exercise.targetSets else { return exercise }
+    var updated = exercise
+    updated.plannedSets = plan.sets
+    return updated
+  }
+
+  private func commitBensoletaPlan() {
+    guard let plan = bensoletaPlan else { return }
+    bensoletaPlan = nil
+    guard var exercise = exercises.first(where: { $0.id == plan.exerciseID }),
+          plan.sets.count == exercise.targetSets, exercise.plannedSets != plan.sets else { return }
+    exercise.plannedSets = plan.sets
+    saveExercise(exercise)
+  }
+
+  /// Runs `action` on the saved exercise, with the steppers' numbers already in it.
+  private func onBensoletaExercise(_ id: UUID, _ action: (ExerciseTemplate) -> Void) {
+    commitBensoletaPlan()
+    guard let exercise = exercises.first(where: { $0.id == id }) else { return }
+    action(exercise)
+  }
+
+  private func editBensoletaSet(_ id: BensoletaSet.ID, to target: SetTarget, of exercise: ExerciseTemplate) {
+    switch id {
+    case let .warmup(draftID):
+      seedWarmupDrafts(for: exercise)
+      updateWarmup(draftID, exerciseID: exercise.id) {
+        $0.reps = target.reps
+        $0.weightKg = target.weightKg
+      }
+      if let entryID = warmupRows(for: exercise).first(where: { $0.id == draftID })?.entryID {
+        store.updateEntry(id: entryID, reps: target.reps, weightKg: target.weightKg)
+      }
+    case let .working(index):
+      var targets = bensoletaTargets(of: exercise)
+      guard targets.indices.contains(index) else { return }
+      targets[index] = target
+      applyBensoletaTargets(targets, to: exercise)
+    }
+  }
+
+  private func copyBensoletaSetDown(_ id: BensoletaSet.ID, of exercise: ExerciseTemplate) {
+    guard case let .working(index) = id else { return }
+    var targets = bensoletaTargets(of: exercise)
+    guard targets.indices.contains(index) else { return }
+    let completed = store.completedSets(for: exercise)
+    for below in targets.indices where below > index && below >= completed {
+      targets[below] = targets[index]
+    }
+    applyBensoletaTargets(targets, to: exercise)
+  }
+
+  /// A logged set keeps its own reps and weight, so only its rest belongs to the plan.
+  private func applyBensoletaTargets(_ targets: [SetTarget], to exercise: ExerciseTemplate) {
+    let logged = store.setEntries(for: exercise)
+    var plan = exercise.plannedSets
+    for index in plan.indices where targets.indices.contains(index) {
+      guard logged.indices.contains(index) else {
+        plan[index] = targets[index]
+        continue
+      }
+      plan[index].restSeconds = targets[index].restSeconds
+      if logged[index].reps != targets[index].reps || logged[index].weightKg != targets[index].weightKg {
+        store.updateEntry(id: logged[index].id, reps: targets[index].reps, weightKg: targets[index].weightKg)
+      }
+    }
+    if targets.indices.contains(logged.count) {
+      let next = targets[logged.count]
+      setDrafts[exercise.id] = SessionSetDraft(completedSets: logged.count, reps: next.reps, weightKg: next.weightKg)
+    }
+    bensoletaPlan = plan == exercise.plannedSets && bensoletaPlan == nil
+      ? nil
+      : BensoletaPlan(exerciseID: exercise.id, sets: plan)
+  }
+
+  /// Takes back exactly the set that was tapped. The others keep what was logged.
+  private func undoBensoletaSet(_ id: BensoletaSet.ID, of exercise: ExerciseTemplate) {
+    let removedID: UUID
+    switch id {
+    case let .warmup(draftID):
+      guard let draft = warmupRows(for: exercise).first(where: { $0.id == draftID }),
+            let entryID = draft.entryID else { return }
+      removedID = entryID
+      toggleWarmup(draft, exercise: exercise)
+    case let .working(index):
+      let logged = store.setEntries(for: exercise)
+      guard logged.indices.contains(index) else { return }
+      removedID = logged[index].id
+      store.removeSet(for: exercise, at: index)
+      setDrafts[exercise.id] = nil
+    }
+    undoStack.removeAll {
+      if case let .activatedSet(_, entryID, _) = $0 { return entryID == removedID }
+      return false
+    }
+    if ownsRest(exercise) {
+      endPhoneOwnedRest()
+    } else {
+      pushLocalSession()
+      publishLiveActivity()
+    }
+  }
+
+  private func removeBensoletaSet(_ id: BensoletaSet.ID, of exercise: ExerciseTemplate) {
+    switch id {
+    case let .warmup(draftID):
+      seedWarmupDrafts(for: exercise)
+      warmupDrafts[exercise.id]?.removeAll { $0.id == draftID }
+      undoStack.removeAll {
+        if case let .addedWarmup(_, addedID) = $0 { return addedID == draftID }
+        return false
+      }
+    case let .working(index):
+      removeSet(exercise: exercise, at: index)
+      // Undoing "add set" trims to the old count, which is no longer the count to go back to.
+      if let added = undoStack.lastIndex(where: {
+        if case let .addedSet(exerciseID, _) = $0 { return exerciseID == exercise.id }
+        return false
+      }) {
+        undoStack.remove(at: added)
+      }
+    }
+  }
+
+  /// Leaves the routine as well, like every other edit made here. Logged sets stay in the session.
+  private func deleteExercise(_ exercise: ExerciseTemplate) {
+    var updated = currentRoutine
+    guard updated.exercises.count > 1,
+          let index = updated.exercises.firstIndex(where: { $0.id == exercise.id }) else { return }
+    let partnerID = updated.supersetPartner(of: exercise)?.id
+    let next = nextIncompleteExercise(after: exercise)?.id
+      ?? updated.exercises[index == 0 ? 1 : index - 1].id
+    if ownsRest(exercise) { endPhoneOwnedRest() }
+    updated.exercises.remove(at: index)
+    updated.normalizeSupersets()
+    store.updateRoutine(updated)
+    undoStack.append(.deletedExercise(exercise, index: index, partnerID: partnerID))
+    focusExercise(next)
+    pushLocalSession()
+    publishLiveActivity()
+  }
+
+  private func restoreExercise(_ exercise: ExerciseTemplate, at index: Int, partnerID: UUID?) {
+    var updated = currentRoutine
+    guard !updated.exercises.contains(where: { $0.id == exercise.id }) else { return }
+    if let partner = updated.exercises.firstIndex(where: { $0.id == partnerID && $0.supersetGroupId == nil }) {
+      updated.exercises[partner].supersetGroupId = exercise.supersetGroupId
+    }
+    updated.exercises.insert(exercise, at: min(index, updated.exercises.count))
+    updated.normalizeSupersets()
+    store.updateRoutine(updated)
+    focusExercise(exercise.id)
+    pushLocalSession()
+    publishLiveActivity()
   }
 
   /// Pre-revamp workout: big character, exercises swipe sideways, Log Set stays on the dock.
@@ -1372,6 +1783,8 @@ struct WorkoutSessionView: View {
         pushLocalSession()
         publishLiveActivity()
       }
+    case let .deletedExercise(exercise, index, partnerID):
+      restoreExercise(exercise, at: index, partnerID: partnerID)
     }
   }
 

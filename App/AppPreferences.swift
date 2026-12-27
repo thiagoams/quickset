@@ -5,6 +5,7 @@ import SwiftUI
 enum WorkoutSessionStyle: String, CaseIterable, Identifiable {
   case cards
   case classic
+  case bensoleta
 
   var id: String { rawValue }
 
@@ -12,6 +13,7 @@ enum WorkoutSessionStyle: String, CaseIterable, Identifiable {
     switch self {
     case .cards: return "Cards"
     case .classic: return "Classic"
+    case .bensoleta: return "BENSOLETA"
     }
   }
 
@@ -19,6 +21,7 @@ enum WorkoutSessionStyle: String, CaseIterable, Identifiable {
     switch self {
     case .cards: return "Rounded scene, with Log Set inside each exercise."
     case .classic: return "Larger character, swipe sideways between exercises."
+    case .bensoleta: return "Full scene on top, one exercise at a time, set by set."
     }
   }
 }

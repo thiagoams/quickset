@@ -341,12 +341,14 @@ struct SessionSetMark: View {
   var number: Int
   var size: CGFloat = 48
   var fill: Color = Color(red: 0, green: 1, blue: 161 / 255)
+  /// Keeps the number readable in a small square.
+  var minimumGlyphSize: CGFloat = 0
 
   private var inner: CGFloat { size * 44 / 56 }
   private var shadowOffset: CGFloat { size * 7 / 56 }
   private var outerRadius: CGFloat { size * 15 / 56 }
   private var innerRadius: CGFloat { size * 10 / 56 }
-  private var glyphSize: CGFloat { size * 24 / 56 }
+  private var glyphSize: CGFloat { max(size * 24 / 56, minimumGlyphSize) }
 
   var body: some View {
     let filled = phase != .upcoming

@@ -15,6 +15,11 @@ class HealthKitManager: NSObject, ObservableObject {
   private var restingHeartRate: Double?
   private var estimatedMaximumHeartRate: Double?
   private var isFinishing = false
+  private var isRecovering = false
+  /// The workout being finished was started by mistake: Health does not keep it.
+  private var discardsWorkout = false
+  /// A start that came while the last workout was still being saved.
+  private var pendingStart: HKWorkoutConfiguration?
   private var heartRateQuery: HKQuery?
   private var didBeginActivity = false
   private var didStartMirroring = false
@@ -84,6 +89,10 @@ class HealthKitManager: NSObject, ObservableObject {
   /// Watch owns the HealthKit workout so optical HR + zone time are recorded.
   func startWorkout(configuration: HKWorkoutConfiguration? = nil) {
     guard isAvailable else { return }
+    if isFinishing {
+      pendingStart = configuration ?? Self.defaultConfiguration()
+      return
+    }
     if session != nil {
       isSessionRunning = true
       if heartRateQuery == nil {
@@ -141,13 +150,17 @@ class HealthKitManager: NSObject, ObservableObject {
 
   /// Ends the live session. Uses stopActivity → finish builder → end so HR samples
   /// are flushed into the saved workout (zones won't appear otherwise).
-  func stopWorkout() {
+  func stopWorkout(discarding: Bool = false) {
+    pendingStart = nil
     guard let session else {
       cleanupSessionState()
       return
     }
     guard !isFinishing else { return }
     isFinishing = true
+    discardsWorkout = discarding
+    // Or a workout started while this one is being saved would take its start time.
+    workoutStartDate = nil
     // Activity never started (still preparing). stopActivity does not emit
     // .stopped, so the session stays alive and the next home launch recovers
     // it on the main thread.
@@ -159,17 +172,23 @@ class HealthKitManager: NSObject, ObservableObject {
     session.stopActivity(with: Date())
   }
 
-  /// Restores a workout session after the app crashed mid-workout.
-  func recoverActiveWorkoutIfNeeded() {
-    guard isAvailable, session == nil else { return }
+  /// Picks up the workout session the app left behind, after a crash or a restart.
+  /// With `startsIfGone`, the lifter is mid-workout and gets a new one if there is none.
+  func recoverActiveWorkoutIfNeeded(startsIfGone: Bool = false) {
+    guard isAvailable, session == nil, !isRecovering else { return }
+    isRecovering = true
     store.recoverActiveWorkoutSession { [weak self] recovered, error in
       guard let self else { return }
       if let error {
         print("Workout recovery failed: \(error)")
-        return
       }
-      guard let recovered else { return }
       DispatchQueue.main.async {
+        self.isRecovering = false
+        guard self.session == nil else { return }
+        guard let recovered else {
+          if startsIfGone { self.startWorkout() }
+          return
+        }
         self.session = recovered
         self.builder = recovered.associatedWorkoutBuilder()
         let dataSource = HKLiveWorkoutDataSource(
@@ -183,6 +202,8 @@ class HealthKitManager: NSObject, ObservableObject {
         self.builder?.delegate = self
         self.workoutStartDate = self.builder?.startDate ?? recovered.startDate
         self.isSessionRunning = recovered.state == .running || recovered.state == .prepared
+        // Without this, stopping would drop the workout instead of saving it.
+        self.didBeginActivity = recovered.state != .prepared && recovered.state != .notStarted
         self.startHeartRateQuery(from: self.workoutStartDate ?? Date())
         if recovered.state == .running {
           self.startMirroring(recovered)
@@ -197,9 +218,16 @@ class HealthKitManager: NSObject, ObservableObject {
       DispatchQueue.main.async { self.cleanupSessionState() }
       return
     }
+    let discards = discardsWorkout
     builder.endCollection(withEnd: endDate) { [weak self] _, error in
       if let error {
         print("HealthKit endCollection failed: \(error)")
+      }
+      if discards {
+        builder.discardWorkout()
+        self?.session?.end()
+        DispatchQueue.main.async { self?.cleanupSessionState() }
+        return
       }
       builder.finishWorkout { [weak self] workout, error in
         if let error {
@@ -224,6 +252,7 @@ class HealthKitManager: NSObject, ObservableObject {
     builder = nil
     isSessionRunning = false
     isFinishing = false
+    discardsWorkout = false
     didBeginActivity = false
     didStartMirroring = false
     lastPublishedHeartRateAt = .distantPast
@@ -232,6 +261,10 @@ class HealthKitManager: NSObject, ObservableObject {
     heartRate = nil
     activeCalories = nil
     heartRateZone = nil
+    if let pendingStart {
+      self.pendingStart = nil
+      startWorkout(configuration: pendingStart)
+    }
   }
 
   private func startHeartRateQuery(from start: Date) {

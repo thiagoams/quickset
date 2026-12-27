@@ -135,7 +135,7 @@ final class PhoneSyncService: NSObject, WCSessionDelegate {
 
   func pushSessionEnd(routineId: UUID, activeCalories: Double? = nil) {
     guard WCSession.default.activationState == .activated else { return }
-    let payload = SessionEndPayload(routineId: routineId, activeCalories: activeCalories)
+    let payload = SessionEndPayload(routineId: routineId, activeCalories: activeCalories, endedAt: Date())
     guard let data = try? JSONEncoder().encode(payload) else { return }
     let msg: [String: Any] = ["qsSessionEnd": data]
     if WCSession.default.isReachable {

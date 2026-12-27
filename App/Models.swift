@@ -291,6 +291,8 @@ struct SessionSyncPayload: Codable, Equatable {
   var intelligentRest: IntelligentRestRound?
   /// Last such rest that was ended on the iPhone, by its `id`.
   var settledRestId: UUID?
+  /// Reps and weight of every logged set, in order. Nil from builds that only count.
+  var loggedSets: [UUID: [SetTarget]]?
 }
 
 /// End-of-workout handoff so the phone History can store a Watch finish
@@ -301,6 +303,12 @@ struct SessionEndPayload: Codable, Equatable {
   var activeCalories: Double?
   var completedByExercise: [UUID: Int]?
   var startedAt: Date?
+  /// Reps and weight of every logged set, in order.
+  var loggedSets: [UUID: [SetTarget]]?
+  /// When it ended. A late copy of this message must not close the next workout.
+  var endedAt: Date?
+  /// Started by mistake and left right away with nothing logged: nothing to save.
+  var isDiscarded: Bool?
 }
 
 struct RoutinesWirePayload: Codable {

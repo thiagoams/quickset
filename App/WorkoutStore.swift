@@ -206,16 +206,16 @@ class WorkoutStore {
 
   /// Sets completed count for an exercise (adds placeholder entries or trims from the end).
   ///
-  /// A count coming from the other device carries no numbers, so a new entry
-  /// follows the routine's plan for that set. A weight typed once keeps flowing
-  /// into the sets the Watch detected on its own, until the plan changes it.
-  func setCompletedCount(for exercise: ExerciseTemplate, count: Int) {
+  /// `numbers` are the reps and weight each set had on the other device. Without them
+  /// a new entry follows the routine's plan, and a weight typed once keeps flowing
+  /// into the next sets until the plan changes it.
+  func setCompletedCount(for exercise: ExerciseTemplate, count: Int, numbers: [SetTarget]? = nil) {
     guard activeSession != nil else { return }
     let target = max(0, min(count, exercise.targetSets))
     let local = completedSets(for: exercise)
     if target > local {
       for k in local..<target {
-        let next = nextSetTarget(for: exercise)
+        let next = numbers?.dropFirst(k).first ?? nextSetTarget(for: exercise)
         logSet(
           exercise: exercise,
           setNumber: k + 1,
@@ -279,19 +279,28 @@ class WorkoutStore {
          abs(active.startDate.timeIntervalSince(startedAt)) > Self.sameWorkoutWindow {
         return .ignored
       }
+      if payload.isDiscarded == true, active.entries.isEmpty {
+        discardActiveSession()
+        return .alreadyRecorded
+      }
       finishSession(activeCalories: payload.activeCalories ?? active.activeCalories)
       return .finished
     }
-    if recentlyFinished(payload) { return .alreadyRecorded }
+    if payload.isDiscarded == true || recentlyFinished(payload) { return .alreadyRecorded }
     guard recordSessionFromWatch(payload) else { return .alreadyRecorded }
     return .finished
   }
 
-  func mergeRemoteSessionCounts(_ remote: [UUID: Int], routineId: UUID, exercises: [ExerciseTemplate]) {
+  func mergeRemoteSessionCounts(
+    _ remote: [UUID: Int],
+    numbers: [UUID: [SetTarget]]?,
+    routineId: UUID,
+    exercises: [ExerciseTemplate]
+  ) {
     guard activeSession?.routineId == routineId else { return }
     for ex in exercises {
       let remoteCount = min(max(0, remote[ex.id] ?? 0), ex.targetSets)
-      setCompletedCount(for: ex, count: remoteCount)
+      setCompletedCount(for: ex, count: remoteCount, numbers: numbers?[ex.id])
     }
   }
 
@@ -566,13 +575,14 @@ class WorkoutStore {
     for exercise in routine.exercises {
       let count = min(max(0, counts[exercise.id] ?? 0), exercise.targetSets)
       for offset in 0..<count {
+        let set = payload.loggedSets?[exercise.id]?.dropFirst(offset).first ?? exercise.plannedSet(offset)
         session.entries.append(
           SetEntry(
             exerciseId: exercise.id,
             exerciseName: exercise.name,
             setNumber: offset + 1,
-            reps: exercise.plannedSet(offset).reps,
-            weightKg: exercise.plannedSet(offset).weightKg
+            reps: set.reps,
+            weightKg: set.weightKg
           )
         )
       }

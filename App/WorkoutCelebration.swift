@@ -1255,8 +1255,15 @@ struct WorkoutFinishCelebrationView: View {
   @State private var confettiPaused = false
 
   var body: some View {
+    GeometryReader { geo in
+      page(topInset: geo.safeAreaInsets.top)
+        .ignoresSafeArea()
+    }
+  }
+
+  private func page(topInset: CGFloat) -> some View {
     ZStack {
-      Color.black.ignoresSafeArea()
+      Color.black
 
       if let confettiLaunchedAt {
         ConfettiCanvas(
@@ -1314,7 +1321,9 @@ struct WorkoutFinishCelebrationView: View {
           .padding(.top, 6)
         }
         .padding(.horizontal, 4)
+        .padding(.top, topInset)
         .padding(.bottom, 8)
+        .clockShade()
       }
     }
     .navigationBarBackButtonHidden(true)

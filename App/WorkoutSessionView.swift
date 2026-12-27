@@ -1625,8 +1625,13 @@ struct WorkoutSessionView: View {
 
   private func makeSessionPayload() -> SessionSyncPayload {
     var counts: [UUID: Int] = [:]
+    var loggedSets: [UUID: [SetTarget]] = [:]
     for ex in currentRoutine.exercises {
-      counts[ex.id] = store.completedSets(for: ex)
+      let entries = store.setEntries(for: ex)
+      counts[ex.id] = entries.count
+      loggedSets[ex.id] = entries.enumerated().map { index, entry in
+        SetTarget(reps: entry.reps, weightKg: entry.weightKg, restSeconds: ex.plannedSet(index).restSeconds)
+      }
     }
     let restRem = restTimer.restRemainingForSync
     return SessionSyncPayload(
@@ -1639,7 +1644,8 @@ struct WorkoutSessionView: View {
       heartRate: hkManager.heartRate,
       workoutScene: workoutScene,
       intelligentRest: unansweredRound,
-      settledRestId: settledRoundID
+      settledRestId: settledRoundID,
+      loggedSets: loggedSets
     )
   }
 
@@ -2126,6 +2132,7 @@ struct WorkoutSessionView: View {
       lastAppliedCountsSentAt = sentAt
       store.mergeRemoteSessionCounts(
         p.completedByExercise,
+        numbers: p.loggedSets,
         routineId: routine.id,
         exercises: currentRoutine.exercises
       )
@@ -2135,7 +2142,7 @@ struct WorkoutSessionView: View {
         let remote = p.completedByExercise[ex.id] ?? 0
         let local = store.completedSets(for: ex)
         if remote > local {
-          store.setCompletedCount(for: ex, count: remote)
+          store.setCompletedCount(for: ex, count: remote, numbers: p.loggedSets?[ex.id])
         }
       }
     }

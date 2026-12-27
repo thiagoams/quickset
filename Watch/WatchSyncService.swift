@@ -144,7 +144,9 @@ final class WatchSyncService: NSObject, WCSessionDelegate {
     routineId: UUID,
     activeCalories: Double? = nil,
     completedByExercise: [UUID: Int]? = nil,
-    startedAt: Date? = nil
+    startedAt: Date? = nil,
+    loggedSets: [UUID: [SetTarget]]? = nil,
+    isDiscarded: Bool = false
   ) {
     guard WCSession.default.activationState == .activated else { return }
     let counts = resolvedCounts(completedByExercise, routineId: routineId)
@@ -152,7 +154,10 @@ final class WatchSyncService: NSObject, WCSessionDelegate {
       routineId: routineId,
       activeCalories: activeCalories,
       completedByExercise: counts,
-      startedAt: startedAt
+      startedAt: startedAt,
+      loggedSets: loggedSets,
+      endedAt: Date(),
+      isDiscarded: isDiscarded
     )
     guard let data = try? JSONEncoder().encode(payload) else { return }
     let msg: [String: Any] = ["qsSessionEnd": data]
@@ -169,7 +174,7 @@ final class WatchSyncService: NSObject, WCSessionDelegate {
           let p = decoded
     else { return }
     watchStore?.replaceRoutinesFromPhone(p.routines)
-    setSyncStatus(p.routines.isEmpty ? "Synced — no routines on iPhone" : "Synced \(p.routines.count) routine(s)")
+    setSyncStatus(p.routines.isEmpty ? "Synced — no routines on iPhone" : "Synced with iPhone")
   }
 
   private func handleSessionData(_ data: Data) {
@@ -215,9 +220,9 @@ final class WatchSyncService: NSObject, WCSessionDelegate {
     }
     if let data = dict["qsSessionEnd"] as? Data {
       if let payload = try? JSONDecoder().decode(SessionEndPayload.self, from: data) {
-        NotificationCenter.default.post(name: .quickSetRemoteSessionEnd, object: payload.routineId)
+        NotificationCenter.default.post(name: .quickSetRemoteSessionEnd, object: payload)
       } else if let routineId = try? JSONDecoder().decode(UUID.self, from: data) {
-        NotificationCenter.default.post(name: .quickSetRemoteSessionEnd, object: routineId)
+        NotificationCenter.default.post(name: .quickSetRemoteSessionEnd, object: SessionEndPayload(routineId: routineId))
       }
     }
   }

@@ -104,7 +104,6 @@
 		D09C8541E2686FC90AD7CD1A /* CharacterHome.gif in Resources */ = {isa = PBXBuildFile; fileRef = C4A1AC7E1D00000000000061 /* CharacterHome.gif */; };
 		D2A01F6410B87E54AD3A558E /* ClipGetFullAppView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4ADB659643668F0799AF21B7 /* ClipGetFullAppView.swift */; };
 		D5F9B28C0E3A5174C9F26B81 /* HealthConnectSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = C4E8A17B9D2F4063B8E15A70 /* HealthConnectSheet.swift */; };
-		D76E332633DD4D509813E7B7 /* WatchRestView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1E31404DAF34B1C9D32BAFA /* WatchRestView.swift */; };
 		D9DB4BA23C9D82FCE77D6E1C /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3E200BF5C902F3595C7DA58B /* SettingsView.swift */; };
 		7A1C0C5E2F0D4B6E9A30E111 /* SettingsStage.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A1C0C5E2F0D4B6E9A30E101 /* SettingsStage.swift */; };
 		7A1C0C5E2F0D4B6E9A30E112 /* CardInHand.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A1C0C5E2F0D4B6E9A30E102 /* CardInHand.swift */; };
@@ -163,7 +162,13 @@
 		W01W01W01W01W01W01W01B04 /* RestTimerWidgetBundle.swift in Sources */ = {isa = PBXBuildFile; fileRef = W01W01W01W01W01W01W01B03 /* RestTimerWidgetBundle.swift */; };
 		W01W01W01W01W01W01W01C04 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = W01W01W01W01W01W01W01C03 /* Assets.xcassets */; };
 		W33W33W33W33W33W33W33W02 /* WatchOnboardingView.swift in Sources */ = {isa = PBXBuildFile; fileRef = W33W33W33W33W33W33W33W01 /* WatchOnboardingView.swift */; };
-		W44W44W44W44W44W44W44W02 /* WatchSessionChrome.swift in Sources */ = {isa = PBXBuildFile; fileRef = W44W44W44W44W44W44W44W01 /* WatchSessionChrome.swift */; };
+		A7C41D0E5B2F000100000001 /* WatchWorkoutLog.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7C41D0E5B2F000100000002 /* WatchWorkoutLog.swift */; };
+		A7C41D0E5B2F000200000001 /* WatchSessionParts.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7C41D0E5B2F000200000002 /* WatchSessionParts.swift */; };
+		A7C41D0E5B2F000300000001 /* WatchSetPage.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7C41D0E5B2F000300000002 /* WatchSetPage.swift */; };
+		A7C41D0E5B2F000400000001 /* WatchRestPage.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7C41D0E5B2F000400000002 /* WatchRestPage.swift */; };
+		A7C41D0E5B2F000500000001 /* WatchControlsPage.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7C41D0E5B2F000500000002 /* WatchControlsPage.swift */; };
+		A7C41D0E5B2F000600000001 /* WatchExerciseListPage.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7C41D0E5B2F000600000002 /* WatchExerciseListPage.swift */; };
+		A7C41D0E5B2F000700000001 /* WatchFinishPage.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7C41D0E5B2F000700000002 /* WatchFinishPage.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -324,7 +329,6 @@
 		DDEE54693062EE5E0059C150 /* gymset.icon */ = {isa = PBXFileReference; lastKnownFileType = folder.iconcomposer.icon; path = gymset.icon; sourceTree = "<group>"; };
 		DE2682966F623A596743FD7E /* HealthKitManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HealthKitManager.swift; sourceTree = "<group>"; };
 		E1E1E1E1E1E1E1E1E1E1E1E01 /* PhoneSyncService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhoneSyncService.swift; sourceTree = "<group>"; };
-		E1E31404DAF34B1C9D32BAFA /* WatchRestView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WatchRestView.swift; sourceTree = "<group>"; };
 		E2E2E2E2E2E2E2E2E2E2E2E01 /* WatchSyncService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WatchSyncService.swift; sourceTree = "<group>"; };
 		E3E3E3E3E3E3E3E3E3E3E3E01 /* DisplayHelpers.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DisplayHelpers.swift; sourceTree = "<group>"; };
 		EB88A69DB2AD23A96CAC6FA0 /* RestTimerManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RestTimerManager.swift; sourceTree = "<group>"; };
@@ -360,7 +364,13 @@
 		W01W01W01W01W01W01W01C02 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		W01W01W01W01W01W01W01C03 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		W33W33W33W33W33W33W33W01 /* WatchOnboardingView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WatchOnboardingView.swift; sourceTree = "<group>"; };
-		W44W44W44W44W44W44W44W01 /* WatchSessionChrome.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WatchSessionChrome.swift; sourceTree = "<group>"; };
+		A7C41D0E5B2F000100000002 /* WatchWorkoutLog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WatchWorkoutLog.swift; sourceTree = "<group>"; };
+		A7C41D0E5B2F000200000002 /* WatchSessionParts.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WatchSessionParts.swift; sourceTree = "<group>"; };
+		A7C41D0E5B2F000300000002 /* WatchSetPage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WatchSetPage.swift; sourceTree = "<group>"; };
+		A7C41D0E5B2F000400000002 /* WatchRestPage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WatchRestPage.swift; sourceTree = "<group>"; };
+		A7C41D0E5B2F000500000002 /* WatchControlsPage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WatchControlsPage.swift; sourceTree = "<group>"; };
+		A7C41D0E5B2F000600000002 /* WatchExerciseListPage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WatchExerciseListPage.swift; sourceTree = "<group>"; };
+		A7C41D0E5B2F000700000002 /* WatchFinishPage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WatchFinishPage.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -386,12 +396,17 @@
 				E3E3E3E3E3E3E3E3E3E3E3E01 /* DisplayHelpers.swift */,
 				200B9DC33C1D5C80AF715ED5 /* WatchHomeView.swift */,
 				W33W33W33W33W33W33W33W01 /* WatchOnboardingView.swift */,
-				E1E31404DAF34B1C9D32BAFA /* WatchRestView.swift */,
 				A11A11A11A11A11A11A11A01 /* WatchAppDelegate.swift */,
 				4A508F771AC4B715F8849406 /* WatchSessionView.swift */,
 				IR01IR01IR01IR01IR01IR02 /* IntelligentRest.swift */,
 				IR02IR02IR02IR02IR02IR02 /* IntelligentRestDetector.swift */,
-				W44W44W44W44W44W44W44W01 /* WatchSessionChrome.swift */,
+				A7C41D0E5B2F000100000002 /* WatchWorkoutLog.swift */,
+				A7C41D0E5B2F000200000002 /* WatchSessionParts.swift */,
+				A7C41D0E5B2F000300000002 /* WatchSetPage.swift */,
+				A7C41D0E5B2F000400000002 /* WatchRestPage.swift */,
+				A7C41D0E5B2F000500000002 /* WatchControlsPage.swift */,
+				A7C41D0E5B2F000600000002 /* WatchExerciseListPage.swift */,
+				A7C41D0E5B2F000700000002 /* WatchFinishPage.swift */,
 				DD75D4D42FB75ECE00D0252F /* Color+Brand.swift */,
 				3BE0692B604EAE9D39C6ED82 /* Watch.entitlements */,
 				F3B27745AC0FB56FAC2CEB3F /* WorkoutStore.swift */,
@@ -887,7 +902,6 @@
 				B22B22B22B22B22B22B22B03 /* AppPreferences.swift in Sources */,
 				ABE0A9A96D638F960FE2C6EB /* WatchHomeView.swift in Sources */,
 				W33W33W33W33W33W33W33W02 /* WatchOnboardingView.swift in Sources */,
-				D76E332633DD4D509813E7B7 /* WatchRestView.swift in Sources */,
 				C4A1AC7E1D00000000000003 /* CharacterCard.swift in Sources */,
 				7A1C0C5E2F0D4B6E9A30E013 /* CharacterEvolution.swift in Sources */,
 				R05R05R05R05R05R05R05B02 /* QSGlassButton.swift in Sources */,
@@ -896,7 +910,13 @@
 				47995430CF4E265F263F17B3 /* WatchSessionView.swift in Sources */,
 				IR01IR01IR01IR01IR01IR01 /* IntelligentRest.swift in Sources */,
 				IR02IR02IR02IR02IR02IR03 /* IntelligentRestDetector.swift in Sources */,
-				W44W44W44W44W44W44W44W02 /* WatchSessionChrome.swift in Sources */,
+				A7C41D0E5B2F000100000001 /* WatchWorkoutLog.swift in Sources */,
+				A7C41D0E5B2F000200000001 /* WatchSessionParts.swift in Sources */,
+				A7C41D0E5B2F000300000001 /* WatchSetPage.swift in Sources */,
+				A7C41D0E5B2F000400000001 /* WatchRestPage.swift in Sources */,
+				A7C41D0E5B2F000500000001 /* WatchControlsPage.swift in Sources */,
+				A7C41D0E5B2F000600000001 /* WatchExerciseListPage.swift in Sources */,
+				A7C41D0E5B2F000700000001 /* WatchFinishPage.swift in Sources */,
 				DD75D4D52FB75ECE00D0252F /* Color+Brand.swift in Sources */,
 				EEEE20EF7F9EDA2F06205556 /* WorkoutStore.swift in Sources */,
 				E2E2E2E2E2E2E2E2E2E2E2E02 /* WatchSyncService.swift in Sources */,

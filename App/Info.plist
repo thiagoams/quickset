@@ -17,22 +17,46 @@
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>
-	<string>1.0</string>
+	<string>1.5</string>
 	<key>CFBundleVersion</key>
-	<string>2</string>
+	<string>3</string>
+	<key>ITSAppUsesNonExemptEncryption</key>
+	<false/>
+	<key>NSAppleMusicUsageDescription</key>
+	<string>QuickSet reads what you recently played in Apple Music so you can put one song on a share card after a workout.</string>
+	<key>NSHealthShareUsageDescription</key>
+	<string>QuickSet reads your past workouts and health data to show history and heart rate.</string>
+	<key>NSHealthUpdateUsageDescription</key>
+	<string>QuickSet saves your workouts, heart rate, and calories to Apple Health.</string>
 	<key>NSSupportsLiveActivities</key>
 	<true/>
 	<key>NSSupportsLiveActivitiesFrequentUpdates</key>
 	<true/>
-	<key>NSHealthShareUsageDescription</key>
-	<string>QuickSet lê seus treinos e dados de saúde anteriores.</string>
-	<key>NSHealthUpdateUsageDescription</key>
-	<string>QuickSet salva seus treinos, frequência cardíaca e calorias no app Saúde.</string>
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleURLName</key>
+			<string>com.thiagoaugusto.gymset</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>quickset</string>
+			</array>
+		</dict>
+	</array>
 	<key>UILaunchScreen</key>
-	<dict/>
+	<dict>
+		<key>UIColorName</key>
+		<string>LaunchBackground</string>
+		<key>UIImageName</key>
+		<string>HomeWordmark</string>
+		<key>UIImageRespectsSafeAreaInsets</key>
+		<false/>
+	</dict>
 	<key>UISupportedInterfaceOrientations</key>
 	<array>
 		<string>UIInterfaceOrientationPortrait</string>
+		<string>UIInterfaceOrientationLandscapeLeft</string>
+		<string>UIInterfaceOrientationLandscapeRight</string>
 	</array>
 </dict>
 </plist>

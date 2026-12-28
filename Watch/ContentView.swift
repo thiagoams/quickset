@@ -5,9 +5,9 @@ struct ContentView: View {
   @AppStorage(AppPreferenceKey.onboardingCompleted) private var onboardingCompleted = false
   @State private var watchStore = WatchStore()
   @StateObject private var hkManager = HealthKitManager()
-  @State private var activeRoutine: WorkoutRoutine?
-  @State private var didStartSession = false
-  @State private var showingSession = false
+  /// Coupon of the workout that just ended with every set done.
+  @State private var finishStats: WorkoutFinishStats?
+  @State private var celebrateWeekMark = false
 
   var body: some View {
     Group {
@@ -15,7 +15,11 @@ struct ContentView: View {
         mainApp
       } else {
         WatchOnboardingView {
-          Task { await finishOnboarding() }
+          onboardingCompleted = true
+          Task {
+            await hkManager.requestAuthorization()
+            await WatchPermissions.requestNotifications()
+          }
         }
       }
     }
@@ -23,122 +27,101 @@ struct ContentView: View {
 
   private var mainApp: some View {
     NavigationStack {
-      ZStack {
-        if let routine = activeRoutine {
-          WatchSessionView(
-            routine: routine,
-            initiallyStarted: didStartSession,
-            onBegin: { beginWorkout(routine: routine) },
-            onEnd: { endWorkout(keepingScreen: true) },
-            onFinish: {
-              if didStartSession {
-                showingSession = false
-              } else {
-                activeRoutine = nil
-                showingSession = false
-              }
-            }
-          )
-          .opacity(showingSession ? 1 : 0)
-          .allowsHitTesting(showingSession)
-        }
-
-        if !showingSession {
-          WatchHomeView(
-            watchStore: watchStore,
-            onStart: startWorkout(routine:),
-            onOpen: openWorkout(routine:),
-            activeSession: didStartSession ? activeRoutine : nil,
-            onResumeSession: { showingSession = true },
-            onEndSession: { endWorkout(keepingScreen: false) }
-          )
-        }
+      if let finishStats {
+        WorkoutFinishCelebrationView(stats: finishStats, onDone: { self.finishStats = nil })
+          .toolbar(.hidden, for: .navigationBar)
+      } else if let workout = watchStore.workout {
+        WatchSessionView(workout: workout, onEnd: endWorkout)
+          .id(workout.id)
+      } else {
+        WatchHomeView(
+          watchStore: watchStore,
+          onStart: startWorkout,
+          celebrateWeekMark: celebrateWeekMark,
+          onWeekMarkConsumed: { celebrateWeekMark = false }
+        )
       }
-      .animation(.spring(duration: 0.35), value: showingSession)
     }
     .environment(watchStore)
     .environmentObject(hkManager)
-    .onChange(of: showingSession) { _, showing in
-      WatchSyncService.shared.isWorkoutSessionPresented = showing && didStartSession
-    }
     .onReceive(NotificationCenter.default.publisher(for: .quickSetRemoteSessionStart)) { note in
       guard let routine = note.object as? WorkoutRoutine else { return }
-      if activeRoutine?.id == routine.id, didStartSession { return }
-      if didStartSession { hkManager.stopWorkout() }
+      if let workout = watchStore.workout {
+        guard workout.routine.id != routine.id else { return }
+        hkManager.stopWorkout()
+      }
       watchStore.ensureRoutineFromRemote(routine)
-      beginWorkout(routine: routine)
-      activeRoutine = routine
-      showingSession = true
+      startWorkout(routine)
     }
     .onReceive(NotificationCenter.default.publisher(for: .quickSetRemoteSessionEnd)) { note in
-      guard let rid = note.object as? UUID else { return }
-      guard activeRoutine?.id == rid else { return }
-      if didStartSession { hkManager.stopWorkout() }
-      activeRoutine = nil
-      didStartSession = false
-      showingSession = false
+      guard let end = note.object as? SessionEndPayload, let workout = watchStore.workout,
+        workout.routine.id == end.routineId,
+        workout.startedAt <= end.endedAt ?? .distantFuture
+      else { return }
+      hkManager.stopWorkout()
+      closeWorkout(counts: true)
     }
     // iPhone called startWatchApp — system already brought us frontmost; ensure HK runs.
+    // The routine comes right after, and opens the workout.
     .onReceive(NotificationCenter.default.publisher(for: .quickSetHandleWorkoutConfiguration)) { note in
-      let config = note.object as? HKWorkoutConfiguration
-      hkManager.startWorkout(configuration: config)
-      didStartSession = true
-      showingSession = true
+      hkManager.startWorkout(configuration: note.object as? HKWorkoutConfiguration)
     }
     .onReceive(NotificationCenter.default.publisher(for: .quickSetRecoverActiveWorkout)) { _ in
-      hkManager.recoverActiveWorkoutIfNeeded()
-      didStartSession = hkManager.isSessionRunning
+      hkManager.recoverActiveWorkoutIfNeeded(startsIfGone: watchStore.workout != nil)
     }
     .task {
+      // The app went away mid-workout: the sets are back on screen, bring the heart rate back too.
+      if watchStore.workout != nil {
+        WatchSyncService.shared.isWorkoutSessionPresented = true
+        hkManager.recoverActiveWorkoutIfNeeded(startsIfGone: true)
+      }
       WatchSyncService.shared.bind(store: watchStore)
       WatchSyncService.shared.activate()
     }
   }
 
-  private func finishOnboarding() async {
-    await hkManager.requestAuthorization()
-    await WatchPermissions.requestNotifications()
-    onboardingCompleted = true
-  }
-
-  /// Green routine card — open preview without HealthKit / sync start.
-  private func openWorkout(routine: WorkoutRoutine) {
-    if didStartSession {
-      showingSession = true
-      return
-    }
-    didStartSession = false
-    activeRoutine = routine
-    showingSession = true
-  }
-
-  /// Blue home tile — start immediately.
-  private func startWorkout(routine: WorkoutRoutine) {
-    if didStartSession {
-      showingSession = true
-      return
-    }
-    beginWorkout(routine: routine)
-    activeRoutine = routine
-    showingSession = true
-  }
-
-  private func beginWorkout(routine: WorkoutRoutine) {
-    watchStore.markSessionStarted(routine)
-    hkManager.startWorkout()
+  private func startWorkout(_ routine: WorkoutRoutine) {
+    finishStats = nil
+    watchStore.startWorkout(routine, at: hkManager.workoutStartDate ?? Date())
+    WatchSyncService.shared.isWorkoutSessionPresented = true
+    // Tell the phone immediately. HealthKit prepare stays off this turn so
+    // the workout can paint, and so a slow prepare cannot drop the start.
     WatchSyncService.shared.pushSessionStart(routine)
-    didStartSession = true
+    Task { @MainActor in
+      await Task.yield()
+      hkManager.startWorkout()
+    }
   }
 
-  private func endWorkout(keepingScreen: Bool) {
-    if didStartSession, let routine = activeRoutine {
-      WatchSyncService.shared.pushSessionEnd(routineId: routine.id)
-      hkManager.stopWorkout()
+  private func endWorkout(_ log: WatchWorkoutLog, isFinished: Bool) {
+    guard let workout = watchStore.workout else { return }
+    let isMistake = workout.isMistake(log)
+    var counts = log.counts
+    for exercise in workout.routine.exercises {
+      counts[exercise.id] = log.completed(exercise)
     }
-    didStartSession = false
-    showingSession = keepingScreen
-    if !keepingScreen {
-      activeRoutine = nil
+    WatchSyncService.shared.pushSessionEnd(
+      routineId: workout.routine.id,
+      activeCalories: hkManager.activeCalories,
+      completedByExercise: counts,
+      startedAt: workout.startedAt,
+      loggedSets: log.loggedSets(in: workout.routine),
+      isDiscarded: isMistake
+    )
+    if isFinished {
+      finishStats = WorkoutFinishStats(
+        duration: Date().timeIntervalSince(workout.startedAt),
+        activeCalories: hkManager.activeCalories,
+        averageHeartRate: hkManager.heartRate
+      )
     }
+    celebrateWeekMark = !isMistake
+    hkManager.stopWorkout(discarding: isMistake)
+    closeWorkout(counts: !isMistake)
+  }
+
+  private func closeWorkout(counts: Bool) {
+    watchStore.endWorkout(counts: counts)
+    WatchSyncService.shared.isWorkoutSessionPresented = false
   }
 }

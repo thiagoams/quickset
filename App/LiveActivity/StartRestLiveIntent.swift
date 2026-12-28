@@ -3,7 +3,7 @@ import AppIntents
 import Foundation
 
 struct StartRestLiveIntent: LiveActivityIntent {
-  static var title: LocalizedStringResource = "Start Rest"
+  static var title: LocalizedStringResource = "Log Set"
   static var description: IntentDescription = "Log the set and start the rest timer."
   static var openAppWhenRun: Bool = false
   static var isDiscoverable: Bool = false
@@ -48,19 +48,24 @@ enum WorkoutLiveBridge {
       return
     }
 
+    let seconds = TimeInterval(snap.exercises[idx].nextRestSeconds)
     snap.exercises[idx].completedSets += 1
-    let seconds = TimeInterval(max(snap.exercises[idx].restSeconds, 1))
     let start = Date()
-    snap.restStartDate = start
-    snap.restEndDate = start.addingTimeInterval(seconds)
-    snap.isResting = true
+    // Zero is a drop set: the next set comes right away.
+    let followsHeart = seconds > 0 && snap.followsHeart == true
+    let countsDown = seconds > 0 && !followsHeart
+    snap.restStartDate = countsDown ? start : nil
+    snap.restEndDate = countsDown ? start.addingTimeInterval(seconds) : nil
+    snap.isResting = countsDown
     snap.isRestFinished = false
+    snap.recovery = followsHeart ? WorkoutLiveRecovery(stage: .started) : nil
+    if countsDown { snap.rollRestCaption() }
     WorkoutLiveSnapshot.save(snap)
 
     let state = snap.contentState()
-    let end = snap.restEndDate ?? Date().addingTimeInterval(seconds)
+    let stale = snap.restEndDate?.addingTimeInterval(30) ?? Date().addingTimeInterval(4 * 3600)
     for activity in Activity<WorkoutLiveAttributes>.activities {
-      let content = ActivityContent(state: state, staleDate: end.addingTimeInterval(30))
+      let content = ActivityContent(state: state, staleDate: stale)
       await activity.update(content)
     }
 
@@ -69,15 +74,17 @@ enum WorkoutLiveBridge {
 
   @MainActor
   static func skipRestFromLiveActivity() async {
-    guard var snap = WorkoutLiveSnapshot.load(), snap.isResting else {
+    guard var snap = WorkoutLiveSnapshot.load(), snap.isResting || snap.recovery != nil else {
       WorkoutLiveSnapshot.pingAppSkip()
       return
     }
 
+    snap.recovery = nil
     snap.isResting = false
     snap.isRestFinished = false
     snap.restStartDate = nil
     snap.restEndDate = nil
+    snap.restCaption = RestTimerCopy.plain
     if let cur = snap.current, cur.completedSets >= cur.targetSets,
        let next = snap.exercises.first(where: { $0.completedSets < $0.targetSets }) {
       snap.currentExerciseId = next.id

@@ -113,19 +113,12 @@ struct RestTimerWidgetView: View {
     .widgetAccentable()
   }
 
-  /// Solid brand disc with the iPhone's start-workout glyph knocked out of it.
+  /// Idle mark. Vector PDF so the face stays sharp in the circular slot.
   private var idleBadge: some View {
-    ZStack {
-      Circle()
-        .fill(isFullColor ? AnyShapeStyle(brand) : AnyShapeStyle(.white))
-
-      Image(systemName: "dumbbell.fill")
-        .font(.system(size: 18, weight: .bold))
-        .foregroundStyle(.white)
-        .blendMode(isFullColor ? .normal : .destinationOut)
-    }
-    .compositingGroup()
-    .widgetAccentable()
+    Image("ComplicationMark")
+      .resizable()
+      .scaledToFit()
+      .accessibilityLabel("QuickSet")
   }
 }
 

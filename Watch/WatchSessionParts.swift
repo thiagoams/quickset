@@ -7,6 +7,10 @@ extension Color {
   /// Bensinho's yellow: his backdrop at home, and a number the crown is changing.
   static let watchYellow = Color(red: 251 / 255, green: 251 / 255, blue: 1 / 255)
   static let watchMint = Color(red: 0, green: 1, blue: 161 / 255)
+  /// The green of the set squares on the iPhone.
+  static let setMint = Color(red: 112 / 255, green: 250 / 255, blue: 167 / 255)
+  /// The yellow of a warmup on the iPhone.
+  static let warmupYellow = Color(red: 250 / 255, green: 226 / 255, blue: 76 / 255)
   static let watchTile = Color(red: 31 / 255, green: 31 / 255, blue: 35 / 255)
 }
 
@@ -24,28 +28,63 @@ struct WatchSetSquares: View {
   var count: Int
   var completed: Int
   var width: CGFloat
+  /// Off while resting: nothing to lift yet, so the sets to come all look the same.
+  var lightsNext = true
+  /// They come before the sets, with a flame, and are not numbered.
+  var warmups: [WarmupSet] = []
 
   private let spacing: CGFloat = 5
 
   private var size: CGFloat {
-    let count = CGFloat(max(count, 1))
+    let count = CGFloat(max(count, 1) + warmups.count)
     return min(24, max(14, (width - spacing * (count - 1)) / count))
   }
 
   var body: some View {
+    let nextWarmup = completed < count ? warmups.first { !$0.isDone }?.id : nil
     HStack(spacing: spacing) {
+      ForEach(warmups) { warmup in
+        WatchSetSquare(number: nil, isDone: warmup.isDone, isNext: lightsNext && warmup.id == nextWarmup, size: size)
+      }
       ForEach(0..<max(count, 1), id: \.self) { index in
-        SessionSetMark(
-          phase: index < completed ? .done : .upcoming,
-          number: index + 1,
-          size: size,
-          minimumGlyphSize: size >= 20 ? 12 : 0
-        )
-        .opacity(index <= completed ? 1 : 0.55)
+        WatchSetSquare(number: index + 1, isDone: index < completed, isNext: lightsNext && nextWarmup == nil && index == completed, size: size)
       }
     }
     .accessibilityElement(children: .ignore)
-    .accessibilityLabel("\(completed) of \(count) sets done")
+    .accessibilityLabel(
+      (warmups.isEmpty ? "" : "\(warmups.count(where: \.isDone)) of \(warmups.count) warmups, ")
+        + "\(completed) of \(count) sets done"
+    )
+  }
+}
+
+/// Same as on the iPhone: green once done and for the next one, a white outline while it waits.
+private struct WatchSetSquare: View {
+  /// Nil for a warmup.
+  var number: Int?
+  var isDone: Bool
+  var isNext: Bool
+  var size: CGFloat
+
+  private var isLit: Bool { isDone || isNext }
+
+  var body: some View {
+    let shape = RoundedRectangle(cornerRadius: size * 0.29, style: .continuous)
+    Group {
+      if isDone {
+        Image(systemName: "checkmark")
+      } else if let number {
+        Text("\(number)")
+      } else {
+        Image(systemName: "flame.fill")
+      }
+    }
+    .font(.system(size: max(size * 0.5, size >= 20 ? 12 : 0), weight: .black, design: .rounded))
+    .foregroundStyle(isLit ? .black : .white)
+    .frame(width: size, height: size)
+    .background(isLit ? (number == nil ? Color.warmupYellow : .setMint) : Color.watchTile, in: shape)
+    .overlay { shape.strokeBorder(.white, lineWidth: max(1.5, size * 0.074)) }
+    .background { shape.fill(Color(white: 0.73)).offset(y: size * 0.12) }
   }
 }
 
@@ -67,6 +106,29 @@ struct WatchUndoButton: View {
     .buttonStyle(.plain)
     .watchCorner(leading: 8)
     .accessibilityLabel("Undo set")
+  }
+}
+
+/// Which of the side by side pages is on screen, in a color that reads on any zone.
+struct WatchPageDots: View {
+  var count: Int
+  var index: Int
+  var ink: Color
+
+  var body: some View {
+    HStack(spacing: 4) {
+      ForEach(0..<count, id: \.self) { dot in
+        Circle()
+          .fill(ink.opacity(dot == index ? 1 : 0.4))
+          .frame(width: 5, height: 5)
+      }
+    }
+    .padding(.bottom, 3)
+    .ignoresSafeArea(.container, edges: .bottom)
+    .animation(.easeInOut(duration: 0.25), value: index)
+    .animation(.easeInOut(duration: 0.25), value: ink)
+    .allowsHitTesting(false)
+    .accessibilityHidden(true)
   }
 }
 

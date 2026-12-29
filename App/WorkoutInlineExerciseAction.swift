@@ -37,7 +37,7 @@ struct WorkoutInlineExerciseAction: View {
       Button(action: action) {
         HStack(spacing: 10) {
           Label {
-            Text(finished ? "Go lift" : sentenceCase(caption))
+            Text(finished ? "Go lift" : Self.sentenceCase(caption))
           } icon: {
             Image(systemName: finished ? "checkmark" : "forward.fill")
           }
@@ -69,13 +69,13 @@ struct WorkoutInlineExerciseAction: View {
     }
   }
 
-  private func sentenceCase(_ text: String) -> String {
+  static func sentenceCase(_ text: String) -> String {
     text.prefix(1).uppercased() + text.dropFirst().lowercased()
   }
 }
 
-/// Intelligent Rest inside the exercise card. The heart and the zone color take the
-/// place of the countdown; the Watch decides when the rest is over.
+/// Intelligent Rest inside the exercise card. The heart and the zone color say how it is
+/// going and the clock counts up where the countdown would be. The Watch ends the rest.
 struct WorkoutInlineRecovery: View {
   let round: IntelligentRestRound
   let bpm: Double?
@@ -140,10 +140,10 @@ struct WorkoutInlineRecovery: View {
       .buttonStyle(.plain)
       .accessibilityHint("Ends the rest without waiting for your heart to recover")
 
-      HStack(spacing: 6) {
-        BeatingHeart(bpm: bpm, size: 18)
+      HStack(spacing: 5) {
+        BeatingHeart(bpm: bpm, size: 14)
         Text(bpmText)
-          .qsNumberFont(24, weight: .black)
+          .qsNumberFont(17, weight: .black)
           .monospacedDigit()
           .contentTransition(.numericText())
           .animation(reduceMotion ? nil : .easeOut(duration: 0.18), value: bpmText)
@@ -153,11 +153,23 @@ struct WorkoutInlineRecovery: View {
         }
       }
       .lineLimit(1)
+      .fixedSize()
       .foregroundStyle(ink)
-      .padding(.trailing, 12)
       .accessibilityElement(children: .ignore)
       .accessibilityLabel("Recovering")
       .accessibilityValue("\(bpmText) beats per minute, \(zone?.title ?? "zone unknown")")
+
+      let clock = Text(timerInterval: round.clock, countsDown: false)
+      clock
+        .qsNumberFont(24, weight: .black)
+        .monospacedDigit()
+        .lineLimit(1)
+        .fixedSize()
+        .foregroundStyle(ink)
+        .padding(.trailing, 10)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Time since your set")
+        .accessibilityValue(clock)
     }
     .padding(.horizontal, 6)
     .padding(.vertical, 5)

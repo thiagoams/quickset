@@ -107,6 +107,78 @@ do {
 }
 
 do {
+  // Changed on the Watch, not logged: the iPhone has to hear about it.
+  var log = WatchWorkoutLog()
+  check("Nothing to send before a change", log.setNumbers(in: routine).isEmpty)
+  log.changeWeight(of: bench, by: 2)
+  let sent = log.setNumbers(in: routine)[bench.id]
+  check("A weight changed and not logged is sent", sent?.sets.map(\.weightKg) == [50, 50, 50])
+  check("Only the exercise that changed is sent", log.setNumbers(in: routine).count == 1)
+
+  // Changed on the iPhone.
+  let kg60 = Array(repeating: SetTarget(reps: 8, weightKg: 60, restSeconds: 90), count: 4)
+  log.take([bench.id: SetNumbers(sets: kg60, changedAt: Date(timeIntervalSinceNow: -60))], in: log.updated(routine))
+  check("An older change from the iPhone is ignored", log.nextTarget(log.updated(routine).exercises[0]).weightKg == 50)
+  log.add(bench)
+  log.take([bench.id: SetNumbers(sets: kg60, changedAt: Date(timeIntervalSinceNow: 1))], in: log.updated(routine))
+  let after = log.updated(routine).exercises[0]
+  check("A newer one takes over the next set", log.nextTarget(after).weightKg == 60 && log.nextTarget(after).reps == 8)
+  check("With its rest and number of sets", after.targetSets == 4 && after.plannedSet(1).restSeconds == 90)
+  check("The set already lifted keeps its weight", log.loggedSets(in: log.updated(routine))[bench.id]?.first?.weightKg == 50)
+  check("Counts exercises, not sets", log.completedExercises(in: log.updated(routine)) == 0)
+  for _ in 0..<3 { log.add(after) }
+  check("One exercise done", log.completedExercises(in: log.updated(routine)) == 1)
+  let copy = try JSONDecoder().decode(WatchWorkoutLog.self, from: JSONEncoder().encode(log))
+  check("Changes from the iPhone survive being saved", copy == log)
+}
+
+do {
+  var log = WatchWorkoutLog()
+  log.changeWeight(of: bench, by: 6)
+  let lifted = [bench.id: [SetTarget(reps: 10, weightKg: 45, restSeconds: 0)]]
+  let changes = log.setNumbers(in: routine)
+  var heard = log
+  log.merge(counts: [bench.id: 1], numbers: lifted, isFresh: true, in: routine)
+  check("Logged there before hearing of a change here: the change goes to the next set", log.nextTarget(bench).weightKg == 60)
+  check("And the set keeps what was logged", log.loggedSets(in: routine)[bench.id]?.first?.weightKg == 45)
+  heard.merge(counts: [bench.id: 1], numbers: lifted, known: changes, isFresh: true, in: routine)
+  check("Had it heard, what was lifted carries on", heard.nextTarget(bench).weightKg == 45)
+}
+
+do {
+  var log = WatchWorkoutLog()
+  let warmup = WarmupSet(id: UUID(), reps: 12, weightKg: 20, isDone: false)
+  let sent = [bench.id: WarmupList(sets: [warmup], changedAt: Date(timeIntervalSinceNow: -5))]
+  check("A warmup added on the iPhone is next here", !log.take(warmups: sent) && log.nextTarget(bench).weightKg == 20)
+  log.changeWeight(of: bench, by: 1)
+  check("The crown changes the warmup, not the set", log.nextTarget(bench).weightKg == 22.5 && log.target(bench, set: 0).weightKg == 45)
+  check("The iPhone is told", log.isAhead(of: [:], warmups: sent))
+  log.logWarmup(log.nextWarmup(bench)!, of: bench)
+  check("A warmup is not one of the sets", log.completed(bench) == 0 && log.totalSets == 0 && !log.isEmpty)
+  check("The first set comes after it", log.nextWarmup(bench) == nil && log.nextTarget(bench).weightKg == 45)
+  check("It knows whose warmup it was", log.lastExercise == bench.id)
+  check("An older list is ignored", !log.take(warmups: sent) && log.nextWarmup(bench) == nil)
+  check("Undo takes back a warmup", log.undoLast() == bench.id && log.nextWarmup(bench) != nil && log.isEmpty)
+  var done = warmup
+  done.isDone = true
+  check("Logged on the iPhone", log.take(warmups: [bench.id: WarmupList(sets: [done], changedAt: Date(timeIntervalSinceNow: 1))]) && !log.isEmpty)
+  _ = log.take(warmups: [bench.id: WarmupList(sets: [], changedAt: Date(timeIntervalSinceNow: 2))])
+  check("Removed on the iPhone", log.isEmpty && log.warmupSets(bench).isEmpty)
+}
+
+do {
+  let now = Date()
+  func rest(_ left: TimeInterval?, sent ago: TimeInterval?) -> TimeInterval? {
+    SessionSyncPayload(routineId: routine.id, completedByExercise: [:], restRemaining: left, sentAt: ago.map { now - $0 })
+      .restLeft(at: now).map { $0.rounded() }
+  }
+  check("A rest that took 4 s to arrive has 4 s less", rest(90, sent: 4) == 86)
+  check("One that ended on the way is over", rest(90, sent: 300) == nil)
+  check("A clock running ahead adds nothing", rest(90, sent: -5) == 90)
+  check("No rest, or no date", rest(nil, sent: 1) == nil && rest(90, sent: nil) == 90)
+}
+
+do {
   var workout = WatchWorkout(routine: routine)
   workout.log.changeWeight(of: bench, by: 2)
   workout.log.add(bench)

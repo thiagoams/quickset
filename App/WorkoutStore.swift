@@ -14,6 +14,8 @@ class WorkoutStore {
   var routines: [WorkoutRoutine] = []
   var sessions: [WorkoutSession] = []
   var activeSession: WorkoutSession?
+  /// When FINISH IT was tapped. The workout is only saved after the finish screen.
+  @ObservationIgnored var activeSessionEndedAt: Date?
 
   @ObservationIgnored private let storeURL: URL
   @ObservationIgnored private static let clearedSeedKey = "quickset_clearedSeed_v1"
@@ -82,21 +84,35 @@ class WorkoutStore {
   }
 
   func startSession(routine: WorkoutRoutine) {
+    activeSessionEndedAt = nil
     activeSession = WorkoutSession(routineId: routine.id, routineName: routine.name)
     persistLocally()
   }
 
   func finishSession(activeCalories: Double? = nil) {
     guard var session = activeSession else { return }
-    session.endDate = Date()
+    session.endDate = activeSessionEndedAt ?? Date()
+    activeSessionEndedAt = nil
     session.activeCalories = activeCalories
-    if let idx = routines.firstIndex(where: { $0.id == session.routineId }) {
-      routines[idx].lastSessionDate = session.endDate
-      routines[idx].updatedAt = session.endDate
-    }
+    closeRoutine(after: session)
     sessions.append(session)
     activeSession = nil
     save()
+  }
+
+  /// Dates the routine and leaves in it the reps and weight of the workout that just ended.
+  private func closeRoutine(after session: WorkoutSession) {
+    guard let index = routines.firstIndex(where: { $0.id == session.routineId }) else { return }
+    var routine = routines[index]
+    routine.lastSessionDate = session.endDate
+    routine.updatedAt = session.endDate
+    for position in routine.exercises.indices {
+      let id = routine.exercises[position].id
+      routine.exercises[position].keepNumbers(
+        of: session.entries.filter { $0.exerciseId == id && $0.kind != .warmup }
+      )
+    }
+    routines[index] = routine
   }
 
   func discardActiveSession() {
@@ -587,10 +603,7 @@ class WorkoutStore {
         )
       }
     }
-    if let idx = routines.firstIndex(where: { $0.id == routine.id }) {
-      routines[idx].lastSessionDate = end
-      routines[idx].updatedAt = end
-    }
+    closeRoutine(after: session)
     sessions.append(session)
     save()
     return true

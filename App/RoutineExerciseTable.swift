@@ -1,10 +1,9 @@
 import SwiftUI
 
-/// Read-only overview: one card per exercise, a keycap in its muscle's color and
-/// numbers big enough to read from the bench.
+/// Read-only overview: one card per exercise, with numbers big enough to read from the bench.
+/// No numbered keycaps here: those mean a set of the workout in progress.
 struct RoutineExerciseTable: View {
   let exercises: [ExerciseTemplate]
-  var onEdit: () -> Void
 
   static let surface = Color(red: 28 / 255, green: 29 / 255, blue: 32 / 255)
 
@@ -13,109 +12,95 @@ struct RoutineExerciseTable: View {
   private var system: MeasurementSystem { MeasurementSystem(rawValue: measurementSystemRaw) ?? .metric }
 
   var body: some View {
-    let order = Dictionary(exercises.enumerated().map { ($1.id, $0 + 1) }) { first, _ in first }
+    let shape = RoundedRectangle(cornerRadius: 22, style: .continuous)
     VStack(spacing: 10) {
       if exercises.isEmpty {
-        ContentUnavailableView {
+        VStack(spacing: 4) {
           Text("No exercises").font(.headline)
-        } description: {
-          Text("Tap Edit routine to add an exercise.").font(.subheadline)
+          Text("Tap Edit to add an exercise.").font(.subheadline).foregroundStyle(.secondary)
         }
-        .background(Self.surface, in: .rect(cornerRadius: 22, style: .continuous))
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 32)
+        .background(Self.surface, in: shape)
       }
       ForEach(exercises.supersetRows, id: \.[0].id) { group in
-        if group.count == 2 {
-          superset(group, order: order)
-        } else {
-          card(group[0], number: order[group[0].id] ?? 0)
-            .background(Self.surface, in: .rect(cornerRadius: 22, style: .continuous))
+        VStack(alignment: .leading, spacing: 0) {
+          if group.count == 2 {
+            supersetTag
+              .padding(.top, 16)
+              .padding(.horizontal, 18)
+            card(group[0])
+            Rectangle().fill(.white.opacity(0.1)).frame(height: 1).padding(.leading, 18)
+            card(group[1])
+          } else {
+            card(group[0])
+          }
         }
+        .background(Self.surface, in: shape)
       }
-
-      Button(action: onEdit) {
-        Label("Edit routine", systemImage: "pencil")
-          .font(.subheadline.bold())
-          .foregroundStyle(.white)
-          .frame(maxWidth: .infinity, minHeight: 48)
-          .background(.white.opacity(0.1), in: .capsule)
-          .contentShape(.capsule)
-      }
-      .buttonStyle(TilePressStyle())
-      .padding(.top, 8)
     }
   }
 
-  private func superset(_ pair: [ExerciseTemplate], order: [UUID: Int]) -> some View {
-    let shape = RoundedRectangle(cornerRadius: 22, style: .continuous)
-    return VStack(spacing: 0) {
-      HStack(spacing: 6) {
-        Image(systemName: "link")
-        Text("SUPERSET").tracking(1)
-      }
-      .font(.caption.weight(.heavy))
+  private var supersetTag: some View {
+    Label("Superset", systemImage: "link")
+      .labelIconToTitleSpacing(5)
+      .font(.footnote.weight(.bold))
       .foregroundStyle(.white)
-      .frame(maxWidth: .infinity, minHeight: 30)
-      .background(Color.brand)
-
-      card(pair[0], number: order[pair[0].id] ?? 0)
-      Rectangle().fill(.white.opacity(0.1)).frame(height: 1).padding(.leading, 74)
-      card(pair[1], number: order[pair[1].id] ?? 0)
-    }
-    .background(Self.surface)
-    .clipShape(shape)
-    .overlay { shape.strokeBorder(Color.brand, lineWidth: 2).allowsHitTesting(false) }
+      .padding(.horizontal, 10)
+      .padding(.vertical, 5)
+      .background(Color.brand, in: .capsule)
   }
 
-  private func card(_ exercise: ExerciseTemplate, number: Int) -> some View {
-    HStack(alignment: .top, spacing: 14) {
-      SessionSetMark(phase: .active, number: number, size: 44, fill: MuscleGroup.of(exercise.name)?.color ?? .white)
-        .accessibilityHidden(true)
-
-      VStack(alignment: .leading, spacing: 8) {
-        HStack(alignment: .firstTextBaseline, spacing: 8) {
-          Text(exercise.displayName)
-            .textCase(.uppercase)
-            .font(.headline.weight(.heavy))
-            .foregroundStyle(.white)
-            .fixedSize(horizontal: false, vertical: true)
-          Spacer(minLength: 0)
-          if let rest = exercise.restSummary {
-            HStack(spacing: 4) {
-              Image(systemName: "timer")
-              Text(rest).monospacedDigit()
-            }
-            .font(.footnote.weight(.semibold))
-            .foregroundStyle(.secondary)
-            .fixedSize()
-          }
-        }
-
-        Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 18, verticalSpacing: 4) {
-          ForEach(exercise.setGroups) { group in
-            GridRow {
-              HStack(alignment: .firstTextBaseline, spacing: 5) {
-                Text("\(group.count)")
-                Text("×").foregroundStyle(.secondary)
-                Text("\(group.reps)")
-              }
-              weight(group.weightKg)
-              if group.isDrop {
-                Text("DROP")
-                  .font(.caption2.weight(.heavy))
-                  .tracking(0.8)
-                  .foregroundStyle(.black)
-                  .padding(.horizontal, 7)
-                  .padding(.vertical, 3)
-                  .background(Color.brandYellow, in: .capsule)
-              }
-            }
-          }
-        }
-        .qsNumberFont(24, weight: .heavy)
+  private func card(_ exercise: ExerciseTemplate) -> some View {
+    VStack(alignment: .leading, spacing: 8) {
+      HStack(alignment: .firstTextBaseline, spacing: 12) {
+        BensoletaStyle.text(
+          exercise.displayName.uppercased(),
+          font: .headline.weight(.heavy),
+          digits: .system(.headline, design: .rounded).weight(.heavy)
+        )
         .foregroundStyle(.white)
+        .fixedSize(horizontal: false, vertical: true)
+        Spacer(minLength: 0)
+        if let rest = exercise.restSummary {
+          HStack(spacing: 4) {
+            Image(systemName: "timer")
+            Text(rest).monospacedDigit()
+          }
+          .font(.system(.subheadline, design: .rounded).weight(.semibold))
+          .foregroundStyle(.secondary)
+          .fixedSize()
+        }
       }
+
+      Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 16, verticalSpacing: 4) {
+        ForEach(exercise.setGroups) { group in
+          GridRow {
+            HStack(alignment: .firstTextBaseline, spacing: 5) {
+              Text("\(group.count)")
+              Text("×").foregroundStyle(.secondary)
+              Text("\(group.reps)")
+            }
+            // Wide enough for "8 × 15", so the weights line up from one card to the next.
+            .frame(minWidth: 84, alignment: .leading)
+            weight(group.weightKg)
+            if group.isDrop {
+              Text("DROP")
+                .font(.caption2.weight(.heavy))
+                .tracking(0.8)
+                .foregroundStyle(.black)
+                .padding(.horizontal, 7)
+                .padding(.vertical, 3)
+                .background(Color.brandYellow, in: .capsule)
+            }
+          }
+        }
+      }
+      .qsNumberFont(24, weight: .heavy)
+      .foregroundStyle(.white)
     }
-    .padding(16)
+    .padding(.horizontal, 18)
+    .padding(.vertical, 16)
     .accessibilityElement(children: .ignore)
     .accessibilityLabel(exercise.displayName)
     .accessibilityValue(exercise.spokenSummary(system))
@@ -206,24 +191,30 @@ extension ExerciseTemplate {
 }
 
 extension Array where Element == ExerciseTemplate {
-  /// Three seconds per rep plus the rests, except the one after the last set. In a
-  /// superset the first exercise only rests once its partner has run out of sets.
+  /// Three seconds per rep, 15 to get in position for each set and the rests, except the
+  /// one after the last set. In a superset the first exercise only rests once its partner
+  /// has run out of sets. A guess, so from 10 minutes up it goes in steps of five.
   var estimatedMinutes: Int? {
     var total = 0
     var lastRest = 0
-    func perform(_ set: SetTarget, rests: Bool) {
+    func perform(_ index: Int, of sets: [SetTarget], rests: Bool) {
+      let set = sets[index]
+      // A drop goes straight on from the set before it.
+      let isDrop = index > 0 && sets[index - 1].restSeconds == 0
       lastRest = rests ? set.restSeconds : 0
-      total += Swift.max(1, set.reps) * 3 + lastRest
+      total += (isDrop ? 0 : 15) + Swift.max(1, set.reps) * 3 + lastRest
     }
     for row in supersetRows {
       let sets = row[0].plannedSets
       let partner = row.count == 2 ? row[1].plannedSets : []
       for index in 0..<Swift.max(sets.count, partner.count) {
-        if sets.indices.contains(index) { perform(sets[index], rests: !partner.indices.contains(index)) }
-        if partner.indices.contains(index) { perform(partner[index], rests: true) }
+        if sets.indices.contains(index) { perform(index, of: sets, rests: !partner.indices.contains(index)) }
+        if partner.indices.contains(index) { perform(index, of: partner, rests: true) }
       }
     }
-    return total > 0 ? Swift.max(1, Int((Double(total - lastRest) / 60).rounded())) : nil
+    guard total > 0 else { return nil }
+    let minutes = Double(total - lastRest) / 60
+    return minutes < 10 ? Swift.max(1, Int(minutes.rounded())) : Int((minutes / 5).rounded()) * 5
   }
 
   var totals: LocalizedStringKey {

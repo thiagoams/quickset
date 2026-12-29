@@ -1,7 +1,7 @@
 import Foundation
 import SwiftUI
 
-/// Public workout screen. Cards is the shipping Butaumzinho layout.
+/// Public workout screen. BENSOLETA is the default for anyone who has not picked one.
 enum WorkoutSessionStyle: String, CaseIterable, Identifiable {
   case cards
   case classic

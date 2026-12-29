@@ -126,7 +126,7 @@ final class WorkoutLiveActivityController {
       case .done: .done
       case .recovering: round.introRemaining() > 0 ? .started : .recovering
       }
-    return WorkoutLiveRecovery(stage: stage)
+    return WorkoutLiveRecovery(stage: stage, startedAt: round.startedAt)
   }
 
   /// Ends only the activity for this routine. A late "finish" for workout A

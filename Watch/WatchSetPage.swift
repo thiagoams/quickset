@@ -62,7 +62,8 @@ struct WatchSetPage: View {
       WatchSetSquares(
         count: exercise.targetSets,
         completed: log.completed(exercise),
-        width: size.width - 28
+        width: size.width - 28,
+        warmups: log.warmupSets(exercise)
       )
       .padding(.leading, 4)
 
@@ -76,7 +77,7 @@ struct WatchSetPage: View {
       Spacer(minLength: 3)
 
       QSGlassButton(
-        title: isDone ? "Next exercise" : "Log Set",
+        title: isDone ? "Next exercise" : log.nextWarmup(exercise) != nil ? "Log Warmup" : "Log Set",
         tint: isDone ? .brand : .white,
         ink: isDone ? .white : .brand,
         controlSize: .regular,

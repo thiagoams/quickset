@@ -10,6 +10,7 @@ struct WorkoutHeardTrack: Identifiable, Equatable {
   var title: String
   var artist: String
   var playedAt: Date?
+  var artworkURL: URL?
 
   static func fetch(stats: WorkoutFinishStats) async -> [WorkoutHeardTrack] {
     let status = await MusicAuthorization.request()
@@ -32,7 +33,8 @@ struct WorkoutHeardTrack: Identifiable, Equatable {
           id: song.id.rawValue,
           title: song.title,
           artist: song.artistName,
-          playedAt: song.lastPlayedDate
+          playedAt: song.lastPlayedDate,
+          artworkURL: song.artwork?.url(width: 600, height: 600)
         )
       }
       let duringWorkout = recent.filter { track in
@@ -385,6 +387,10 @@ struct WorkoutMusicShareSection: View {
 
 enum WorkoutSharePresenter {
   static func present(image: UIImage, caption: String) {
+    present([caption, WorkoutShareItem(image: image, caption: caption)])
+  }
+
+  static func present(_ items: [Any]) {
     guard let scene = UIApplication.shared.connectedScenes
       .compactMap({ $0 as? UIWindowScene })
       .first(where: { $0.activationState == .foregroundActive }),
@@ -394,8 +400,7 @@ enum WorkoutSharePresenter {
     while let presented = top.presentedViewController {
       top = presented
     }
-    let item = WorkoutShareItem(image: image, caption: caption)
-    let activity = UIActivityViewController(activityItems: [caption, item], applicationActivities: nil)
+    let activity = UIActivityViewController(activityItems: items, applicationActivities: nil)
     top.present(activity, animated: true)
   }
 }

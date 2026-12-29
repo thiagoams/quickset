@@ -106,6 +106,12 @@ struct SessionRestSheet: View {
     return ["RECOVERING", resolvedZone?.title].compactMap(\.self).joined(separator: " · ")
   }
 
+  /// Following the heart, the time since Log Set goes along.
+  private var captionText: Text {
+    guard let round else { return Text(restCaption) }
+    return Text("\(restCaption) · \(Text(timerInterval: round.clock, countsDown: false).monospacedDigit())")
+  }
+
   private var progress: CGFloat { min(1, max(0, expand)) }
 
   private var resolvedZone: HeartRateZone? { hkManager.heartRateZone ?? zone }
@@ -188,7 +194,7 @@ struct SessionRestSheet: View {
           .debugHeartRateZoneControl(hkManager)
           .position(x: timerX, y: timerY)
 
-        Text(restCaption)
+        captionText
           .qsFont(14, weight: .black)
           .tracking(restCaption == RestTimerCopy.plain ? 0.8 : 0.2)
           .foregroundStyle(ink)
@@ -1055,35 +1061,44 @@ struct SessionLiveStats: View {
   var hasWatch: Bool
   var compact = false
   var inWorkoutHeader = false
+  /// Label over number, with no dividers, for the stats drawn straight over a scene.
+  var numberSize: CGFloat?
   @EnvironmentObject private var hkManager: HealthKitManager
   /// A faked zone is local, so the BPM stays visible (and tappable) without a Watch.
   @AppStorage(HeartRateZoneDebug.cyclingStorageKey) private var fakeHeartZones = false
 
   var body: some View {
-    HStack(spacing: 10) {
+    HStack(spacing: 4) {
       elapsedStat
-      liveDivider
+      if numberSize == nil { liveDivider }
       liveStat("BPM", value: bpm, heart: true, missingWatch: !hasWatch && !fakeHeartZones)
         .contentShape(Rectangle())
         .debugHeartRateZoneControl(hkManager)
-      liveDivider
+      if numberSize == nil { liveDivider }
       liveStat("KCAL", value: kcal, missingWatch: !hasWatch)
     }
     .foregroundStyle(.white)
     .padding(.horizontal, 24)
   }
 
+  private var labelSize: CGFloat {
+    if let numberSize { return min(13, max(10, numberSize * 0.4)) }
+    return compact ? 9 : inWorkoutHeader ? 10 : 12
+  }
+
+  private var valueSize: CGFloat { numberSize ?? (compact ? 13 : inWorkoutHeader ? 16 : 18) }
+
   private var elapsedStat: some View {
     let layout = compact || inWorkoutHeader
-      ? AnyLayout(HStackLayout(spacing: inWorkoutHeader ? 8 : 3))
-      : AnyLayout(VStackLayout(spacing: 4))
+      ? AnyLayout(HStackLayout(spacing: inWorkoutHeader ? 4 : 3))
+      : AnyLayout(VStackLayout(spacing: numberSize == nil ? 4 : 0))
     return layout {
       if compact {
         Image(systemName: "clock")
           .accessibilityHidden(true)
       } else {
         Text("TIME")
-          .qsFont(inWorkoutHeader ? 10 : 12, weight: .heavy)
+          .qsFont(labelSize, weight: .heavy)
           .tracking(1)
           .lineLimit(1)
           .minimumScaleFactor(0.7)
@@ -1092,14 +1107,14 @@ struct SessionLiveStats: View {
         if let startedAt {
           TimelineView(.periodic(from: .now, by: 1)) { context in
             Text(Self.elapsedLabel(from: startedAt, to: context.date))
-              .qsNumberFont(compact ? 13 : inWorkoutHeader ? 16 : 18, weight: .heavy)
+              .qsNumberFont(valueSize, weight: .heavy)
               .monospacedDigit()
               .lineLimit(1)
               .minimumScaleFactor(0.7)
           }
         } else {
           Text("0:00")
-            .qsNumberFont(compact ? 13 : inWorkoutHeader ? 16 : 18, weight: .heavy)
+            .qsNumberFont(valueSize, weight: .heavy)
             .monospacedDigit()
             .lineLimit(1)
             .minimumScaleFactor(0.7)
@@ -1123,28 +1138,28 @@ struct SessionLiveStats: View {
     missingWatch: Bool = false
   ) -> some View {
     let layout = compact || inWorkoutHeader
-      ? AnyLayout(HStackLayout(spacing: inWorkoutHeader ? 8 : 3))
-      : AnyLayout(VStackLayout(spacing: 4))
+      ? AnyLayout(HStackLayout(spacing: inWorkoutHeader ? 4 : 3))
+      : AnyLayout(VStackLayout(spacing: numberSize == nil ? 4 : 0))
     return layout {
       Text(label)
-        .qsFont(compact ? 9 : inWorkoutHeader ? 10 : 12, weight: .heavy)
+        .qsFont(labelSize, weight: .heavy)
         .tracking(compact ? 0 : 1)
         .lineLimit(1)
         .minimumScaleFactor(0.7)
       HStack(spacing: 3) {
         if heart {
           Image(systemName: "heart.fill")
-            .qsFont(compact ? 10 : 13, weight: .bold)
-            .foregroundStyle(missingWatch || inWorkoutHeader ? Color.red : .white)
+            .qsFont(compact ? 10 : max(13, valueSize * 0.6), weight: .bold)
+            .foregroundStyle(missingWatch || inWorkoutHeader || numberSize != nil ? Color.red : .white)
             .accessibilityHidden(true)
         }
         if missingWatch {
           Image(systemName: "applewatch.slash")
-            .qsFont(compact ? 12 : inWorkoutHeader ? 14 : 18, weight: .semibold)
+            .qsFont(compact ? 12 : inWorkoutHeader ? 14 : numberSize.map { $0 * 0.8 } ?? 18, weight: .semibold)
             .accessibilityLabel("Apple Watch not connected")
         } else {
           Text(value)
-            .qsNumberFont(compact ? 13 : inWorkoutHeader ? 16 : 18, weight: .heavy)
+            .qsNumberFont(valueSize, weight: .heavy)
             .monospacedDigit()
             .lineLimit(1)
             .minimumScaleFactor(0.7)

@@ -4,6 +4,8 @@ import SwiftUI
 struct WatchControlsPage: View {
   let startedAt: Date
   let progress: CharacterProgress
+  let completedExercises: Int
+  let totalExercises: Int
   /// Scene behind Bensinho. One pick for the whole workout, the same on the iPhone.
   let scene: String
   /// Nil while there is nothing to undo.
@@ -27,7 +29,7 @@ struct WatchControlsPage: View {
         }
         stat("BPM", hkManager.heartRate?.safeDisplayInt(cap: 300).map(String.init) ?? "--")
           .debugHeartRateZoneControl(hkManager)
-        stat("SETS", "\(progress.completedSets)/\(progress.totalSets)")
+        stat("EXERCISES", "\(completedExercises) of \(totalExercises)")
       }
 
       HStack(spacing: 5) {
@@ -89,6 +91,9 @@ struct WatchControlsPage: View {
       Text(label)
         .qsFont(12, weight: .bold)
         .foregroundStyle(.white.opacity(0.65))
+        // The longest label takes what it needs. The other two share the rest.
+        .lineLimit(1)
+        .fixedSize()
       Text(value)
         .qsNumberFont(17, weight: .black)
         .monospacedDigit()

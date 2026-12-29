@@ -166,38 +166,31 @@ struct ExercisePickerSheet: View {
       onAdd(picked)
       dismiss()
     }
-    .padding(.horizontal, 16)
-    .padding(.top, 10)
-    .padding(.bottom, 8)
-    .background(RoutinePreviewView.screenBackground.ignoresSafeArea())
   }
 }
 
-/// The green button with a darker base from the routine preview.
+/// The one action at the bottom of a routine screen, the same button as Log Set. The list
+/// fades out behind it.
 struct RoutinePrimaryButton: View {
   let title: String
   let systemImage: String
   let action: () -> Void
 
   var body: some View {
-    let shape = RoundedRectangle(cornerRadius: 19)
-    Button(action: action) {
-      Label(title, systemImage: systemImage)
-        .font(.headline.bold())
-        .foregroundStyle(.black)
-        .contentTransition(.numericText())
-        .frame(maxWidth: .infinity, minHeight: 54)
-        .padding(.bottom, 4)
-        .background(RoutinePreviewView.startGreen, in: shape)
-        .overlay(alignment: .bottom) {
-          Color.black.opacity(0.28)
-            .frame(height: 4)
-            .clipShape(.rect(bottomLeadingRadius: 19, bottomTrailingRadius: 19))
-            .allowsHitTesting(false)
-        }
-        .contentShape(shape)
-    }
-    .buttonStyle(TilePressStyle())
+    BensoletaMainButton(title: title, systemImage: systemImage, action: action)
+      .contentTransition(.numericText())
+      .padding(.horizontal, 16)
+      .padding(.top, 24)
+      .padding(.bottom, 8)
+      .background {
+        LinearGradient(
+          colors: [RoutinePreviewView.screenBackground.opacity(0), RoutinePreviewView.screenBackground],
+          startPoint: .top,
+          endPoint: .init(x: 0.5, y: 0.45)
+        )
+        .ignoresSafeArea()
+        .allowsHitTesting(false)
+      }
   }
 }
 

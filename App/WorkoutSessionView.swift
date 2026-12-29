@@ -26,7 +26,7 @@ struct WorkoutSessionView: View {
   @AppStorage(AppPreferenceKey.characterEnabled) private var characterEnabled = true
   @AppStorage(AppPreferenceKey.measurementSystem) private var measurementSystemRaw = MeasurementSystem.metric.rawValue
   @AppStorage(AppPreferenceKey.intelligentRestEnabled) private var intelligentRestEnabled = false
-  @AppStorage(AppPreferenceKey.workoutSessionStyle) private var workoutSessionStyleRaw = WorkoutSessionStyle.cards.rawValue
+  @AppStorage(AppPreferenceKey.workoutSessionStyle) private var workoutSessionStyleRaw = WorkoutSessionStyle.bensoleta.rawValue
   @State private var isStarted: Bool
   @State private var restTimer = RestTimerManager()
   @State private var sessionStartedAt: Date?
@@ -35,6 +35,13 @@ struct WorkoutSessionView: View {
   @State private var localRestStartedAt = Date.distantPast
   @State private var lastAppliedRestGeneration: UInt64 = 0
   @State private var lastAppliedCountsSentAt = Date.distantPast
+  /// The last message from the Watch. Each one comes twice, and says it all, so an older
+  /// one has nothing to add.
+  @State private var lastReceivedSentAt = Date.distantPast
+  /// When the numbers of an exercise were last changed by hand, here or on the Watch.
+  @State private var numbersChangedAt: [UUID: Date] = [:]
+  /// Last change made here, until the Watch knows about it.
+  @State private var numbersChange: Date?
   @State private var showRoutineForm = false
   @State private var showRestSheet = false
   @State private var showStartWorkoutAlert = false
@@ -81,6 +88,8 @@ struct WorkoutSessionView: View {
   @FocusState private var renameFocused: Bool
   @State private var exerciseScrollRequest: ExerciseScrollRequest?
   @State private var setDrafts: [UUID: SessionSetDraft] = [:]
+  /// When the warmups of an exercise were last changed, here or on the Watch.
+  @State private var warmupsChangedAt: [UUID: Date] = [:]
   @State private var warmupDrafts: [UUID: [SessionWarmupDraft]] = [:]
   @State private var undoStack: [WorkoutUndoAction] = []
   @State private var restExpansionRequest = 0
@@ -96,8 +105,10 @@ struct WorkoutSessionView: View {
   @State private var nextRestEggAt = Int.random(in: 2...3)
   @State private var lastRestEgg: String?
   @State private var didSetInitialExerciseFocus = false
-  /// Set targets being stepped in BENSOLETA, saved to the routine a moment later.
+  /// Set targets being turned in BENSOLETA, saved to the routine a moment later.
   @State private var bensoletaPlan: BensoletaPlan?
+  /// When the running rest was last turned, until the Watch knows about it.
+  @State private var bensoletaRestChange: Date?
 
   private struct ExerciseScrollRequest: Equatable {
     let exerciseID: UUID
@@ -119,6 +130,13 @@ struct WorkoutSessionView: View {
     case addedWarmup(exerciseID: UUID, draftID: UUID)
     case activatedSet(exerciseID: UUID, entryID: UUID, warmupDraftID: UUID?)
     case deletedExercise(ExerciseTemplate, index: Int, partnerID: UUID?)
+
+    var exerciseID: UUID {
+      switch self {
+      case let .addedSet(id, _), let .addedWarmup(id, _), let .activatedSet(id, _, _): return id
+      case let .deletedExercise(exercise, _, _): return exercise.id
+      }
+    }
   }
 
   init(
@@ -287,19 +305,17 @@ struct WorkoutSessionView: View {
 
   var body: some View {
     ZStack {
-      // The celebration view paints the full screen, including the home-indicator strip.
       if !isCelebrating {
         sessionStack
       }
 
       if isCelebrating, let finishStats {
-        WorkoutFinishCelebrationView(stats: finishStats, onDone: onComplete) { title, artist in
+        WorkoutFinishScreen(stats: finishStats, onDone: onComplete) { title, artist in
           store.setActiveSessionSong(title: title, artist: artist)
         }
           .transition(.opacity)
       }
     }
-    .ignoresSafeArea(edges: isCelebrating ? .bottom : [])
     .persistentSystemOverlays(.visible)
     .allowsHitTesting(isForeground)
     .accessibilityHidden(!isForeground)
@@ -390,6 +406,13 @@ struct WorkoutSessionView: View {
         publishLiveActivity()
       }
       .task(id: intelligentRound) { await followIntelligentRound() }
+      .task(id: numbersChange) {
+        guard numbersChange != nil else { return }
+        try? await Task.sleep(for: .milliseconds(400))
+        guard !Task.isCancelled else { return }
+        numbersChange = nil
+        pushLocalSession()
+      }
       .alert("Start workout?", isPresented: $showStartWorkoutAlert) {
         Button("Start") { confirmStartAndRest() }
         Button("Cancel", role: .cancel) {
@@ -576,18 +599,16 @@ struct WorkoutSessionView: View {
         zone: hasWatch || hkManager.heartRateZone != nil
           ? BensoletaZone(current: hkManager.heartRateZone, marksLift: followsHeart)
           : nil,
-        exercise: exercise,
-        supersetText: supersetBadgeText(for: exercise),
-        sets: bensoletaSets(of: exercise),
-        exercises: bensoletaExercises(current: exercise.id),
-        actions: bensoletaActions(for: exercise.id)
-      ) {
+        currentID: exercise.id,
+        exercises: bensoletaExercises,
+        actions: { bensoletaActions(for: $0) }
+      ) { size in
         SessionLiveStats(
           startedAt: isStarted ? (sessionStartedAt ?? store.activeSession?.startDate) : nil,
           bpm: dockBPM,
           kcal: dockKCAL,
           hasWatch: hasWatch,
-          inWorkoutHeader: true
+          numberSize: size
         )
       } mainAction: {
         bensoletaMainAction(exercise)
@@ -603,6 +624,15 @@ struct WorkoutSessionView: View {
       try? await Task.sleep(for: .milliseconds(600))
       guard !Task.isCancelled else { return }
       commitBensoletaPlan()
+    }
+    .task(id: bensoletaRestChange) {
+      guard bensoletaRestChange != nil else { return }
+      try? await Task.sleep(for: .milliseconds(400))
+      guard !Task.isCancelled else { return }
+      bensoletaRestChange = nil
+      guard restTimer.isActive else { return }
+      pushLocalSession()
+      publishLiveActivity()
     }
     .onDisappear { commitBensoletaPlan() }
     .onChange(of: scenePhase) { _, phase in
@@ -632,7 +662,12 @@ struct WorkoutSessionView: View {
         onGoNow: finishRestFlash
       )
     } else if isRestRunning {
-      WorkoutInlineExerciseAction(mode: .rest(timer: restTimer, caption: inlineRestCaption), action: finishRestFlash)
+      BensoletaRestButton(
+        timer: restTimer,
+        caption: inlineRestCaption,
+        onSkip: finishRestFlash,
+        onAdjust: adjustRunningRest
+      )
     } else if let warmup = nextIncompleteWarmup(for: exercise) {
       BensoletaMainButton(
         title: "Log Warmup",
@@ -653,6 +688,16 @@ struct WorkoutSessionView: View {
         onBensoletaExercise(exercise.id, logNextSet)
       }
     }
+  }
+
+  /// The countdown turned to `seconds`. This rest is ours now, above anything the Watch has
+  /// sent. The Watch and the Lock Screen hear about it once the finger stops.
+  private func adjustRunningRest(to seconds: TimeInterval) {
+    guard restTimer.isActive else { return }
+    localRestStartedAt = Date()
+    restGeneration = max(restGeneration, lastAppliedRestGeneration) + 1
+    restTimer.adjust(by: seconds - restTimer.timeRemaining.rounded(.up))
+    bensoletaRestChange = localRestStartedAt
   }
 
   private var bensoletaSpeech: String {
@@ -712,11 +757,11 @@ struct WorkoutSessionView: View {
     }
   }
 
-  private func bensoletaExercises(current: UUID) -> [BensoletaExercise] {
-    exercises.map { exercise in
+  private var bensoletaExercises: [BensoletaExercise] {
+    exercises.map { saved in
+      let exercise = withBensoletaPlan(saved)
       let completed = store.completedSets(for: exercise)
       let isComplete = isExerciseComplete(exercise)
-      let isCurrent = exercise.id == current
       let warmup = nextIncompleteWarmup(for: exercise)
       let next = setDraft(for: exercise)
       return BensoletaExercise(
@@ -724,15 +769,14 @@ struct WorkoutSessionView: View {
         name: exercise.name,
         completedSets: min(completed, exercise.targetSets),
         totalSets: exercise.targetSets,
-        isCurrent: isCurrent,
         isComplete: isComplete,
         isSuperset: currentRoutine.supersetPartner(of: exercise) != nil,
-        progress: !isCurrent || isComplete
-          ? nil
-          : warmup == nil ? "Set \(completed + 1) of \(exercise.targetSets)" : "Warmup",
         detail: isComplete
           ? "Done"
-          : bensoletaLoad(reps: warmup?.reps ?? next.reps, weightKg: warmup?.weightKg ?? next.weightKg)
+          : bensoletaLoad(reps: warmup?.reps ?? next.reps, weightKg: warmup?.weightKg ?? next.weightKg),
+        note: exercise.note,
+        supersetText: supersetBadgeText(for: exercise),
+        sets: bensoletaSets(of: exercise)
       )
     }
   }
@@ -782,14 +826,17 @@ struct WorkoutSessionView: View {
       },
       undoLast: undoStack.isEmpty ? nil : {
         commitBensoletaPlan()
+        let undone = undoStack.last?.exerciseID
         undoLastExerciseAction()
+        // Goes back to where it happened, so the change is seen.
+        if let undone, exercises.contains(where: { $0.id == undone }) { focusExercise(undone) }
       },
       deleteExercise: exercises.count > 1 ? { onBensoletaExercise(id, deleteExercise) } : nil
     )
   }
 
-  // Every tap on a stepper would send the whole routine to the Watch and iCloud, so the
-  // new targets wait here until the taps stop.
+  // Every step of a number would send the whole routine to the Watch and iCloud, so the
+  // new targets wait here until the finger stops.
 
   private func withBensoletaPlan(_ exercise: ExerciseTemplate) -> ExerciseTemplate {
     guard let plan = bensoletaPlan, plan.exerciseID == exercise.id,
@@ -808,7 +855,7 @@ struct WorkoutSessionView: View {
     saveExercise(exercise)
   }
 
-  /// Runs `action` on the saved exercise, with the steppers' numbers already in it.
+  /// Runs `action` on the saved exercise, with the turned numbers already in it.
   private func onBensoletaExercise(_ id: UUID, _ action: (ExerciseTemplate) -> Void) {
     commitBensoletaPlan()
     guard let exercise = exercises.first(where: { $0.id == id }) else { return }
@@ -863,6 +910,7 @@ struct WorkoutSessionView: View {
       let next = targets[logged.count]
       setDrafts[exercise.id] = SessionSetDraft(completedSets: logged.count, reps: next.reps, weightKg: next.weightKg)
     }
+    noteNumbersChanged(exercise.id)
     bensoletaPlan = plan == exercise.plannedSets && bensoletaPlan == nil
       ? nil
       : BensoletaPlan(exerciseID: exercise.id, sets: plan)
@@ -883,6 +931,7 @@ struct WorkoutSessionView: View {
       removedID = logged[index].id
       store.removeSet(for: exercise, at: index)
       setDrafts[exercise.id] = nil
+      noteNumbersChanged(exercise.id)
     }
     undoStack.removeAll {
       if case let .activatedSet(_, entryID, _) = $0 { return entryID == removedID }
@@ -901,6 +950,7 @@ struct WorkoutSessionView: View {
     case let .warmup(draftID):
       seedWarmupDrafts(for: exercise)
       warmupDrafts[exercise.id]?.removeAll { $0.id == draftID }
+      noteWarmupsChanged(exercise.id)
       undoStack.removeAll {
         if case let .addedWarmup(_, addedID) = $0 { return addedID == draftID }
         return false
@@ -1560,7 +1610,10 @@ struct WorkoutSessionView: View {
       isActiveExercise: activeAccordionExerciseID == exercise.id,
       draft: Binding(
         get: { setDraft(for: exercise) },
-        set: { setDrafts[exercise.id] = $0 }
+        set: {
+          setDrafts[exercise.id] = $0
+          noteNumbersChanged(exercise.id)
+        }
       ),
       onToggleSet: { setIndex, reps, kg in
         toggleSet(exercise: exercise, index: setIndex, reps: reps, weightKg: kg)
@@ -1732,6 +1785,7 @@ struct WorkoutSessionView: View {
       entryID: nil
     )
     warmupDrafts[exercise.id, default: []].append(draft)
+    noteWarmupsChanged(exercise.id)
     undoStack.append(.addedWarmup(exerciseID: exercise.id, draftID: draft.id))
   }
 
@@ -1754,6 +1808,7 @@ struct WorkoutSessionView: View {
           let index = drafts.firstIndex(where: { $0.id == id }) else { return }
     update(&drafts[index])
     warmupDrafts[exerciseID] = drafts
+    noteWarmupsChanged(exerciseID)
   }
 
   private func undoLastExerciseAction() {
@@ -1768,9 +1823,11 @@ struct WorkoutSessionView: View {
         seedWarmupDrafts(for: exercise)
       }
       warmupDrafts[exerciseID]?.removeAll { $0.id == draftID }
+      noteWarmupsChanged(exerciseID)
     case let .activatedSet(exerciseID, entryID, warmupDraftID):
       store.removeEntry(id: entryID)
       setDrafts[exerciseID] = nil
+      if warmupDraftID == nil { noteNumbersChanged(exerciseID) }
       if let warmupDraftID {
         if let exercise = exercises.first(where: { $0.id == exerciseID }) {
           seedWarmupDrafts(for: exercise)
@@ -1829,7 +1886,8 @@ struct WorkoutSessionView: View {
     guard isStarted, !isApplyingRemote else { return }
     seedWarmupDrafts(for: exercise)
     // The row list is the local draft. Updating it in place keeps the same row identity.
-    let entryID = UUID()
+    // The entry shares its id, so the Watch still knows which one it is after a relaunch.
+    let entryID = draft.id
     updateWarmup(draft.id, exerciseID: exercise.id) { $0.entryID = entryID }
     guard store.logWarmupSet(
       exercise: exercise,
@@ -1983,6 +2041,7 @@ struct WorkoutSessionView: View {
     if index < completed {
       store.setCompletedCount(for: exercise, count: index)
       setDrafts[exercise.id] = nil
+      noteNumbersChanged(exercise.id)
       if ownsRest(exercise) { endPhoneOwnedRest() }
       pushLocalSession()
       publishLiveActivity()
@@ -2032,18 +2091,98 @@ struct WorkoutSessionView: View {
   private func saveExercise(_ updated: ExerciseTemplate) {
     var r = currentRoutine
     guard let idx = r.exercises.firstIndex(where: { $0.id == updated.id }) else { return }
+    let changesSets = r.exercises[idx].plannedSets != updated.plannedSets
     r.exercises[idx] = updated
     store.updateRoutine(r)
+    if changesSets { noteNumbersChanged(updated.id) }
+  }
+
+  /// The Watch keeps its own copy of the routine during a workout, so it has to be told.
+  private func noteNumbersChanged(_ id: UUID) {
+    let now = Date()
+    numbersChangedAt[id] = now
+    numbersChange = now
+  }
+
+  private func noteWarmupsChanged(_ id: UUID) {
+    let now = Date()
+    warmupsChangedAt[id] = now
+    numbersChange = now
+  }
+
+  /// Warmups changed or logged on the Watch. Says whether one was logged there.
+  private func takeWarmups(_ warmups: [UUID: WarmupList]) -> Bool {
+    var logged = false
+    for exercise in exercises {
+      guard let new = warmups[exercise.id],
+        new.changedAt > warmupsChangedAt[exercise.id] ?? .distantPast
+      else { continue }
+      warmupsChangedAt[exercise.id] = new.changedAt
+      let entries = store.warmupEntries(for: exercise)
+      for entry in entries where !new.sets.contains(where: { $0.id == entry.id && $0.isDone }) {
+        store.removeEntry(id: entry.id)
+        undoStack.removeAll {
+          if case let .activatedSet(_, entryID, _) = $0 { return entryID == entry.id }
+          return false
+        }
+      }
+      for set in new.sets where set.isDone && !entries.contains(where: { $0.id == set.id }) {
+        store.logWarmupSet(exercise: exercise, reps: set.reps, weightKg: set.weightKg, id: set.id)
+        logged = true
+      }
+      warmupDrafts[exercise.id] = new.sets.map {
+        SessionWarmupDraft(id: $0.id, reps: $0.reps, weightKg: $0.weightKg, entryID: $0.isDone ? $0.id : nil)
+      }
+    }
+    return logged
+  }
+
+  /// The Watch opens its workout a moment later than this phone, and misses what changed
+  /// before that. Its next message shows it.
+  private func resendIfWatchIsBehind(_ p: SessionSyncPayload) {
+    guard let theirs = p.warmups else { return }
+    let isBehind = p.completedByExercise.keys.contains { id in
+      numbersChangedAt[id] ?? .distantPast > p.setNumbers?[id]?.changedAt ?? .distantPast
+        || warmupsChangedAt[id] ?? .distantPast > theirs[id]?.changedAt ?? .distantPast
+    }
+    if isBehind { numbersChange = Date() }
+  }
+
+  /// Numbers changed on the Watch before the set was logged. The last change wins.
+  private func takeNumbers(_ numbers: [UUID: SetNumbers]) {
+    for exercise in exercises {
+      guard let new = numbers[exercise.id],
+        new.changedAt > numbersChangedAt[exercise.id] ?? .distantPast
+      else { continue }
+      numbersChangedAt[exercise.id] = new.changedAt
+      let completed = store.completedSets(for: exercise)
+      guard new.sets.indices.contains(completed) else { continue }
+      let next = new.sets[completed]
+      setDrafts[exercise.id] = SessionSetDraft(completedSets: completed, reps: next.reps, weightKg: next.weightKg)
+    }
   }
 
   private func makeSessionPayload() -> SessionSyncPayload {
     var counts: [UUID: Int] = [:]
     var loggedSets: [UUID: [SetTarget]] = [:]
+    var setNumbers: [UUID: SetNumbers] = [:]
+    var warmups: [UUID: WarmupList] = [:]
     for ex in currentRoutine.exercises {
       let entries = store.setEntries(for: ex)
       counts[ex.id] = entries.count
       loggedSets[ex.id] = entries.enumerated().map { index, entry in
         SetTarget(reps: entry.reps, weightKg: entry.weightKg, restSeconds: ex.plannedSet(index).restSeconds)
+      }
+      if let changedAt = warmupsChangedAt[ex.id] {
+        warmups[ex.id] = WarmupList(
+          sets: warmupRows(for: ex).map {
+            WarmupSet(id: $0.id, reps: $0.reps, weightKg: $0.weightKg, isDone: $0.entryID != nil)
+          },
+          changedAt: changedAt
+        )
+      }
+      if let changedAt = numbersChangedAt[ex.id] {
+        setNumbers[ex.id] = SetNumbers(sets: bensoletaTargets(of: withBensoletaPlan(ex)), changedAt: changedAt)
       }
     }
     let restRem = restTimer.restRemainingForSync
@@ -2058,7 +2197,9 @@ struct WorkoutSessionView: View {
       workoutScene: workoutScene,
       intelligentRest: unansweredRound,
       settledRestId: settledRoundID,
-      loggedSets: loggedSets
+      loggedSets: loggedSets,
+      setNumbers: setNumbers,
+      warmups: warmups
     )
   }
 
@@ -2466,11 +2607,15 @@ struct WorkoutSessionView: View {
 
   private func celebrateCompletion() {
     guard allSetsComplete, !isCelebrating else { return }
+    // The news cards can take a while, and that time is not workout time.
+    let end = Date()
+    store.activeSessionEndedAt = end
     finishStats = WorkoutFinishStats(
       duration: currentElapsed,
       activeCalories: hkManager.activeCalories,
       averageHeartRate: hkManager.heartRate,
       startedAt: sessionStartedAt,
+      endedAt: end,
       workoutTitle: currentRoutine.name
     )
     withAnimation(.easeOut(duration: 0.12)) {
@@ -2531,6 +2676,11 @@ struct WorkoutSessionView: View {
 
   private func applyRemote(_ p: SessionSyncPayload) {
     guard p.routineId == routine.id else { return }
+    if let sentAt = p.sentAt {
+      guard sentAt > lastReceivedSentAt else { return }
+      lastReceivedSentAt = sentAt
+    }
+    let setsBefore = sessionCompletedSets
     if let scene = p.workoutScene, !scene.isEmpty {
       workoutScene = scene
     }
@@ -2559,12 +2709,17 @@ struct WorkoutSessionView: View {
         }
       }
     }
+    if let numbers = p.setNumbers { takeNumbers(numbers) }
+    // Logged on the Watch: he celebrates here too.
+    let loggedWarmup = p.warmups.map(takeWarmups) ?? false
+    if loggedWarmup || sessionCompletedSets > setsBefore { speakLogSet() }
+    resendIfWatchIsBehind(p)
     if let hr = p.heartRate {
       hkManager.applyMirroredHeartRate(hr, zone: p.heartRateZone)
     }
     applyRemoteRound(p, sentAt: sentAt)
 
-    if let rem = p.restRemaining, rem >= 1 {
+    if let rem = p.restLeft() {
       if remoteGen < lastAppliedRestGeneration { return }
       if restTimer.isActive || isRecovering, sentAt < localRestStartedAt { return }
       lastAppliedRestGeneration = max(lastAppliedRestGeneration, remoteGen)

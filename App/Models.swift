@@ -76,6 +76,20 @@ extension ExerciseTemplate {
     if between.allSatisfy({ $0.weightKg == target.weightKg }) { target.weightKg = weightKg }
     return target
   }
+
+  /// Next time opens with the reps and weight lifted, set by set. The sets left undone,
+  /// the rests and the number of sets stay as planned.
+  mutating func keepNumbers(of logged: [SetEntry]) {
+    guard !logged.isEmpty else { return }
+    plannedSets = zip(plannedSets.indices, plannedSets).map { index, planned in
+      guard logged.indices.contains(index) else { return planned }
+      return SetTarget(
+        reps: logged[index].reps,
+        weightKg: logged[index].weightKg,
+        restSeconds: planned.restSeconds
+      )
+    }
+  }
 }
 
 extension Array where Element == Int {
@@ -270,6 +284,27 @@ enum SetEntryKind: String, Codable {
 
 // MARK: - WatchConnectivity wire payloads (shared by PhoneSyncService and WatchSyncService)
 
+/// Reps, weight and rest of every set of an exercise, as one device shows them. Whoever
+/// changed them last wins, on both devices.
+struct SetNumbers: Codable, Equatable {
+  var sets: [SetTarget]
+  var changedAt: Date
+}
+
+/// One warmup set. Not part of the plan: it is added on the iPhone during the workout.
+struct WarmupSet: Codable, Equatable, Identifiable {
+  var id: UUID
+  var reps: Int
+  var weightKg: Double
+  var isDone: Bool
+}
+
+/// The warmups of an exercise, as one device shows them. The last change wins.
+struct WarmupList: Codable, Equatable {
+  var sets: [WarmupSet]
+  var changedAt: Date
+}
+
 struct SessionSyncPayload: Codable, Equatable {
   var routineId: UUID
   var completedByExercise: [UUID: Int]
@@ -295,6 +330,19 @@ struct SessionSyncPayload: Codable, Equatable {
   var settledRestId: UUID?
   /// Reps and weight of every logged set, in order. Nil from builds that only count.
   var loggedSets: [UUID: [SetTarget]]?
+  /// Exercises whose numbers were changed by hand, so the next set is the same on both
+  /// devices before anyone logs it.
+  var setNumbers: [UUID: SetNumbers]?
+  /// Exercises that had warmups added, changed or logged. The counts above leave them out.
+  var warmups: [UUID: WarmupList]?
+
+  /// Rest left by now: the message took a while to get here, and the rest went on
+  /// meanwhile. Nil when there is none, or it ended on the way.
+  func restLeft(at date: Date = Date()) -> TimeInterval? {
+    guard let restRemaining else { return nil }
+    let left = restRemaining - max(0, date.timeIntervalSince(sentAt ?? date))
+    return left >= 1 ? left : nil
+  }
 }
 
 /// End-of-workout handoff so the phone History can store a Watch finish

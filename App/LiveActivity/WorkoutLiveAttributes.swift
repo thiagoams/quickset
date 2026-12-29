@@ -24,6 +24,8 @@ struct WorkoutLiveRecovery: Codable, Hashable {
   }
 
   var stage: Stage
+  /// Log Set, for the time since. Optional so an activity started by an older build still decodes.
+  var startedAt: Date? = nil
 }
 
 struct WorkoutLiveAttributes: ActivityAttributes {

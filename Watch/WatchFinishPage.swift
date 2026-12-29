@@ -2,7 +2,7 @@ import SwiftUI
 
 /// Every set done. The arrow in the corner still takes back the last one.
 struct WatchFinishPage: View {
-  let sets: Int
+  let exercises: Int
   let startedAt: Date
   var onFinish: () -> Void
 
@@ -26,7 +26,7 @@ struct WatchFinishPage: View {
         Spacer(minLength: 0)
       }
 
-      Text("\(sets) sets · \(duration)")
+      Text("\(exercises) \(exercises == 1 ? "exercise" : "exercises") · \(duration)")
         .qsFont(13, weight: .bold)
         .foregroundStyle(.white.opacity(0.8))
 

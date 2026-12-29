@@ -6,7 +6,7 @@ struct SettingsView: View {
   @Environment(WorkoutStore.self) private var store
   @EnvironmentObject private var hkManager: HealthKitManager
   @AppStorage(AppPreferenceKey.measurementSystem) private var measurementSystemRaw = MeasurementSystem.metric.rawValue
-  @AppStorage(AppPreferenceKey.workoutSessionStyle) private var workoutSessionStyleRaw = WorkoutSessionStyle.cards.rawValue
+  @AppStorage(AppPreferenceKey.workoutSessionStyle) private var workoutSessionStyleRaw = WorkoutSessionStyle.bensoleta.rawValue
   @AppStorage(AppPreferenceKey.soundEnabled) private var soundEnabled = true
   @AppStorage(AppPreferenceKey.hapticsEnabled) private var hapticsEnabled = true
   @AppStorage(AppPreferenceKey.restNotificationsEnabled) private var restNotificationsEnabled = true
@@ -26,7 +26,7 @@ struct SettingsView: View {
   @Environment(\.scenePhase) private var scenePhase
 
   private var workoutSessionStyle: WorkoutSessionStyle {
-    WorkoutSessionStyle(rawValue: workoutSessionStyleRaw) ?? .cards
+    WorkoutSessionStyle(rawValue: workoutSessionStyleRaw) ?? .bensoleta
   }
 
   private func settingsActionLabel(_ title: String, systemImage: String) -> some View {

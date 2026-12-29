@@ -49,6 +49,9 @@ struct IntelligentRestRound: Codable, Equatable {
   /// How long the iPhone waits for the Watch to pick up a rest started there.
   static let answerTimeout: TimeInterval = 10
 
+  /// Counts up from Log Set, for a clock on screen. Only a reference: it never ends the rest.
+  var clock: ClosedRange<Date> { startedAt...startedAt.addingTimeInterval(3600) }
+
   func elapsed(at date: Date = Date()) -> TimeInterval {
     max(0, date.timeIntervalSince(startedAt))
   }

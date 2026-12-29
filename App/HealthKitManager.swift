@@ -8,7 +8,14 @@ import UserNotifications
 /// `startWatchApp`. A workout that starts on the Watch comes back through
 /// `WorkoutMirroring`, which is registered at launch.
 class HealthKitManager: NSObject, ObservableObject {
-  @Published var heartRate: Double?
+  @Published var heartRate: Double? {
+    didSet {
+      if let heartRate { liveReadings.append(.init(date: Date(), bpm: heartRate)) }
+    }
+  }
+  /// Every reading that arrived during this workout. Apple Health on the iPhone can be
+  /// minutes behind the Watch, and the finish screen cannot wait for it.
+  private(set) var liveReadings: [HeartRateZoneBreakdown.Sample] = []
   @Published var activeCalories: Double?
   @Published private(set) var heartRateZone: HeartRateZone?
   @Published private(set) var workoutStartDate: Date?
@@ -89,6 +96,7 @@ class HealthKitManager: NSObject, ObservableObject {
     if debugHeartRateZone != nil { return }
 #endif
     heartRate = nil
+    liveReadings = []
     heartRateZone = nil
     activeCalories = nil
   }
@@ -223,10 +231,17 @@ class HealthKitManager: NSObject, ObservableObject {
   }
 
   /// Fitness-style time-in-zone for a workout window (from Health heart-rate samples).
-  func heartRateZoneBreakdown(from start: Date, to end: Date) async -> HeartRateZoneBreakdown? {
+  /// `live` fills in what Apple Health has not received yet.
+  func heartRateZoneBreakdown(
+    from start: Date,
+    to end: Date,
+    live: [HeartRateZoneBreakdown.Sample] = []
+  ) async -> HeartRateZoneBreakdown? {
     guard isAvailable, end > start else { return nil }
 
-    let samples = await heartRateSamples(from: start, to: end)
+    var samples = await heartRateSamples(from: start, to: end)
+    samples += live.filter { $0.date >= start && $0.date <= end }.map { ($0.date, $0.bpm) }
+    samples.sort { $0.date < $1.date }
     guard !samples.isEmpty else { return nil }
 
     let profile = await heartRateZoneProfile()

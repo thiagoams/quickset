@@ -443,12 +443,14 @@ struct CharacterHistoryCard: View {
 
   @Environment(\.scenePhase) private var scenePhase
   @Environment(\.dynamicTypeSize) private var typeSize
-  @Environment(\.accessibilityReduceMotion) private var reduceMotion
   @State private var isOnScreen = false
   /// Each tap on a card shakes its kettlebell once more.
   @State private var sweatShakes = 0
   @State private var socksShakes = 0
   @State private var speech: String?
+  /// False while the balloon is on its way back in.
+  @State private var isSpeaking = false
+  @State private var speechTurn = 0
   @State private var speechTask: Task<Void, Never>?
   /// Next line for each card. Every tap moves on to another one.
   @State private var sweatTurn = 0
@@ -457,6 +459,8 @@ struct CharacterHistoryCard: View {
   private static let statGold = Color(red: 0.79, green: 0.62, blue: 0.16)
   private static let characterHeight: CGFloat = 180
   private static let characterLift: CGFloat = 4
+  /// From the character's head up to the balloon.
+  private static let speechGap: CGFloat = 32
   /// `qsLargeTitle` adds this under the title.
   private static let titleMargin: CGFloat = 32
 
@@ -554,21 +558,21 @@ struct CharacterHistoryCard: View {
         .offset(y: ropeTop)
 
       if let speech {
-        // Beside the title, so it never covers the glass. A longer line grows up, away from the rope.
-        // Very large titles need the whole width, so then it goes above.
-        let isTitleLarge = typeSize.isAccessibilitySize
-        let bottom = ropeTop - (isTitleLarge ? 54 : 12)
-        LaundrySpeechBubble(
-          line: speech,
-          tailLength: max(20, headTop - bottom - 6),
-          maxHeight: isTitleLarge ? 68 : 98
-        )
-        .frame(width: size.width / 2 + 3)
-        .transition(speechTransition)
-        .frame(maxWidth: .infinity, alignment: .trailing)
-        .padding(.trailing, 19)
-        .frame(height: max(0, bottom), alignment: .bottom)
-        .frame(maxHeight: .infinity, alignment: .top)
+        // Hangs over the head by the tip of its tail. A longer line grows up and to the right.
+        // Very large titles need the whole width, so then the line spreads out instead of up.
+        Color.clear
+          .frame(width: 1, height: 1)
+          .overlay(alignment: .bottomLeading) {
+            CharacterSpeechBalloon(
+              line: speech,
+              turn: speechTurn,
+              isOut: isSpeaking,
+              tailLength: Self.speechGap - 6,
+              textWidth: typeSize.isAccessibilitySize ? 200 : 150
+            )
+            .alignmentGuide(.leading) { $0.width * SpeechBalloonTail.below.spot }
+          }
+          .position(x: size.width / 2 + 2, y: headTop - Self.speechGap)
         .allowsHitTesting(false)
       }
     }
@@ -601,31 +605,42 @@ struct CharacterHistoryCard: View {
   }
 
   /// First line on the way in, so the number means something before any tap.
+  /// It waits for the room to be there, or it plays while the tab is still changing.
   private func greet() {
-    guard month.pairs > 0 else {
-      say(LaundryLine.emptyRoom, announce: false)
-      return
+    let line: String
+    if month.pairs > 0 {
+      guard let first = LaundryLine.sweat(month, previous: previous).first else { return }
+      line = first
+      sweatTurn = 1
+    } else {
+      line = LaundryLine.emptyRoom
     }
-    guard let line = LaundryLine.sweat(month, previous: previous).first else { return }
-    sweatTurn = 1
-    say(line, announce: false)
-  }
-
-  /// Blown out of the character's mouth, so it grows from the tip of the tail.
-  private var speechTransition: AnyTransition {
-    reduceMotion ? .opacity : .scale(scale: 0.2, anchor: UnitPoint(x: 0.1, y: 1.7)).combined(with: .opacity)
+    speechTask?.cancel()
+    // Mounted right away, still out of sight: drawing the first words takes a moment.
+    speech = line
+    isSpeaking = false
+    speechTask = Task { @MainActor in
+      try? await Task.sleep(for: .seconds(0.5))
+      guard !Task.isCancelled else { return }
+      say(line, announce: false)
+    }
   }
 
   private func say(_ line: String, announce: Bool = true) {
     speechTask?.cancel()
-    withAnimation(.spring(response: 0.38, dampingFraction: 0.62)) { speech = line }
+    speech = line
+    speechTurn += 1
+    isSpeaking = true
     if announce {
       AccessibilityNotification.Announcement(line).post()
     }
     speechTask = Task { @MainActor in
       try? await Task.sleep(for: .seconds(5))
       guard !Task.isCancelled else { return }
-      withAnimation(.smooth(duration: 0.3)) { speech = nil }
+      isSpeaking = false
+      try? await Task.sleep(for: .seconds(0.35))
+      guard !Task.isCancelled else { return }
+      speech = nil
     }
   }
 
@@ -900,6 +915,7 @@ struct HistorySessionDetailView: View {
   @State private var heart: WorkoutHeart?
   @State private var isLoadingHeart = true
   @State private var sharePhrase = ""
+  @State private var showsNews = false
 
   private var measurementSystem: MeasurementSystem {
     MeasurementSystem(rawValue: measurementSystemRaw) ?? .metric
@@ -979,6 +995,18 @@ struct HistorySessionDetailView: View {
           .tint(.white)
           .foregroundStyle(.white)
 
+          Button { showsNews = true } label: {
+            Label("Break the news", systemImage: "newspaper")
+          }
+          .font(.system(size: 17, weight: .semibold, design: .rounded))
+          .buttonStyle(.glass)
+          .buttonBorderShape(.capsule)
+          .buttonSizing(.flexible)
+          .controlSize(.large)
+          .tint(.white)
+          .foregroundStyle(.white)
+          .padding(.top, -8)
+
           heartSection
             .padding(.top, 16)
 
@@ -1017,7 +1045,10 @@ struct HistorySessionDetailView: View {
       .navigationBarTitleDisplayMode(.inline)
       .toolbar {
         ToolbarItem(placement: .topBarLeading) {
-          Button(action: shareHistoryCard) {
+          Menu {
+            Button("Break the news", systemImage: "newspaper") { showsNews = true }
+            Button("Share the receipt", systemImage: "receipt", action: shareHistoryCard)
+          } label: {
             Label("Share the pain", systemImage: "square.and.arrow.up")
           }
           .foregroundStyle(.white)
@@ -1029,6 +1060,9 @@ struct HistorySessionDetailView: View {
         }
       }
       .preferredColorScheme(.dark)
+      .fullScreenCover(isPresented: $showsNews) {
+        WorkoutNewsScreen(session: liveSession, stats: shareStats) { showsNews = false }
+      }
       .alert("Delete this workout?", isPresented: $confirmDelete) {
         Button("Delete", role: .destructive) {
           onDelete()

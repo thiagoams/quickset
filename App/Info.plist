@@ -24,10 +24,14 @@
 	<false/>
 	<key>NSAppleMusicUsageDescription</key>
 	<string>QuickSet reads what you recently played in Apple Music so you can put one song on a share card after a workout.</string>
+	<key>NSCameraUsageDescription</key>
+	<string>QuickSet uses the camera to put your face on a share card after a workout. The photo stays on your iPhone.</string>
 	<key>NSHealthShareUsageDescription</key>
 	<string>QuickSet reads your past workouts and health data to show history and heart rate.</string>
 	<key>NSHealthUpdateUsageDescription</key>
 	<string>QuickSet saves your workouts, heart rate, and calories to Apple Health.</string>
+	<key>NSPhotoLibraryAddUsageDescription</key>
+	<string>QuickSet saves the share videos you make to your photo library.</string>
 	<key>NSSupportsLiveActivities</key>
 	<true/>
 	<key>NSSupportsLiveActivitiesFrequentUpdates</key>

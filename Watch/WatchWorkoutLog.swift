@@ -24,20 +24,32 @@ struct WatchWorkoutLog: Codable, Equatable {
   private(set) var counts: [UUID: Int] = [:]
   /// Numbers set by hand, by set index: with the crown here, or typed on the iPhone.
   private var typed: [UUID: [Int: SetTarget]] = [:]
-  /// Exercise of each logged set, oldest first. Undo takes back the last one.
+  /// Exercise of each logged set, oldest first, or the warmup's own id. Undo takes back
+  /// the last one.
   private var order: [UUID] = []
+  /// Sets as changed on the iPhone mid-workout. Optional, like the next one, so a workout
+  /// saved by an older build still opens.
+  private var plans: [UUID: [SetTarget]]?
+  /// When the numbers of an exercise were last changed by hand, here or on the iPhone.
+  private var changedAt: [UUID: Date]?
+  /// Warmups by exercise. They come from the iPhone, and can be logged here.
+  private(set) var warmups: [UUID: WarmupList]?
 
   static let weightStep = 2.5
 
   /// Exercise of the last set logged.
-  var lastExercise: UUID? { order.last }
+  var lastExercise: UUID? { order.last.map { warmupOwner($0) ?? $0 } }
 
   var isEmpty: Bool { order.isEmpty }
-  var totalSets: Int { order.count }
+  var totalSets: Int { counts.values.reduce(0, +) }
 
   func completed(_ exercise: ExerciseTemplate) -> Int { counts[exercise.id] ?? 0 }
 
   func isDone(_ exercise: ExerciseTemplate) -> Bool { completed(exercise) >= exercise.targetSets }
+
+  func completedExercises(in routine: WorkoutRoutine) -> Int {
+    routine.exercises.count { $0.targetSets > 0 && isDone($0) }
+  }
 
   func isComplete(_ routine: WorkoutRoutine) -> Bool {
     routine.targetSetsPerSession > 0 && routine.exercises.allSatisfy(isDone)
@@ -56,9 +68,13 @@ struct WatchWorkoutLog: Codable, Equatable {
     return exercise.plannedSet(index, carrying: last.reps, weightKg: last.weightKg, from: start)
   }
 
-  /// Numbers of the next set, or of the last one when the exercise is done.
+  /// Numbers of the next set, or of the last one when the exercise is done. A warmup still
+  /// to do comes first.
   func nextTarget(_ exercise: ExerciseTemplate) -> SetTarget {
-    target(exercise, set: nextIndex(exercise))
+    if let warmup = nextWarmup(exercise) {
+      return SetTarget(reps: warmup.reps, weightKg: warmup.weightKg, restSeconds: exercise.restSeconds)
+    }
+    return target(exercise, set: nextIndex(exercise))
   }
 
   mutating func changeReps(of exercise: ExerciseTemplate, by steps: Int) {
@@ -78,6 +94,58 @@ struct WatchWorkoutLog: Codable, Equatable {
     return sets
   }
 
+  /// The routine with what was changed on the iPhone since the workout started.
+  func updated(_ routine: WorkoutRoutine) -> WorkoutRoutine {
+    guard let plans else { return routine }
+    var routine = routine
+    for index in routine.exercises.indices {
+      guard let sets = plans[routine.exercises[index].id] else { continue }
+      routine.exercises[index].plannedSets = sets
+    }
+    return routine
+  }
+
+  /// Numbers changed by hand, for the iPhone.
+  func setNumbers(in routine: WorkoutRoutine) -> [UUID: SetNumbers] {
+    var numbers: [UUID: SetNumbers] = [:]
+    for exercise in routine.exercises {
+      guard let date = changedAt?[exercise.id] else { continue }
+      numbers[exercise.id] = SetNumbers(
+        sets: (0..<max(0, exercise.targetSets)).map { target(exercise, set: $0) },
+        changedAt: date
+      )
+    }
+    return numbers
+  }
+
+  /// Numbers from the iPhone. Older than the last change made here, they are ignored.
+  mutating func take(_ numbers: [UUID: SetNumbers], in routine: WorkoutRoutine) {
+    for exercise in routine.exercises {
+      guard let new = numbers[exercise.id], !new.sets.isEmpty,
+        new.changedAt > changedAt?[exercise.id] ?? .distantPast
+      else { continue }
+      // What was lifted stays. Everything after it follows the new numbers.
+      var lifted: [Int: SetTarget] = [:]
+      var sets = new.sets
+      for index in 0..<completed(exercise) {
+        let mine = target(exercise, set: index)
+        lifted[index] = mine
+        // In the plan too, or the last weight lifted would carry over the new one.
+        if sets.indices.contains(index) {
+          sets[index].reps = mine.reps
+          sets[index].weightKg = mine.weightKg
+        }
+      }
+      typed[exercise.id] = lifted
+      plans = (plans ?? [:]).merging([exercise.id: sets]) { $1 }
+      stamp(exercise.id, at: new.changedAt)
+    }
+  }
+
+  private mutating func stamp(_ id: UUID, at date: Date = Date()) {
+    changedAt = (changedAt ?? [:]).merging([id: date]) { $1 }
+  }
+
   private func nextIndex(_ exercise: ExerciseTemplate) -> Int {
     min(completed(exercise), max(exercise.targetSets - 1, 0))
   }
@@ -86,7 +154,60 @@ struct WatchWorkoutLog: Codable, Equatable {
     guard !isDone(exercise) else { return }
     var target = nextTarget(exercise)
     change(&target)
+    if let warmup = nextWarmup(exercise) {
+      changeWarmup(warmup.id, of: exercise.id) {
+        $0.reps = target.reps
+        $0.weightKg = target.weightKg
+      }
+      return
+    }
     typed[exercise.id, default: [:]][completed(exercise)] = target
+    stamp(exercise.id)
+  }
+
+  // MARK: Warmups
+
+  func warmupSets(_ exercise: ExerciseTemplate) -> [WarmupSet] { warmups?[exercise.id]?.sets ?? [] }
+
+  func nextWarmup(_ exercise: ExerciseTemplate) -> WarmupSet? {
+    isDone(exercise) ? nil : warmupSets(exercise).first { !$0.isDone }
+  }
+
+  mutating func logWarmup(_ warmup: WarmupSet, of exercise: ExerciseTemplate) {
+    changeWarmup(warmup.id, of: exercise.id) { $0.isDone = true }
+    order.append(warmup.id)
+  }
+
+  /// Warmups from the iPhone. Says whether one was logged there.
+  mutating func take(warmups new: [UUID: WarmupList]) -> Bool {
+    var logged = false
+    for (id, list) in new where list.changedAt > warmups?[id]?.changedAt ?? .distantPast {
+      let before = Set((warmups?[id]?.sets ?? []).filter(\.isDone).map(\.id))
+      let after = list.sets.filter(\.isDone).map(\.id)
+      order.removeAll { before.contains($0) && !after.contains($0) }
+      let added = after.filter { !before.contains($0) }
+      order += added
+      logged = logged || !added.isEmpty
+      warmups = (warmups ?? [:]).merging([id: list]) { $1 }
+    }
+    return logged
+  }
+
+  /// Something here the iPhone has not heard about, going by what it just sent.
+  func isAhead(of numbers: [UUID: SetNumbers], warmups theirs: [UUID: WarmupList]) -> Bool {
+    (changedAt ?? [:]).contains { $0.value > numbers[$0.key]?.changedAt ?? .distantPast }
+      || (warmups ?? [:]).contains { $0.value.changedAt > theirs[$0.key]?.changedAt ?? .distantPast }
+  }
+
+  private func warmupOwner(_ id: UUID) -> UUID? {
+    warmups?.first { $0.value.sets.contains { $0.id == id } }?.key
+  }
+
+  private mutating func changeWarmup(_ id: UUID, of exercise: UUID, _ change: (inout WarmupSet) -> Void) {
+    guard var list = warmups?[exercise], let index = list.sets.firstIndex(where: { $0.id == id }) else { return }
+    change(&list.sets[index])
+    list.changedAt = Date()
+    warmups?[exercise] = list
   }
 
   // MARK: Logging
@@ -99,18 +220,40 @@ struct WatchWorkoutLog: Codable, Equatable {
   /// Takes back the last set, whatever exercise it was in, and says which one.
   mutating func undoLast() -> UUID? {
     guard let id = order.last else { return nil }
+    if let owner = warmupOwner(id) {
+      order.removeLast()
+      changeWarmup(id, of: owner) { $0.isDone = false }
+      return owner
+    }
     setCount((counts[id] ?? 1) - 1, for: id)
+    // The set taken back keeps its numbers here, so the iPhone has to offer the same.
+    stamp(id)
     return id
   }
 
   /// Sets logged on the iPhone. A late message (`isFresh` false) can add a set but never
-  /// takes one away, and its numbers are not trusted.
+  /// takes one away, and its numbers are not trusted. `known` are the changes by hand the
+  /// iPhone had heard about.
   mutating func merge(
     counts remote: [UUID: Int],
     numbers: [UUID: [SetTarget]]?,
+    known: [UUID: SetNumbers]? = nil,
     isFresh: Bool,
     in routine: WorkoutRoutine
   ) {
+    // Changed here while the iPhone was logging that very set: meant for the next one now.
+    var pending: [UUID: SetTarget] = [:]
+    for exercise in routine.exercises {
+      guard let mine = changedAt?[exercise.id], mine > known?[exercise.id]?.changedAt ?? .distantPast else { continue }
+      pending[exercise.id] = typed[exercise.id]?[completed(exercise)]
+    }
+    let before = counts
+    defer {
+      for exercise in routine.exercises where completed(exercise) > before[exercise.id] ?? 0 {
+        guard let target = pending[exercise.id], !isDone(exercise) else { continue }
+        typed[exercise.id, default: [:]][completed(exercise)] = target
+      }
+    }
     for (id, count) in remote {
       setCount(isFresh ? max(0, count) : max(counts[id] ?? 0, count), for: id)
     }

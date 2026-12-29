@@ -9,11 +9,28 @@ struct QSGlassButton: View {
   var radius: CGFloat = 20
   var controlSize: ControlSize = .large
   var titleFont: Font = .headline.weight(.bold)
+  /// Counts up before the title, as in "1:18 Go now".
+  var clock: ClosedRange<Date>? = nil
   var action: () -> Void
 
   var body: some View {
     Group {
-      if let systemImage {
+      if let clock {
+        let time = Text(timerInterval: clock, countsDown: false)
+        Button(action: action) {
+          HStack(spacing: 8) {
+            time
+              .fontDesign(.rounded)
+              .fontWeight(.black)
+              .monospacedDigit()
+            Text(title)
+          }
+          .lineLimit(1)
+          .fixedSize()
+        }
+        .accessibilityLabel(title)
+        .accessibilityValue(time)
+      } else if let systemImage {
         Button(title, systemImage: systemImage, action: action)
       } else {
         Button(title, action: action)

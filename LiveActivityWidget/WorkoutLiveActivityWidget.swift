@@ -111,7 +111,7 @@ private struct LockScreenCard: View {
 
       VStack(alignment: .center, spacing: 8) {
         // Two lines here: "Recovering · Zone 4" does not fit next to the set squares.
-        Text(LiveActivityCopy.statusLine(for: state, zoneSeparator: "\n"))
+        LiveActivityCopy.status(for: state, zoneSeparator: "\n")
           .font(.system(size: 17, weight: .heavy, design: .rounded))
           .foregroundStyle(onTint)
           .multilineTextAlignment(.center)
@@ -134,7 +134,7 @@ private struct IslandBottom: View {
 
   var body: some View {
     VStack(alignment: .leading, spacing: 8) {
-      Text(LiveActivityCopy.statusLine(for: state))
+      LiveActivityCopy.status(for: state)
         .font(.system(size: 12, weight: .heavy, design: .rounded))
         .foregroundStyle(.white)
         .lineLimit(1)
@@ -147,6 +147,19 @@ private struct IslandBottom: View {
 }
 
 private enum LiveActivityCopy {
+  /// The status line. While the heart recovers, the time since Log Set goes along.
+  static func status(
+    for state: WorkoutLiveAttributes.ContentState,
+    zoneSeparator: String = " · "
+  ) -> Text {
+    let line = statusLine(for: state, zoneSeparator: zoneSeparator)
+    guard !state.isResting, let recovery = state.recovery, recovery.stage == .recovering,
+          let start = recovery.startedAt
+    else { return Text(line) }
+    let clock = Text(timerInterval: start...start.addingTimeInterval(3600), countsDown: false).monospacedDigit()
+    return Text("\(line) · \(clock)")
+  }
+
   static func statusLine(
     for state: WorkoutLiveAttributes.ContentState,
     zoneSeparator: String = " · "
@@ -284,7 +297,7 @@ private struct LiveActivityActionButton: View {
 #Preview("Recovering") {
   LiveActivityLockPreview(
     resting: false,
-    recovery: WorkoutLiveRecovery(stage: .recovering),
+    recovery: WorkoutLiveRecovery(stage: .recovering, startedAt: Date().addingTimeInterval(-45)),
     zone: .three
   )
 }

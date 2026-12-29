@@ -1,24 +1,44 @@
 import SwiftUI
 import UIKit
 
-// BENSOLETA: the drawn scene fills the top of the screen and one exercise at a time
-// slides over it, set by set, with the whole workout listed below.
+// BENSOLETA: two windows, like split screen. The character and the stats on top, the sets
+// below. The divider between them moves, and settles on one of three sizes.
 //
 // Everything here only draws and reports taps. `WorkoutSessionView` owns the session.
 
 enum BensoletaStyle {
-  static let cardFill = Color(red: 26 / 255, green: 26 / 255, blue: 29 / 255)
-  static let activeFill = Color(red: 44 / 255, green: 44 / 255, blue: 49 / 255)
-  static let wellFill = Color(red: 63 / 255, green: 63 / 255, blue: 68 / 255)
+  static let windowFill = Color(red: 31 / 255, green: 31 / 255, blue: 35 / 255)
+  static let activeFill = Color(red: 49 / 255, green: 49 / 255, blue: 55 / 255)
+  static let wellFill = Color(red: 70 / 255, green: 70 / 255, blue: 77 / 255)
+  static let drumFill = Color(red: 47 / 255, green: 47 / 255, blue: 53 / 255)
+  /// The number being turned, in the same yellow as on the Watch.
+  static let turning = Color(red: 251 / 255, green: 251 / 255, blue: 1 / 255)
   static let tileFill = Color(red: 29 / 255, green: 30 / 255, blue: 34 / 255)
   static let tileLip = Color(red: 185 / 255, green: 185 / 255, blue: 189 / 255)
-  static let divider = Color(red: 46 / 255, green: 46 / 255, blue: 50 / 255)
+  static let divider = Color(red: 52 / 255, green: 52 / 255, blue: 58 / 255)
   static let secondary = Color(red: 174 / 255, green: 174 / 255, blue: 182 / 255)
   static let warmup = Color(red: 250 / 255, green: 226 / 255, blue: 76 / 255)
   static let mint = FocusedWorkoutChrome.sessionMint
-  static let cardRadius: CGFloat = 26
-  static let plateHeight: CGFloat = 62
+  /// Back and the routine button. Dark enough for white text over white clouds.
+  static let barTint = Color.black.opacity(0.45)
+  static let barGlass = Glass.regular.tint(barTint)
   static let spring = Animation.spring(response: 0.36, dampingFraction: 0.86)
+
+  /// A weight already in the person's unit.
+  static func weight(_ value: Double) -> String {
+    WeightFormatting.displayText(kg: value, system: .metric)
+  }
+
+  /// Numbers are always SF Rounded, also inside a name or a note.
+  static func text(_ string: String, font: Font, digits: Font) -> Text {
+    var result = AttributedString()
+    for character in string {
+      var piece = AttributedString(String(character))
+      piece.font = character.isNumber ? digits : font
+      result += piece
+    }
+    return Text(result)
+  }
 }
 
 /// One row of the set list.
@@ -52,18 +72,18 @@ struct BensoletaSet: Identifiable, Equatable {
   }
 }
 
-/// One row of the workout list under the sets.
+/// One exercise of the workout: its sets while in focus, a row while it waits.
 struct BensoletaExercise: Identifiable, Equatable {
   let id: UUID
   var name: String
   var completedSets: Int
   var totalSets: Int
-  var isCurrent: Bool
   var isComplete: Bool
   var isSuperset: Bool
-  /// Where the current exercise stands, as in "Set 2 of 3".
-  var progress: String?
   var detail: String
+  var note: String?
+  var supersetText: String?
+  var sets: [BensoletaSet]
 }
 
 struct BensoletaActions {
@@ -94,31 +114,129 @@ struct BensoletaZone: Equatable {
 
 // MARK: - Screen
 
+/// How the screen is shared between the two windows.
+@MainActor @Observable
+final class BensoletaSplit {
+  enum Stop: CaseIterable {
+    case sets, half, character
+
+    var spoken: String {
+      switch self {
+      case .sets: return "More room for the sets"
+      case .half: return "Half and half"
+      case .character: return "More room for the character"
+      }
+    }
+  }
+
+  private(set) var stop = Stop.half
+  /// Height of the top window under the finger. Nil at rest on a stop.
+  private var held: CGFloat?
+  @ObservationIgnored private var start: CGFloat?
+  /// What is on screen right now, also halfway through an animation.
+  @ObservationIgnored var shown: CGFloat = 0
+
+  func top(_ metrics: BensoletaMetrics) -> CGFloat { held ?? metrics.top(stop) }
+
+  func drag(by distance: CGFloat, _ metrics: BensoletaMetrics) {
+    let from = start ?? shown
+    start = from
+    let next = from + distance
+    let edge = min(max(next, metrics.top(.sets)), metrics.top(.character))
+    // Past the ends it gives a little, then pulls back.
+    held = edge + (next - edge) * 0.18
+  }
+
+  /// Settles on the stop the finger was heading to.
+  func release(speed: CGFloat = 0, _ metrics: BensoletaMetrics, reduceMotion: Bool) {
+    guard let held else { return }
+    let speed = min(max(speed, -2600), 2600)
+    let aim = held + speed * 0.16
+    let next = Stop.allCases.min { abs(metrics.top($0) - aim) < abs(metrics.top($1) - aim) } ?? .half
+    settle(next, speed: speed, from: held, metrics, reduceMotion: reduceMotion)
+  }
+
+  func settle(
+    _ next: Stop,
+    speed: CGFloat = 0,
+    from: CGFloat? = nil,
+    _ metrics: BensoletaMetrics,
+    reduceMotion: Bool
+  ) {
+    let distance = metrics.top(next) - (from ?? shown)
+    let push = abs(distance) < 1 ? 0 : min(max(speed / distance, -12), 12)
+    start = nil
+    withAnimation(reduceMotion ? nil : .interpolatingSpring(stiffness: 340, damping: 33, initialVelocity: push)) {
+      stop = next
+      held = nil
+    }
+  }
+
+  func step(_ way: Int, _ metrics: BensoletaMetrics, reduceMotion: Bool) {
+    let all = Stop.allCases
+    let index = min(max((all.firstIndex(of: stop) ?? 1) + way, 0), all.count - 1)
+    settle(all[index], metrics, reduceMotion: reduceMotion)
+  }
+}
+
 struct BensoletaScreen<Stats: View, MainAction: View>: View {
   var routineName: String
   var position: String
   var stage: WorkoutStageLabModel
   /// Nil without a Watch: there is no heart rate to show.
   var zone: BensoletaZone?
-  var exercise: ExerciseTemplate
-  var supersetText: String?
-  var sets: [BensoletaSet]
+  /// The exercise the session is on. The sets follow it with an animation.
+  var currentID: UUID
   var exercises: [BensoletaExercise]
-  var actions: BensoletaActions
-  @ViewBuilder var stats: Stats
+  var actions: (UUID) -> BensoletaActions
+  /// Gets the size of the numbers, which grow with the character's window.
+  @ViewBuilder var stats: (CGFloat) -> Stats
   @ViewBuilder var mainAction: MainAction
 
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
-  @State private var statsHeight: CGFloat = 36
+  @State private var split = BensoletaSplit()
+  @State private var dial = BensoletaDial()
   @State private var openSet: BensoletaSet.ID?
-  /// Black behind the top bars, 0...1. Comes in as the sheet slides under them.
-  @State private var veil: CGFloat = 0
+
+  /// The exercise on screen. Trails `currentID` while the last one fades.
+  @State private var focusID: UUID?
+  @State private var isLeaving = false
+  /// The first exercise is simply there. The ones after it come in line by line.
+  @State private var animatesIn = false
+  @State private var openedAt = Date.now
+  @State private var loggedAt = Date.distantPast
+
+  @State private var headingY: CGFloat = 0
+  @State private var isListUp = false
+  @State private var returnsToCharacter = false
 
   private enum Anchor: Hashable {
-    case top, exercises
+    case top, heading
   }
 
-  private static var space: String { "bensoleta" }
+  private struct SetsState: Equatable {
+    var exercise: UUID?
+    var phases: [BensoletaSet.Phase]
+  }
+
+  private var focus: BensoletaExercise? {
+    exercises.first { $0.id == focusID } ?? exercises.first { $0.id == currentID }
+  }
+
+  /// The set to do now, or the last one once all are done.
+  private var nowID: BensoletaSet.ID? {
+    (focus?.sets.first { $0.phase == .next } ?? focus?.sets.last)?.id
+  }
+
+  /// What comes after the one in focus, what was skipped, then what is done.
+  private var groups: [(title: String, exercises: [BensoletaExercise])] {
+    guard let focus, let index = exercises.firstIndex(where: { $0.id == focus.id }) else { return [] }
+    let others = exercises[(index + 1)...] + exercises[..<index]
+    return [
+      ("Up next", others.filter { !$0.isComplete }),
+      ("Done", exercises.filter { $0.isComplete && $0.id != focus.id })
+    ].filter { !$0.1.isEmpty }
+  }
 
   var body: some View {
     GeometryReader { geo in
@@ -126,115 +244,134 @@ struct BensoletaScreen<Stats: View, MainAction: View>: View {
         width: geo.size.width,
         height: geo.size.height + geo.safeAreaInsets.top + geo.safeAreaInsets.bottom,
         topInset: geo.safeAreaInsets.top,
-        statsHeight: statsHeight
+        bottomInset: geo.safeAreaInsets.bottom
       )
       ScrollViewReader { scroll in
-        ScrollView {
-          page(metrics: metrics, scroll: scroll)
+        BensoletaWindows(split: split, metrics: metrics) { top in
+          BensoletaStage(model: stage, zone: zone, metrics: metrics, top: top, stats: stats)
+        } sets: {
+          setsWindow(metrics, scroll)
         }
-        .scrollIndicators(.hidden)
-        .scrollDismissesKeyboard(.interactively)
-        // The system effect would blur the drawing at the top as soon as the page moves.
-        // The veil above and the fade below take its place.
-        .scrollEdgeEffectHidden(true, for: .vertical)
-        .onScrollGeometryChange(for: CGFloat.self) { scroll in
-          metrics.veil(scrolled: scroll.contentOffset.y + scroll.contentInsets.top)
-        } action: { _, value in
-          veil = value
+        .frame(width: metrics.width, height: metrics.height)
+        .overlayPreferenceValue(BensoletaDialAnchors.self) { BensoletaDialOverlay(dial: dial, anchors: $0) }
+        .coordinateSpace(.named(BensoletaDialOverlay.space))
+        .environment(dial)
+        .ignoresSafeArea()
+        .task(id: currentID) { await follow(currentID, scroll) }
+        .onChange(of: focus?.sets.count { $0.phase == .done } ?? 0) { before, after in
+          if after > before { loggedAt = .now }
         }
-        .safeAreaBar(edge: .top, spacing: 0) {
-          stats
-            // The row brings 24 pt of its own. On a small iPhone that cuts the BPM.
-            .padding(.horizontal, -12)
-            .padding(.vertical, 5)
-            .background(.black, in: .capsule)
-            .padding(.horizontal, 16)
-            .padding(.top, 4)
-            .padding(.bottom, 6)
-            .background {
-              LinearGradient(
-                stops: [.init(color: .black, location: 0.85), .init(color: .black.opacity(0), location: 1)],
-                startPoint: .top,
-                endPoint: .bottom
-              )
-              .padding(.bottom, -14)
-              .ignoresSafeArea(edges: .top)
-              .opacity(veil)
-              .allowsHitTesting(false)
-            }
-            .onGeometryChange(for: CGFloat.self, of: \.size.height) { statsHeight = $0 }
-        }
-        .safeAreaBar(edge: .bottom, spacing: 0) {
-          mainAction
-            .padding(.horizontal, 16)
-            .padding(.top, 24)
-            .padding(.bottom, 4)
-            .background {
-              LinearGradient(colors: [.black.opacity(0), .black], startPoint: .top, endPoint: UnitPoint(x: 0.5, y: 0.45))
-                .ignoresSafeArea(edges: .bottom)
-                .allowsHitTesting(false)
-            }
-            // The keyboard covers the button instead of pushing it over the set being typed.
-            .ignoresSafeArea(.keyboard, edges: .bottom)
-        }
-        .onChange(of: exercise.id) {
+        .onChange(of: SetsState(exercise: focus?.id, phases: focus?.sets.map(\.phase) ?? [])) { before, after in
           openSet = nil
-          scrollTo(.top, scroll)
+          dial.close()
+          // Another exercise starts from the top.
+          if before.exercise == after.exercise { showNow(scroll) }
         }
-        .onChange(of: sets.count { $0.phase == .done }) { before, after in
-          // Back up to see the lift after logging with the page scrolled.
-          if after > before { scrollTo(.top, scroll) }
+        .onChange(of: split.stop) { _, stop in
+          dial.close()
+          if stop == .character { showNow(scroll) }
         }
         .onChange(of: openSet) { _, open in
           guard let open else { return }
+          dial.close()
+          if split.stop == .character { split.settle(.half, metrics, reduceMotion: reduceMotion) }
           Task { @MainActor in
-            // The steppers need a layout pass before they can be brought into view.
+            // The buttons need a layout pass before they can be brought into view.
             try? await Task.sleep(for: .milliseconds(60))
             withAnimation(reduceMotion ? nil : BensoletaStyle.spring) { scroll.scrollTo(open) }
           }
         }
-        .toolbar { toolbar(scroll) }
+        .toolbar { toolbar(metrics, scroll) }
       }
-      .coordinateSpace(.named(Self.space))
     }
+    // The alerts bring their own room for the keyboard. The windows stay where they are.
+    .ignoresSafeArea(.keyboard)
     .background(Color.black.ignoresSafeArea())
     .navigationBarTitleDisplayMode(.inline)
     // Three numbers share a row. Past this size they no longer fit side by side.
     .dynamicTypeSize(...DynamicTypeSize.xLarge)
-    .onChange(of: sets.map(\.phase)) { openSet = nil }
+    .onAppear { openedAt = .now }
   }
 
-  private func scrollTo(_ anchor: Anchor, _ scroll: ScrollViewProxy) {
-    withAnimation(reduceMotion ? nil : FocusedWorkoutChrome.pagerSpring) {
-      scroll.scrollTo(anchor, anchor: .top)
+  /// Brings the set to do now into view. With the character's window open it is the only one.
+  private func showNow(_ scroll: ScrollViewProxy, animated: Bool = true) {
+    guard let nowID else { return }
+    withAnimation(reduceMotion || !animated ? nil : BensoletaStyle.spring) {
+      scroll.scrollTo(nowID, anchor: split.stop == .character ? .top : nil)
     }
+  }
+
+  /// Moves the focus to `id`: the old lines fade, then the new ones come in one by one.
+  /// A new change of exercise cancels this one.
+  private func follow(_ id: UUID, _ scroll: ScrollViewProxy) async {
+    guard focusID != id else {
+      // Undone before the lines had left.
+      withAnimation(reduceMotion ? nil : BensoletaStyle.spring) { isLeaving = false }
+      return
+    }
+    let last = exercises.first { $0.id == focusID }
+    // The session settles on its exercise right after the screen opens.
+    let animates = last != nil && !reduceMotion && Date.now.timeIntervalSince(openedAt) > 0.5
+    if animates {
+      if last?.isComplete == true, Date.now.timeIntervalSince(loggedAt) < 0.4 {
+        // Lets the last check be seen.
+        try? await Task.sleep(for: .milliseconds(520))
+        guard !Task.isCancelled else { return }
+      }
+      dial.close()
+      withAnimation(.easeOut(duration: 0.13)) { isLeaving = true }
+      try? await Task.sleep(for: .milliseconds(130))
+      guard !Task.isCancelled else { return }
+    }
+    animatesIn = animates
+    focusID = id
+    openSet = nil
+    isLeaving = false
+    isListUp = false
+    returnsToCharacter = false
+    guard split.stop == .character else { return }
+    // The new sets need a layout pass before one of them can be brought up.
+    try? await Task.sleep(for: .milliseconds(30))
+    showNow(scroll, animated: false)
   }
 
   @ToolbarContentBuilder
-  private func toolbar(_ scroll: ScrollViewProxy) -> some ToolbarContent {
+  private func toolbar(_ metrics: BensoletaMetrics, _ scroll: ScrollViewProxy) -> some ToolbarContent {
+    let actions = actions(currentID)
     if let back = actions.back {
       ToolbarItem(placement: .topBarLeading) {
+        // The system's own button, like Finish: only the glass is darker.
         Button("Back", systemImage: "chevron.backward", action: back)
+          .buttonStyle(.glassProminent)
+          .tint(BensoletaStyle.barTint)
       }
     }
     ToolbarItem(placement: .principal) {
-      Button {
-        scrollTo(.exercises, scroll)
-      } label: {
+      Button { toggleList(metrics, scroll) } label: {
         HStack(spacing: 6) {
-          Text("\(routineName) · \(position)")
-            .lineLimit(1)
-            .minimumScaleFactor(0.8)
-          Image(systemName: "chevron.down")
-            .font(.caption.weight(.bold))
+          BensoletaStyle.text(
+            "\(routineName) · \(position)",
+            font: .subheadline.weight(.semibold),
+            digits: .system(.subheadline, design: .rounded, weight: .bold)
+          )
+          .lineLimit(1)
+          .minimumScaleFactor(0.8)
+          .contentTransition(.numericText())
+          .animation(reduceMotion ? nil : BensoletaStyle.spring, value: position)
+          if exercises.count > 1 {
+            Image(systemName: "chevron.down")
+              .font(.caption.weight(.bold))
+              .rotationEffect(.degrees(isListUp ? 180 : 0))
+              .animation(reduceMotion ? nil : BensoletaStyle.spring, value: isListUp)
+          }
         }
-        .font(.subheadline.weight(.semibold))
         .foregroundStyle(.white)
       }
-      .buttonStyle(.glass)
+      .buttonStyle(.glass(BensoletaStyle.barGlass))
       .buttonBorderShape(.capsule)
+      .allowsHitTesting(exercises.count > 1)
       .accessibilityLabel("\(routineName), \(position)")
-      .accessibilityHint("Shows all exercises")
+      .accessibilityHint(isListUp ? "Goes back to the current exercise" : "Shows all exercises")
     }
     if let finish = actions.finish {
       ToolbarItem(placement: .topBarTrailing) {
@@ -245,62 +382,211 @@ struct BensoletaScreen<Stats: View, MainAction: View>: View {
     }
   }
 
-  private func page(metrics: BensoletaMetrics, scroll: ScrollViewProxy) -> some View {
+  /// Up to the other exercises and back, from the name of the workout.
+  private func toggleList(_ metrics: BensoletaMetrics, _ scroll: ScrollViewProxy) {
+    dial.close()
+    if isListUp {
+      withAnimation(reduceMotion ? nil : FocusedWorkoutChrome.pagerSpring) {
+        scroll.scrollTo(Anchor.top, anchor: .top)
+      }
+      if returnsToCharacter { split.settle(.character, metrics, reduceMotion: reduceMotion) }
+      returnsToCharacter = false
+    } else {
+      returnsToCharacter = split.stop == .character
+      if returnsToCharacter { split.settle(.half, metrics, reduceMotion: reduceMotion) }
+      withAnimation(reduceMotion ? nil : FocusedWorkoutChrome.pagerSpring) {
+        scroll.scrollTo(Anchor.heading, anchor: .top)
+      }
+    }
+  }
+
+  // MARK: Sets window
+
+  private func setsWindow(_ metrics: BensoletaMetrics, _ scroll: ScrollViewProxy) -> some View {
     VStack(spacing: 0) {
-      Color.clear
-        .frame(height: metrics.plateOffset)
-        .id(Anchor.top)
-
-      BensoletaTitlePlate(exercise: exercise, actions: actions)
+      if let focus {
+        VStack(spacing: 0) {
+          BensoletaTitle(exercise: focus, actions: actions(focus.id))
+            .modifier(BensoletaEntrance(line: 0, animates: animatesIn))
+            .id(focus.id)
+            .opacity(isLeaving ? 0 : 1)
+            .frame(height: BensoletaMetrics.titleHeight)
+          list(focus, scroll)
+        }
+        .dialWindow()
+      }
+      mainAction
+        .frame(height: BensoletaMetrics.buttonHeight)
         .padding(.horizontal, 16)
-        .padding(.bottom, 6)
+        .padding(.top, BensoletaMetrics.buttonGap)
+        .padding(.bottom, metrics.buttonBottom)
+        .background(BensoletaStyle.windowFill)
+    }
+    .background(BensoletaStyle.windowFill)
+    .clipShape(.rect(
+      topLeadingRadius: BensoletaMetrics.corner,
+      topTrailingRadius: BensoletaMetrics.corner,
+      style: .continuous
+    ))
+  }
 
-      VStack(alignment: .leading, spacing: 14) {
-        VStack(alignment: .leading, spacing: 10) {
-          if let supersetText {
-            Label(supersetText, systemImage: "link")
-              .font(.footnote.weight(.semibold))
-              .foregroundStyle(.white)
-              .padding(.leading, 4)
-          }
-          BensoletaSetCard(sets: sets, openSet: $openSet, actions: actions)
-        }
-
-        BensoletaExerciseList(exercises: exercises) { id in
-          if id == exercise.id {
-            scrollTo(.top, scroll)
-          } else {
-            actions.select(id)
-          }
-        }
-        .padding(.top, 10)
-        // Tall enough for the list to reach the top of the screen.
-        .frame(minHeight: metrics.listMinHeight, alignment: .top)
-        .id(Anchor.exercises)
+  private func list(_ focus: BensoletaExercise, _ scroll: ScrollViewProxy) -> some View {
+    let isSmall = split.stop == .character
+    return ScrollView {
+      VStack(alignment: .leading, spacing: 0) {
+        Color.clear.frame(height: 0).id(Anchor.top)
+        BensoletaSetList(
+          exercise: focus,
+          animatesIn: animatesIn,
+          openSet: $openSet,
+          actions: actions(focus.id)
+        )
+        upNext(focus)
       }
-      .padding(.horizontal, 16)
-      .padding(.top, 14)
-      .padding(.bottom, 16)
-      .background(alignment: .top) {
-        UnevenRoundedRectangle(topLeadingRadius: 30, topTrailingRadius: 30, style: .continuous)
-          .fill(.black)
-          // Past the end of the page, so pulling up never uncovers the scene.
-          .padding(.bottom, -600)
+      .opacity(isLeaving ? 0 : 1)
+      .coordinateSpace(.named("bensoleta.list"))
+    }
+    // A list of its own for each exercise, so none starts where the last was scrolled to.
+    .id(focus.id)
+    .scrollIndicators(.hidden)
+    .scrollDisabled(isSmall)
+    .contentMargins(.bottom, isSmall ? 0 : 24, for: .scrollContent)
+    .onScrollGeometryChange(for: Bool.self) { [headingY] scroll in
+      let furthest = scroll.contentSize.height + scroll.contentInsets.bottom - scroll.containerSize.height
+      let goal = min(headingY, furthest)
+      return goal > 8 && scroll.contentOffset.y >= goal - 8
+    } action: { _, isUp in
+      isListUp = isUp
+    }
+    .overlay(alignment: .bottom) {
+      LinearGradient(
+        colors: [BensoletaStyle.windowFill.opacity(0), BensoletaStyle.windowFill],
+        startPoint: .top,
+        endPoint: .bottom
+      )
+      .frame(height: 24)
+      .opacity(isSmall ? 0 : 1)
+      .allowsHitTesting(false)
+    }
+  }
+
+  @ViewBuilder
+  private func upNext(_ focus: BensoletaExercise) -> some View {
+    let groups = groups
+    let lines = focus.sets.count + 1
+    VStack(alignment: .leading, spacing: 0) {
+      ForEach(groups.indices, id: \.self) { index in
+        Text(groups[index].title)
+          .qsFont(19, weight: .bold)
+          .foregroundStyle(.white)
+          .padding(.horizontal, 16)
+          .padding(.top, 24)
+          .padding(.bottom, 10)
+          .accessibilityAddTraits(.isHeader)
+        ForEach(groups[index].exercises) { exercise in
+          Button { actions(currentID).select(exercise.id) } label: {
+            BensoletaExerciseRow(exercise: exercise)
+          }
+          .buttonStyle(BensoletaRowPressStyle())
+          .accessibilityLabel(exercise.name)
+          .accessibilityValue("\(exercise.completedSets) of \(exercise.totalSets) sets done")
+          .accessibilityHint("Makes this the current exercise")
+        }
       }
     }
-    .background(alignment: .top) {
-      let restingY = metrics.statsHeight
-      let topInset = metrics.topInset
-      BensoletaStage(model: stage, zone: zone, metrics: metrics)
-        // The scene stays put and the sheet slides over it. Pulling down stretches it.
-        .visualEffect { content, proxy in
-          let y = proxy.frame(in: .named("bensoleta")).minY
-          let pull = max(0, y - restingY)
-          return content
-            .scaleEffect(1 + pull / max(1, proxy.size.height), anchor: .top)
-            .offset(y: -topInset - y)
-        }
+    .id(Anchor.heading)
+    .onGeometryChange(for: CGFloat.self) { $0.frame(in: .named("bensoleta.list")).minY } action: { headingY = $0 }
+    .modifier(BensoletaEntrance(line: lines, animates: animatesIn))
+  }
+}
+
+/// The two windows with the divider between them. The only view that follows the finger, so
+/// the sets are not rebuilt while it moves.
+private struct BensoletaWindows<Stage: View, Sets: View>: View {
+  var split: BensoletaSplit
+  var metrics: BensoletaMetrics
+  @ViewBuilder var stage: (CGFloat) -> Stage
+  @ViewBuilder var sets: Sets
+
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
+  @GestureState private var isHeld = false
+
+  var body: some View {
+    BensoletaWindowsLayout(top: split.top(metrics), stage: stage, sets: sets, grip: grip, drag: resize) {
+      split.shown = $0
     }
+    .onChange(of: isHeld) { _, held in
+      // The system took the touch away. After a normal lift there is nothing left to let go.
+      if !held { split.release(metrics, reduceMotion: reduceMotion) }
+    }
+  }
+
+  private var resize: some Gesture {
+    DragGesture(minimumDistance: 6, coordinateSpace: .global)
+      .updating($isHeld) { _, held, _ in held = true }
+      .onChanged { split.drag(by: $0.translation.height, metrics) }
+      .onEnded { split.release(speed: $0.velocity.height, metrics, reduceMotion: reduceMotion) }
+  }
+
+  /// A tap does what a drag does: from the middle, more room for the sets. From the ends,
+  /// back to the middle.
+  private func toggle() {
+    split.settle(split.stop == .half ? .sets : .half, metrics, reduceMotion: reduceMotion)
+  }
+
+  private var grip: some View {
+    Capsule()
+      .fill(.white)
+      .frame(width: 44, height: 5)
+      .scaleEffect(isHeld ? 1.25 : 1)
+      .animation(reduceMotion ? nil : .spring(duration: 0.25), value: isHeld)
+      .frame(width: 140, height: 44)
+      .contentShape(.rect)
+      .onTapGesture(perform: toggle)
+      .gesture(resize)
+      .accessibilityElement()
+      .accessibilityLabel("Window size")
+      .accessibilityValue(split.stop.spoken)
+      .accessibilityAddTraits(.isButton)
+      .accessibilityAction { toggle() }
+      .accessibilityAdjustableAction { way in
+        split.step(way == .increment ? 1 : -1, metrics, reduceMotion: reduceMotion)
+      }
+  }
+}
+
+/// Lays both windows out again on every frame of the animation, so the drawing and the
+/// divider never come apart.
+private struct BensoletaWindowsLayout<Stage: View, Sets: View, Grip: View, Resize: Gesture>: View, Animatable {
+  var top: CGFloat
+  var stage: (CGFloat) -> Stage
+  var sets: Sets
+  var grip: Grip
+  var drag: Resize
+  var onLayout: (CGFloat) -> Void
+
+  var animatableData: CGFloat {
+    get { top }
+    set { top = newValue }
+  }
+
+  var body: some View {
+    VStack(spacing: BensoletaMetrics.gap) {
+      stage(top)
+        .clipShape(.rect(
+          bottomLeadingRadius: BensoletaMetrics.corner,
+          bottomTrailingRadius: BensoletaMetrics.corner,
+          style: .continuous
+        ))
+        .contentShape(.rect)
+        .gesture(drag)
+      sets
+        .frame(maxHeight: .infinity, alignment: .top)
+    }
+    .overlay(alignment: .top) {
+      grip.offset(y: top + BensoletaMetrics.gap / 2 - 22)
+    }
+    .onGeometryChange(for: CGFloat.self) { [top] _ in top } action: { onLayout($0) }
   }
 }
 
@@ -311,55 +597,118 @@ struct BensoletaMetrics: Equatable {
   var height: CGFloat
   /// Status bar and navigation bar.
   var topInset: CGFloat
-  var statsHeight: CGFloat
+  /// Home indicator.
+  var bottomInset: CGFloat
+
+  /// The black line between the two windows.
+  static let gap: CGFloat = 14
+  static let corner: CGFloat = 30
+  static let titleHeight: CGFloat = 72
+  static let setHeight: CGFloat = 57
+  static let buttonHeight: CGFloat = 52
+  static let buttonGap: CGFloat = 10
 
   var scale: CGFloat { min(1.15, max(0.7, height / 844)) }
-  /// Distance from the top of the screen to the title plate, where the feet are.
-  var plateTop: CGFloat { (438 * scale).rounded() }
-  /// Same, from under the bars, where the page starts.
-  var plateOffset: CGFloat { max(0, plateTop - topInset - statsHeight) }
-  var characterHeight: CGFloat { max(96, 0.8 * min(300 * scale, plateTop - topInset - statsHeight + 6)) }
-  /// The art leaves 23 pt of every 300 under the feet, so this puts them on the floor.
-  var characterTop: CGFloat { floorY - characterHeight * (1 - 23 / 300) }
-  var shadowSize: CGSize { CGSize(width: characterHeight * 0.567, height: characterHeight * 0.067) }
-  var listMinHeight: CGFloat { max(0, height - topInset - statsHeight - 110) }
+  var buttonBottom: CGFloat { max(16, bottomInset) }
 
-  /// The sheet starts to darken the bars 117 pt away and is done 70 pt later.
-  func veil(scrolled: CGFloat) -> CGFloat {
-    let gap = plateOffset + BensoletaStyle.plateHeight + 6 - scrolled
-    let value = min(1, max(0, (117 - gap) / 70))
-    return (value * 20).rounded() / 20
+  /// Height of the character's window on each stop.
+  func top(_ stop: BensoletaSplit.Stop) -> CGFloat {
+    switch stop {
+    // The face and the stats, right under the bar.
+    case .sets: return (topInset + 104).rounded()
+    case .half: return max(top(.sets) + 60, (396 * scale).rounded())
+    // Leaves the name, the set to do now and the button.
+    case .character:
+      let sets = Self.titleHeight + Self.setHeight + Self.buttonGap + Self.buttonHeight + buttonBottom
+      return max(top(.half) + 60, (height - Self.gap - sets).rounded())
+    }
   }
 
-  /// The drawn floor sits at 76% of the scenes. It lines up with the feet.
-  var floorY: CGFloat { plateTop - 23 * scale }
-  var sceneHeight: CGFloat {
-    max(floorY / 0.763, width * 454 / 390 * 2159 / 1800, plateTop + 104)
+  /// A value for each stop, and everything in between.
+  private func along(_ top: CGFloat, _ sets: CGFloat, _ half: CGFloat, _ character: CGFloat) -> CGFloat {
+    let middle = self.top(.half)
+    let (from, to, start, end) = top < middle
+      ? (sets, half, self.top(.sets), middle)
+      : (half, character, middle, self.top(.character))
+    return from + (to - from) * min(1, max(0, (top - start) / (end - start)))
   }
-  var sceneWidth: CGFloat { sceneHeight * 1800 / 2159 }
-  var sceneOffset: CGFloat { min(0, max(plateTop + 104 - sceneHeight, floorY - sceneHeight * 0.763)) }
+
+  /// Everything drawn in the character's window when it is `top` tall.
+  func scene(_ top: CGFloat) -> Scene {
+    let stats = along(top, 46, 52, 88)
+    let headroom = topInset - 8
+    let roomy = max(120, top - stats - 22 - headroom)
+    let half = max(120, self.top(.half) - 52 - 22 - headroom)
+    // In the small window he keeps his size and only the face is left over the stats.
+    let share: CGFloat = 1 - 23 / 300
+    let size = min(width * 0.95, max(roomy, half * 0.86) / share)
+    let floor = headroom + max(roomy, size * share)
+    let height = max(width * 2159 / 1800, floor / 0.763, (top - floor) / 0.237)
+    let bar = along(top, 90, 130, 226) * min(1, scale)
+    return Scene(
+      statsHeight: stats,
+      numberSize: along(top, 18, 19, 36),
+      shade: stats + along(top, 26, 48, 72),
+      characterSize: size,
+      characterTop: floor - size * share,
+      floor: floor,
+      sceneHeight: height,
+      barHeight: bar,
+      barsOpacity: min(1, max(0, (top - (self.top(.half) - 96)) / 70))
+    )
+  }
+
+  struct Scene {
+    var statsHeight: CGFloat
+    var numberSize: CGFloat
+    var shade: CGFloat
+    var characterSize: CGFloat
+    var characterTop: CGFloat
+    /// Where the feet are. The art leaves 23 pt of every 300 under them.
+    var floor: CGFloat
+    var sceneHeight: CGFloat
+    var barHeight: CGFloat
+    var barsOpacity: CGFloat
+
+    var sceneWidth: CGFloat { sceneHeight * 1800 / 2159 }
+    /// The drawn floor sits at 76% of the scenes.
+    var sceneTop: CGFloat { floor - sceneHeight * 0.763 }
+  }
 }
 
 // MARK: - Stage
 
-private struct BensoletaStage: View {
+private struct BensoletaStage<Stats: View>: View {
   var model: WorkoutStageLabModel
   var zone: BensoletaZone?
   var metrics: BensoletaMetrics
+  var top: CGFloat
+  @ViewBuilder var stats: (CGFloat) -> Stats
 
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
   @State private var isLifting = false
+  @State private var isSpeaking = false
+  /// What the balloon says. A moment behind the model.
+  @State private var spokenLine: String?
 
-  private var barHeight: CGFloat { 160 * min(1, metrics.scale) }
-  private var barTop: CGFloat { metrics.plateTop - 220 * metrics.scale }
+  /// Drawn once at this size and scaled, so the GIF is not laid out on every frame.
+  private static var artSize: CGFloat { 300 }
+
+  private var line: String { model.speechText.replacingOccurrences(of: "\n", with: " ") }
+
+  private struct SpeechCue: Equatable {
+    var line: String
+    var restStartedAt: Date?
+  }
 
   var body: some View {
+    let scene = metrics.scene(top)
     ZStack(alignment: .top) {
       if model.character != nil {
         Ellipse()
           .fill(.black.opacity(0.3))
-          .frame(width: metrics.shadowSize.width, height: metrics.shadowSize.height)
-          .offset(y: metrics.floorY - metrics.shadowSize.height / 2)
+          .frame(width: scene.characterSize * 0.567, height: scene.characterSize * 0.067)
+          .offset(y: scene.floor - scene.characterSize * 0.034)
       }
 
       SessionCharacterStage(
@@ -368,45 +717,103 @@ private struct BensoletaStage: View {
         restTimerActive: model.restTimerActive,
         restPose: model.restPose,
         hp: model.hp,
-        height: metrics.characterHeight,
+        height: Self.artSize,
         showsHPBar: false,
         characterDrop: 0,
         matchesAssetAspect: true
       )
-      .padding(.top, metrics.characterTop)
+      .scaleEffect(scene.characterSize / Self.artSize, anchor: .top)
+      .offset(y: scene.characterTop)
 
-      HStack(alignment: .top) {
-        SessionHPBar(progress: model.hp, barHeight: barHeight)
+      // Only a shade, so the drawing goes on behind the stats.
+      LinearGradient(
+        stops: [
+          .init(color: .black.opacity(0), location: 0),
+          .init(color: .black.opacity(0.3), location: 0.22),
+          .init(color: .black.opacity(0.68), location: 0.48),
+          .init(color: .black.opacity(0.86), location: 1)
+        ],
+        startPoint: .top,
+        endPoint: .bottom
+      )
+      .frame(height: scene.shade)
+      .frame(maxHeight: .infinity, alignment: .bottom)
+      .allowsHitTesting(false)
+
+      HStack(alignment: .bottom) {
+        SessionHPBar(progress: model.hp, barHeight: scene.barHeight)
         Spacer(minLength: 0)
         if let zone {
-          BensoletaZoneBar(zone: zone, height: barHeight)
+          BensoletaZoneBar(zone: zone, height: scene.barHeight)
         }
       }
       // Keeps the white HP and zone labels readable over light scenes.
       .shadow(color: .black, radius: 0.8)
       .shadow(color: .black.opacity(0.8), radius: 0.8)
       .padding(.horizontal, 14)
-      .padding(.top, barTop)
+      .padding(.bottom, scene.statsHeight + 10)
+      .frame(maxHeight: .infinity, alignment: .bottom)
+      .opacity(scene.barsOpacity)
 
       if model.character != nil {
-        BensoletaSpeechBubble(text: model.speechText)
-          .frame(width: 124)
-          .frame(maxWidth: .infinity, alignment: .trailing)
-          .padding(.trailing, 14)
-          .padding(.top, metrics.topInset + metrics.statsHeight + 4)
+        // Beside the head, held by the tip of the tail at the mouth.
+        Color.clear
+          .frame(width: 1, height: 1)
+          .overlay(alignment: .bottomLeading) {
+            CharacterSpeechBalloon(
+              line: spokenLine ?? line,
+              isOut: isSpeaking,
+              tail: .side,
+              tailLength: 18,
+              textWidth: metrics.width / 2 - 94
+            )
+            .alignmentGuide(.leading) { $0.width * SpeechBalloonTail.side.spot }
+            .accessibilityHidden(!isSpeaking)
+          }
+          .position(
+            x: metrics.width / 2 + scene.characterSize * 0.13,
+            y: scene.characterTop + scene.characterSize * 0.22
+          )
+          .opacity(scene.barsOpacity)
+          .allowsHitTesting(false)
       }
+
+      stats(scene.numberSize)
+        .frame(height: scene.statsHeight)
+        .frame(maxHeight: .infinity, alignment: .bottom)
     }
-    .frame(width: metrics.width, height: metrics.sceneHeight + metrics.sceneOffset, alignment: .top)
+    .frame(width: metrics.width, height: top, alignment: .top)
     // Wider than the screen, so it goes behind instead of setting the width.
     .background(alignment: .top) {
       Image(decorative: model.scene)
         .resizable()
-        .frame(width: metrics.sceneWidth, height: metrics.sceneHeight)
+        .frame(width: scene.sceneWidth, height: scene.sceneHeight)
         .scaleEffect(isLifting ? 1.07 : 1, anchor: UnitPoint(x: 0.5, y: 0.82))
-        .offset(y: metrics.sceneOffset)
+        .animation(reduceMotion ? nil : .easeInOut(duration: 0.35), value: isLifting)
+        .offset(y: scene.sceneTop)
     }
-    .clipped()
-    .animation(reduceMotion ? nil : .easeInOut(duration: 0.35), value: isLifting)
+    .background(.black)
+    .task(id: SpeechCue(line: line, restStartedAt: model.restStartedAt)) {
+      // The first line waits for the screen to be there. The others wait for what the tap
+      // changed on the rest of the screen, or that quick animation replaces the balloon's.
+      try? await Task.sleep(for: .seconds(spokenLine == nil ? 0.5 : 0.15))
+      guard !Task.isCancelled else { return }
+      guard CharacterSpeechLine.isLogSetLine(line) else {
+        spokenLine = line
+        isSpeaking = true
+        return
+      }
+      // A cheer goes with the lift. Once he sits down to rest, he has nothing to say.
+      guard let remaining = CharacterArt.sessionRestPoseRemaining(since: model.restStartedAt) else {
+        isSpeaking = false
+        return
+      }
+      spokenLine = line
+      isSpeaking = true
+      try? await Task.sleep(for: .seconds(remaining))
+      guard !Task.isCancelled else { return }
+      isSpeaking = false
+    }
     .task(id: model.restStartedAt) {
       guard let remaining = CharacterArt.sessionRestPoseRemaining(since: model.restStartedAt) else {
         isLifting = false
@@ -477,53 +884,32 @@ private struct BensoletaZoneBar: View {
   }
 }
 
-private struct BensoletaSpeechBubble: View {
-  var text: String
+// MARK: - Exercise in focus
 
-  @Environment(\.accessibilityReduceMotion) private var reduceMotion
+/// Brings one line in when the exercise changes.
+private struct BensoletaEntrance: ViewModifier {
+  var line: Int
+  @State private var isIn: Bool
 
-  var body: some View {
-    Text(text.replacingOccurrences(of: "\n", with: " "))
-      .qsFont(13, weight: .black)
-      .multilineTextAlignment(.center)
-      .lineLimit(3)
-      .minimumScaleFactor(0.7)
-      .foregroundStyle(.black)
-      .frame(minWidth: 54)
-      .padding(.horizontal, 13)
-      .padding(.vertical, 9)
-      .background(.white, in: .rect(cornerRadius: 20, style: .continuous))
-      .background(alignment: .bottomLeading) {
-        BensoletaSpeechTail()
-          .fill(.white)
-          .frame(width: 52, height: 22)
-          .offset(x: -9, y: 19)
+  init(line: Int, animates: Bool) {
+    self.line = line
+    _isIn = State(initialValue: !animates)
+  }
+
+  func body(content: Content) -> some View {
+    content
+      .offset(y: isIn ? 0 : 14)
+      .opacity(isIn ? 1 : 0)
+      .onAppear {
+        guard !isIn else { return }
+        withAnimation(.spring(response: 0.4, dampingFraction: 0.86).delay(0.032 * Double(min(line, 9)))) { isIn = true }
       }
-      .rotationEffect(.degrees(3))
-      .id(text)
-      .transition(reduceMotion ? .opacity : .scale(scale: 0.2, anchor: .bottomLeading).combined(with: .opacity))
-      .animation(reduceMotion ? nil : .spring(response: 0.36, dampingFraction: 0.5), value: text)
-      .allowsHitTesting(false)
-      .accessibilityLabel(text.replacingOccurrences(of: "\n", with: " "))
   }
 }
 
-/// Curved tail aimed down at the character.
-private struct BensoletaSpeechTail: Shape {
-  func path(in rect: CGRect) -> Path {
-    var path = Path()
-    path.move(to: CGPoint(x: 32, y: 0))
-    path.addCurve(to: CGPoint(x: 2, y: 16), control1: CGPoint(x: 28, y: 10), control2: CGPoint(x: 18, y: 15))
-    path.addCurve(to: CGPoint(x: 49, y: 0), control1: CGPoint(x: 22, y: 23), control2: CGPoint(x: 44, y: 19))
-    path.closeSubpath()
-    return path.applying(CGAffineTransform(scaleX: rect.width / 52, y: rect.height / 22))
-  }
-}
-
-// MARK: - Title plate
-
-private struct BensoletaTitlePlate: View {
-  var exercise: ExerciseTemplate
+/// The name of the exercise and what can be done with it. Stays put over the sets.
+private struct BensoletaTitle: View {
+  var exercise: BensoletaExercise
   var actions: BensoletaActions
 
   @State private var isRenaming = false
@@ -533,27 +919,24 @@ private struct BensoletaTitlePlate: View {
 
   var body: some View {
     HStack(spacing: 10) {
-      Text(exercise.name)
-        .font(.system(size: 40, weight: .black).width(.compressed))
-        .textCase(.uppercase)
-        .lineLimit(2)
-        .minimumScaleFactor(0.4)
-        .foregroundStyle(.black)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .accessibilityAddTraits(.isHeader)
+      BensoletaStyle.text(
+        exercise.name.uppercased(),
+        font: .system(size: 40, weight: .black).width(.compressed),
+        digits: .system(size: 38, weight: .black, design: .rounded)
+      )
+      .lineLimit(2)
+      .minimumScaleFactor(0.4)
+      .multilineTextAlignment(.leading)
+      .foregroundStyle(.white)
+      .padding(.top, 6)
+      .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+      .accessibilityLabel(exercise.name)
+      .accessibilityAddTraits(.isHeader)
 
-      menu
+      menu.padding(.top, 6)
     }
-    .padding(.leading, 14)
-    .padding(.trailing, 9)
-    .frame(height: BensoletaStyle.plateHeight)
-    .background {
-      // Frosted light glass with black ink, whatever scene is behind it. Only the glass is
-      // light: the menu and the alerts stay dark like the rest of the app.
-      Color.clear
-        .glassEffect(.regular.tint(.white.opacity(0.12)), in: .rect(cornerRadius: 18, style: .continuous))
-        .environment(\.colorScheme, .light)
-    }
+    .padding(.leading, 16)
+    .padding(.trailing, 14)
     .alert("Rename exercise", isPresented: $isRenaming) {
       TextField("Exercise name", text: $draft)
       Button("Cancel", role: .cancel) {}
@@ -600,11 +983,10 @@ private struct BensoletaTitlePlate: View {
       Label("Exercise options", systemImage: "ellipsis")
         .labelStyle(.iconOnly)
         .font(.headline.bold())
-        .foregroundStyle(.black)
+        .foregroundStyle(.white)
         .frame(width: 44, height: 44)
         .contentShape(.circle)
-        .glassEffect(.regular.interactive(), in: .circle)
-        .environment(\.colorScheme, .light)
+        .glassEffect(.regular.tint(.white.opacity(0.12)).interactive(), in: .circle)
     }
     .menuOrder(.fixed)
   }
@@ -612,18 +994,40 @@ private struct BensoletaTitlePlate: View {
 
 // MARK: - Sets
 
-private struct BensoletaSetCard: View {
-  var sets: [BensoletaSet]
+private struct BensoletaSetList: View {
+  var exercise: BensoletaExercise
+  var animatesIn: Bool
   @Binding var openSet: BensoletaSet.ID?
   var actions: BensoletaActions
 
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-  private var working: [BensoletaSet] { sets.filter { !$0.isWarmup } }
+  private var sets: [BensoletaSet] { exercise.sets }
 
   var body: some View {
     VStack(spacing: 0) {
+      VStack(alignment: .leading, spacing: 6) {
+        if let superset = exercise.supersetText {
+          BensoletaStyle.text(
+            superset,
+            font: .footnote.weight(.semibold),
+            digits: .system(.footnote, design: .rounded, weight: .bold)
+          )
+          .foregroundStyle(BensoletaStyle.secondary)
+        }
+        if let note = exercise.note {
+          BensoletaStyle.text(note, font: .subheadline, digits: .system(.subheadline, design: .rounded))
+            .foregroundStyle(Color(white: 0.79))
+            .accessibilityLabel("Workout note: \(note)")
+        }
+      }
+      .frame(maxWidth: .infinity, alignment: .leading)
+      .padding(.horizontal, 16)
+      .padding(.bottom, exercise.supersetText == nil && exercise.note == nil ? 0 : 12)
+      .modifier(BensoletaEntrance(line: 0, animates: animatesIn))
+
       header
+        .modifier(BensoletaEntrance(line: 0, animates: animatesIn))
       ForEach(sets) { set in
         BensoletaSetRow(
           item: set,
@@ -632,28 +1036,16 @@ private struct BensoletaSetCard: View {
           actions: actions
         )
         .id(set.id)
+        .modifier(BensoletaEntrance(
+          line: 1 + (sets.firstIndex { $0.id == set.id } ?? 0),
+          animates: animatesIn
+        ))
       }
     }
-    .background(BensoletaStyle.cardFill)
-    .clipShape(.rect(cornerRadius: BensoletaStyle.cardRadius, style: .continuous))
   }
 
   private var header: some View {
     HStack(spacing: 8) {
-      HStack(alignment: .firstTextBaseline, spacing: 6) {
-        Text("Sets")
-          .qsFont(19, weight: .bold)
-        Text("\(working.count { $0.phase == .done })/\(working.count)")
-          .qsNumberFont(17, weight: .heavy)
-          .foregroundStyle(BensoletaStyle.mint)
-          .contentTransition(.numericText())
-      }
-      .lineLimit(1)
-      .accessibilityElement(children: .combine)
-      .accessibilityAddTraits(.isHeader)
-
-      Spacer(minLength: 0)
-
       Button(action: actions.addWarmup) {
         Label {
           Text("Warmup")
@@ -664,7 +1056,7 @@ private struct BensoletaSetCard: View {
       .accessibilityLabel("Add a warmup set")
 
       Button("Set", systemImage: "plus") {
-        let added = working.count
+        let added = sets.count { !$0.isWarmup }
         actions.addSet()
         withAnimation(reduceMotion ? nil : BensoletaStyle.spring) { openSet = .working(added) }
       }
@@ -672,9 +1064,9 @@ private struct BensoletaSetCard: View {
     }
     .buttonStyle(BensoletaPillStyle())
     .foregroundStyle(.white)
-    .padding(.leading, 16)
-    .padding(.trailing, 10)
-    .padding(.vertical, 3)
+    .frame(maxWidth: .infinity, alignment: .leading)
+    .padding(.horizontal, 14)
+    .padding(.bottom, 10)
   }
 
   private func toggle(_ id: BensoletaSet.ID) {
@@ -709,25 +1101,23 @@ private struct BensoletaPillStyle: ButtonStyle {
   }
 }
 
+/// Each number is its own target: a tap opens it in the drum. The arrow has the rest.
 private struct BensoletaSetRow: View {
   let item: BensoletaSet
   var isOpen: Bool
   var onToggle: () -> Void
   var actions: BensoletaActions
 
+  @Environment(BensoletaDial.self) private var dial
   @AppStorage(AppPreferenceKey.measurementSystem) private var measurementSystemRaw = MeasurementSystem.metric.rawValue
-  /// What is being typed, kept as is until the field loses focus.
-  @State private var repsInput: String?
-  @State private var weightInput: String?
+  @State private var isTyping = false
+  @State private var typedReps = ""
+  @State private var typedWeight = ""
 
   private var system: MeasurementSystem { MeasurementSystem(rawValue: measurementSystemRaw) ?? .metric }
   private var unit: String { system == .metric ? "kg" : "lb" }
   private var isNext: Bool { item.phase == .next }
   private var ink: Color { item.phase == .done ? Color(white: 0.73) : .white }
-  private var numberSize: CGFloat { isNext ? 24 : 20 }
-  private var fieldSize: CGFloat { isNext ? 22 : 20 }
-  private var weight: String { WeightFormatting.displayText(kg: item.target.weightKg, system: system) }
-  private var rest: String { item.target.restSeconds == 0 ? "–" : "\(item.target.restSeconds)" }
 
   var body: some View {
     VStack(spacing: 0) {
@@ -748,226 +1138,167 @@ private struct BensoletaSetRow: View {
           .frame(width: 5)
       }
     }
-    .onChange(of: isOpen) { _, open in
-      guard !open else { return }
-      endTyping()
+    .alert(item.title, isPresented: $isTyping) {
+      TextField("Reps", text: $typedReps)
+        .keyboardType(.numberPad)
+      TextField("Weight in \(unit)", text: $typedWeight)
+        .keyboardType(.decimalPad)
+      Button("Cancel", role: .cancel) {}
+      Button("Save", action: saveTyped)
+    } message: {
+      Text("Reps and weight in \(unit).")
     }
   }
 
   private var summary: some View {
-    HStack(spacing: 10) {
+    HStack(spacing: 4) {
       BensoletaSetTile(item: item)
-        .allowsHitTesting(false)
-      // Open, the stepper right below already says "Reps".
-      metric(value: "\(item.target.reps)", label: isOpen ? nil : "reps", fieldWidth: 52) {
-        NumberPadTextField(
-          text: repsText,
-          keyboard: .numberPad,
-          fontSize: fieldSize,
-          maximumFontSize: fieldSize * 1.1,
-          minimumHeight: 44,
-          onEditingChanged: { if !$0 { repsInput = nil } }
-        )
-        .accessibilityLabel("Reps, \(item.title)")
+        .padding(.trailing, 2)
+      number(reps, width: 86)
+      number(weight, width: nil)
+      if item.isWarmup {
+        // A warmup rests as long as the first set does.
+        label(rest)
+          .frame(width: 78)
+          .accessibilityLabel("Rest, \(item.target.restSeconds) seconds")
+      } else {
+        number(rest, width: 78)
       }
-      metric(value: weight, label: unit, fieldWidth: 68) {
-        NumberPadTextField(
-          text: weightText,
-          keyboard: .decimalPad,
-          fontSize: fieldSize,
-          maximumFontSize: fieldSize * 1.1,
-          minimumHeight: 44,
-          onEditingChanged: { if !$0 { weightInput = nil } }
-        )
-        .accessibilityLabel("Weight in \(system.subtitle), \(item.title)")
+      Button(action: onToggle) {
+        Image(systemName: "chevron.down")
+          .font(.caption.weight(.bold))
+          .foregroundStyle(BensoletaStyle.secondary)
+          .rotationEffect(.degrees(isOpen ? 180 : 0))
+          .frame(width: 44, height: 56)
+          .contentShape(.rect)
       }
-      restMetric
-      Image(systemName: "chevron.down")
-        .font(.caption.weight(.bold))
-        .foregroundStyle(BensoletaStyle.secondary)
-        .rotationEffect(.degrees(isOpen ? 180 : 0))
-        .allowsHitTesting(false)
-        .accessibilityHidden(true)
+      .buttonStyle(.plain)
+      .accessibilityLabel("\(item.title)\(item.phase == .done ? ", done" : ""), more")
+      .accessibilityHint(isOpen ? "Closes the options" : "Type, copy or remove")
     }
     .foregroundStyle(ink)
     .padding(.leading, 14)
-    .padding(.trailing, 16)
-    .frame(minHeight: 56)
-    .background {
-      // Behind the numbers, so an open row still takes taps on its fields.
-      Button(action: onToggle) {
-        Color.clear.contentShape(.rect)
-      }
-      .buttonStyle(BensoletaRowPressStyle())
-      .accessibilityLabel(spokenSummary)
-      .accessibilityHint(isOpen ? "Closes the controls" : "Opens the controls for this set")
-      .accessibilityAddTraits(isNext ? .isSelected : [])
-    }
+    .frame(height: 56)
   }
 
-  private var spokenSummary: String {
-    let rest = item.target.restSeconds == 0 ? "no rest" : "\(item.target.restSeconds) seconds rest"
-    let done = item.phase == .done ? ", done" : ""
-    return "\(item.title), \(item.target.reps) reps, \(weight) \(system.subtitle), \(rest)\(done)"
+  // MARK: Numbers
+
+  private var reps: BensoletaDialSource {
+    BensoletaDialSource(
+      number: .reps(item.id),
+      name: "Reps, \(item.title)",
+      unit: "reps",
+      step: 1,
+      range: 1...999,
+      value: { Double(item.target.reps) },
+      text: { "\(Int($0))" },
+      write: { value in change { $0.reps = Int(value) } }
+    )
   }
 
-  /// A number that reads as text and turns into a native field once the row is open.
-  private func metric<Field: View>(
-    value: String,
-    label: String?,
-    fieldWidth: CGFloat,
-    @ViewBuilder field: () -> Field
-  ) -> some View {
-    HStack(spacing: 5) {
-      if isOpen {
-        field()
-          .frame(width: fieldWidth)
-          .padding(.vertical, -4)
-          .background(BensoletaStyle.wellFill, in: .rect(cornerRadius: 10, style: .continuous))
-      } else {
-        number(value)
-          .allowsHitTesting(false)
-          .accessibilityHidden(true)
-      }
-      if let label { unitLabel(label) }
+  private var weight: BensoletaDialSource {
+    BensoletaDialSource(
+      number: .weight(item.id),
+      name: "Weight, \(item.title)",
+      unit: unit,
+      step: WeightFormatting.step(system: system),
+      range: 0...999,
+      value: { WeightFormatting.displayValue(kg: item.target.weightKg, system: system) },
+      text: BensoletaStyle.weight,
+      write: { value in change { $0.weightKg = WeightFormatting.kgValue(display: value, system: system) } }
+    )
+  }
+
+  private var rest: BensoletaDialSource {
+    BensoletaDialSource(
+      number: .rest(item.id),
+      name: "Rest, \(item.title)",
+      unit: "s",
+      step: 15,
+      range: 0...600,
+      value: { Double(item.target.restSeconds) },
+      text: { "\(Int($0))" },
+      write: { value in change { $0.restSeconds = Int(value) } }
+    )
+  }
+
+  private func number(_ source: BensoletaDialSource, width: CGFloat?) -> some View {
+    Button { dial.open(source) } label: {
+      label(source)
+        .background(isNext ? BensoletaStyle.wellFill : .clear, in: .rect(cornerRadius: 12, style: .continuous))
+        .frame(height: 56)
+        .contentShape(.rect)
     }
+    .buttonStyle(.plain)
+    .frame(width: width)
+    .dialNumber(source)
+  }
+
+  private func label(_ source: BensoletaDialSource) -> some View {
+    let value = source.value()
+    let isNoRest = source.number == .rest(item.id) && value == 0
+    return HStack(alignment: .firstTextBaseline, spacing: 4) {
+      Text(isNoRest ? "–" : source.text(value))
+        .qsNumberFont(isNext ? 23 : 20, weight: .heavy)
+        .monospacedDigit()
+        .contentTransition(.numericText())
+      if !isNoRest {
+        Text(source.unit)
+          .qsNumberFont(13, weight: .heavy)
+          .foregroundStyle(BensoletaStyle.secondary)
+      }
+    }
+    .lineLimit(1)
+    .minimumScaleFactor(0.6)
+    .padding(.horizontal, 7)
     .frame(maxWidth: .infinity, alignment: .leading)
+    .frame(height: 40)
   }
 
-  private var restMetric: some View {
-    HStack(spacing: 5) {
-      number(rest)
-      if item.target.restSeconds > 0 { unitLabel("s") }
-    }
-    // Never more than "600 s", so the weight gets what is left.
-    .frame(width: 64, alignment: .leading)
-    .allowsHitTesting(false)
-    .accessibilityHidden(true)
-  }
-
-  private func number(_ value: String) -> some View {
-    Text(value)
-      .qsNumberFont(numberSize, weight: .heavy)
-      .monospacedDigit()
-      .lineLimit(1)
-      .minimumScaleFactor(0.5)
-      .contentTransition(.numericText())
-  }
-
-  private func unitLabel(_ text: String) -> some View {
-    Text(text)
-      .qsNumberFont(13, weight: .heavy)
-      .foregroundStyle(BensoletaStyle.secondary)
-      .lineLimit(1)
-      .fixedSize()
-      .allowsHitTesting(false)
-      .accessibilityHidden(true)
-  }
-
-  // MARK: Editor
+  // MARK: Options
 
   private var editor: some View {
-    VStack(spacing: 4) {
-      HStack(spacing: 8) {
-        stepper("Reps", value: "\(item.target.reps)", canDecrease: item.target.reps > 1) { way in
-          change { $0.reps = min(999, max(1, $0.reps + way)) }
-        }
-        stepper("Weight", value: "\(weight) \(system.subtitle)", canDecrease: item.target.weightKg > 0) { way in
-          change { target in
-            let shown = WeightFormatting.displayValue(kg: target.weightKg, system: system)
-              + Double(way) * WeightFormatting.step(system: system)
-            target.weightKg = WeightFormatting.kgValue(display: min(999, max(0, shown)), system: system)
-          }
-        }
-        // A warmup rests as long as the first set does.
-        if !item.isWarmup {
-          stepper("Rest", value: "\(item.target.restSeconds) seconds", canDecrease: item.target.restSeconds > 0) { way in
-            change { $0.restSeconds = min(600, max(0, $0.restSeconds + way * 15)) }
-          }
-        }
+    HStack(spacing: 16) {
+      Button("Type") {
+        typedReps = "\(item.target.reps)"
+        typedWeight = BensoletaStyle.weight(WeightFormatting.displayValue(kg: item.target.weightKg, system: system))
+        isTyping = true
       }
-
-      HStack(spacing: 20) {
-        if item.canCopyDown {
-          Button("Copy to next sets") { actions.copyDown(item.id) }
-            .tint(BensoletaStyle.mint)
-        }
-        if item.phase == .done {
-          Button("Undo this set", role: .destructive) { actions.undoSet(item.id) }
-        }
-        if item.canRemove {
-          Button("Remove", role: .destructive) { actions.remove(item.id) }
-        }
+      .tint(.white)
+      .accessibilityLabel("Type the numbers")
+      if item.canCopyDown {
+        Button("Copy to next sets") { actions.copyDown(item.id) }
+          .tint(BensoletaStyle.mint)
       }
-      .buttonStyle(BensoletaTextButtonStyle())
+      if item.phase == .done {
+        Button("Undo this set", role: .destructive) { actions.undoSet(item.id) }
+      }
+      if item.canRemove {
+        Button("Remove", role: .destructive) { actions.remove(item.id) }
+      }
     }
-    .padding(.leading, 16)
-    .padding(.trailing, 12)
-    .padding(.top, 2)
+    .buttonStyle(BensoletaTextButtonStyle())
+    .frame(maxWidth: .infinity)
+    .padding(.horizontal, 12)
     .padding(.bottom, 6)
   }
 
-  private func stepper(
-    _ title: String,
-    value: String,
-    canDecrease: Bool,
-    change: @escaping (Int) -> Void
-  ) -> some View {
-    VStack(spacing: 4) {
-      Text(title)
-        .font(.footnote)
-        .foregroundStyle(Color(white: 0.79))
-        .accessibilityHidden(true)
-      Stepper(
-        title,
-        onIncrement: { change(1) },
-        onDecrement: canDecrease ? { change(-1) } : nil
-      )
-      .labelsHidden()
-      .accessibilityValue(value)
-    }
-    .frame(maxWidth: .infinity, minHeight: 60)
-  }
-
   private func change(_ update: (inout SetTarget) -> Void) {
-    endTyping()
     var target = item.target
     update(&target)
+    guard target != item.target else { return }
     actions.edit(item.id, target)
   }
 
-  private func endTyping() {
-    guard repsInput != nil || weightInput != nil else { return }
-    UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
-    repsInput = nil
-    weightInput = nil
-  }
-
-  private var repsText: Binding<String> {
-    Binding(
-      get: { repsInput ?? "\(item.target.reps)" },
-      set: { raw in
-        repsInput = raw
-        guard let reps = Int(raw.filter(\.isNumber)), reps > 0 else { return }
-        var target = item.target
-        target.reps = min(999, reps)
-        actions.edit(item.id, target)
+  private func saveTyped() {
+    change { target in
+      if let reps = Int(typedReps.filter(\.isNumber)), reps > 0 { target.reps = min(999, reps) }
+      let shown = typedWeight.replacingOccurrences(of: ",", with: ".").filter { $0.isNumber || $0 == "." }
+      let before = BensoletaStyle.weight(WeightFormatting.displayValue(kg: target.weightKg, system: system))
+      if shown != before, let weight = Double(shown) {
+        target.weightKg = WeightFormatting.kgValue(display: min(999, max(0, weight)), system: system)
       }
-    )
-  }
-
-  private var weightText: Binding<String> {
-    Binding(
-      get: { weightInput ?? weight },
-      set: { raw in
-        weightInput = raw
-        let typed = raw.replacingOccurrences(of: ",", with: ".").filter { $0.isNumber || $0 == "." }
-        guard let shown = Double(typed) else { return }
-        var target = item.target
-        target.weightKg = WeightFormatting.kgValue(display: min(999, max(0, shown)), system: system)
-        actions.edit(item.id, target)
-      }
-    )
+    }
   }
 }
 
@@ -1028,93 +1359,47 @@ private struct BensoletaTextButtonStyle: ButtonStyle {
   }
 }
 
-// MARK: - Exercises
+// MARK: - Exercise row
 
-private struct BensoletaExerciseList: View {
-  var exercises: [BensoletaExercise]
-  var onSelect: (UUID) -> Void
+private struct BensoletaExerciseRow: View {
+  var exercise: BensoletaExercise
 
   var body: some View {
-    VStack(alignment: .leading, spacing: 10) {
-      Text("Exercises")
-        .qsFont(19, weight: .bold)
-        .foregroundStyle(.white)
-        .padding(.leading, 4)
-        .accessibilityAddTraits(.isHeader)
-
-      VStack(spacing: 0) {
-        ForEach(exercises) { exercise in
-          if exercise.id != exercises.first?.id {
-            Rectangle()
-              .fill(BensoletaStyle.divider)
-              .frame(height: 1)
-          }
-          Button {
-            onSelect(exercise.id)
-          } label: {
-            row(exercise)
-          }
-          .buttonStyle(BensoletaRowPressStyle())
-          .accessibilityLabel(exercise.name)
-          .accessibilityValue("\(exercise.completedSets) of \(exercise.totalSets) sets done")
-          .accessibilityAddTraits(exercise.isCurrent ? .isSelected : [])
-        }
-      }
-      .background(BensoletaStyle.cardFill)
-      .clipShape(.rect(cornerRadius: BensoletaStyle.cardRadius, style: .continuous))
-    }
-  }
-
-  private func row(_ exercise: BensoletaExercise) -> some View {
-    let isFinished = exercise.isComplete && !exercise.isCurrent
-    return HStack(spacing: 12) {
+    HStack(spacing: 12) {
       VStack(alignment: .leading, spacing: 1) {
         HStack(spacing: 6) {
-          Text(exercise.name)
-            .qsFont(exercise.isCurrent ? 21 : 17, weight: exercise.isCurrent ? .heavy : .semibold)
-            .multilineTextAlignment(.leading)
-            .lineLimit(2)
+          BensoletaStyle.text(
+            exercise.name,
+            font: .system(.body, weight: .semibold),
+            digits: .system(.body, design: .rounded, weight: .semibold)
+          )
+          .multilineTextAlignment(.leading)
+          .lineLimit(2)
           if exercise.isSuperset {
             Image(systemName: "link")
               .font(.caption.weight(.bold))
               .foregroundStyle(BensoletaStyle.secondary)
           }
         }
-        .foregroundStyle(isFinished ? Color(white: 0.73) : .white)
+        .foregroundStyle(exercise.isComplete ? Color(white: 0.73) : .white)
 
-        HStack(spacing: 4) {
-          if let progress = exercise.progress {
-            Text(progress)
-              .fontWeight(.bold)
-              .foregroundStyle(BensoletaStyle.mint)
-            Text("·")
-          }
-          Text(exercise.detail)
-        }
-        .font(.subheadline)
+        Text(exercise.detail)
+        .font(.system(.subheadline, design: .rounded))
         .foregroundStyle(BensoletaStyle.secondary)
         .lineLimit(1)
       }
       Spacer(minLength: 0)
-      pips(exercise)
+      pips
     }
-    .padding(.leading, 20)
-    .padding(.trailing, 16)
+    .padding(.horizontal, 16)
     .padding(.vertical, 10)
-    .frame(minHeight: exercise.isCurrent ? 78 : 68)
-    .background(exercise.isCurrent ? BensoletaStyle.activeFill : .clear)
-    .overlay(alignment: .leading) {
-      if exercise.isCurrent {
-        Rectangle()
-          .fill(BensoletaStyle.mint)
-          .frame(width: 5)
-      }
-    }
+    .frame(minHeight: 66)
+    .overlay(alignment: .top) { BensoletaStyle.divider.frame(height: 1) }
     .contentShape(.rect)
   }
 
   @ViewBuilder
-  private func pips(_ exercise: BensoletaExercise) -> some View {
+  private var pips: some View {
     if exercise.totalSets > 6 {
       Text("\(exercise.completedSets)/\(exercise.totalSets)")
         .qsNumberFont(15, weight: .heavy)
@@ -1125,8 +1410,6 @@ private struct BensoletaExerciseList: View {
           let shape = RoundedRectangle(cornerRadius: 4, style: .continuous)
           if index < exercise.completedSets {
             shape.fill(BensoletaStyle.mint).frame(width: 12, height: 12)
-          } else if exercise.isCurrent, index == exercise.completedSets {
-            shape.strokeBorder(.white, lineWidth: 2).frame(width: 12, height: 12)
           } else {
             shape.fill(Color(white: 0.3)).frame(width: 12, height: 12)
           }
@@ -1138,23 +1421,37 @@ private struct BensoletaExerciseList: View {
 
 // MARK: - Main button
 
-/// Log Set, Log Warmup and Next exercise. The rest takes the same spot with
-/// `WorkoutInlineExerciseAction` and `WorkoutInlineRecovery`.
+/// Log Set, Log Warmup and Next exercise, plus Start, Save and Add on the routine screens.
+/// In a workout the rest takes the same spot with `BensoletaRestButton` and
+/// `WorkoutInlineRecovery`.
 struct BensoletaMainButton: View {
   var title: String
   var systemImage: String
   var detail: String?
   var action: () -> Void
 
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
+  @ScaledMetric(relativeTo: .headline) private var titleSize: CGFloat = 18
+
   var body: some View {
     Button(action: action) {
       HStack(spacing: 10) {
-        Label(title, systemImage: systemImage)
-          .qsFont(18, weight: .heavy)
+        Label {
+          BensoletaStyle.text(
+            title,
+            font: .system(size: titleSize, weight: .heavy),
+            digits: .system(size: titleSize, weight: .heavy, design: .rounded)
+          )
+        } icon: {
+          Image(systemName: systemImage)
+        }
+        .qsFont(18, weight: .heavy)
         if let detail {
           Text(detail)
             .qsNumberFont(16, weight: .heavy)
             .monospacedDigit()
+            .contentTransition(.numericText())
+            .animation(reduceMotion ? nil : BensoletaStyle.spring, value: detail)
         }
       }
       .lineLimit(1)
@@ -1168,3 +1465,191 @@ struct BensoletaMainButton: View {
     .tint(FocusedWorkoutChrome.liftGreen)
   }
 }
+
+/// The countdown in the place of Log Set. The caption skips it and the time is a number like
+/// the others: tap it or drag it right away, since nothing scrolls under it.
+struct BensoletaRestButton: View {
+  var timer: RestTimerManager
+  var caption: String
+  var onSkip: () -> Void
+  var onAdjust: (TimeInterval) -> Void
+
+  @Environment(BensoletaDial.self) private var dial
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
+  @GestureState private var isHeld = false
+
+  private var countdown: BensoletaDialSource {
+    BensoletaDialSource(
+      number: .countdown,
+      name: "Rest left",
+      step: 5,
+      range: 5...3600,
+      value: { max(0, timer.timeRemaining.rounded(.up)) },
+      isLive: true,
+      text: { String(format: "%d:%02d", Int($0) / 60, Int($0) % 60) },
+      write: onAdjust
+    )
+  }
+
+  var body: some View {
+    let finished = timer.isFinished
+    HStack(spacing: 0) {
+      Button(action: onSkip) {
+        Label {
+          Text(finished ? "Go lift" : WorkoutInlineExerciseAction.sentenceCase(caption))
+        } icon: {
+          Image(systemName: finished ? "checkmark" : "forward.fill")
+        }
+        .qsFont(15, weight: .bold)
+        .lineLimit(1)
+        .minimumScaleFactor(0.65)
+        .foregroundStyle(Color.brand)
+        .padding(.horizontal, 10)
+        .frame(maxWidth: .infinity, minHeight: 40)
+        .background(.white, in: .capsule)
+        .contentShape(.capsule)
+      }
+      .buttonStyle(.plain)
+      .accessibilityLabel(finished ? "Go lift" : "Skip rest")
+
+      Text(timer.formattedTime)
+        .qsNumberFont(24, weight: .black)
+        .monospacedDigit()
+        .lineLimit(1)
+        .contentTransition(.numericText(countsDown: true))
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.18), value: timer.formattedTime)
+        .foregroundStyle(.white)
+        .padding(.leading, 10)
+        .padding(.trailing, 14)
+        .frame(maxHeight: .infinity)
+        .contentShape(.rect)
+        .gesture(tapOrTurn, isEnabled: timer.isActive)
+        .dialNumber(countdown)
+    }
+    .padding(.leading, 6)
+    .frame(maxHeight: .infinity)
+    .background(Color.brand, in: .capsule)
+    .onChange(of: timer.isActive) { _, active in
+      if !active { closeCountdown() }
+    }
+    .onDisappear(perform: closeCountdown)
+    .onChange(of: isHeld) { _, held in
+      if !held, dial.open == .countdown { dial.release() }
+    }
+  }
+
+  private func closeCountdown() {
+    if dial.open == .countdown { dial.close() }
+  }
+
+  private var tapOrTurn: some Gesture {
+    DragGesture(minimumDistance: 0, coordinateSpace: .global)
+      .updating($isHeld) { _, held, _ in held = true }
+      .onChanged { drag in
+        if dial.open != .countdown {
+          guard abs(drag.translation.height) >= BensoletaDial.slack else { return }
+          dial.open(countdown)
+        }
+        dial.drag(up: -drag.translation.height)
+      }
+      .onEnded { drag in
+        if dial.open == .countdown {
+          dial.release(speedUp: -drag.velocity.height)
+        } else {
+          dial.open(countdown)
+        }
+      }
+  }
+}
+
+// MARK: - Preview
+
+#if DEBUG
+/// The real screen with a made-up workout. Its buttons do nothing, except picking an exercise.
+private struct BensoletaPreview: View {
+  var hasWatch = true
+
+  private static let ids = (0..<4).map { _ in UUID() }
+  @State private var currentID = Self.ids[0]
+
+  private var exercises: [BensoletaExercise] {
+    let names = ["Squat", "Romanian Deadlift", "Incline Bench Press with Barbells", "Calf Raise"]
+    return names.indices.map { index in
+      let done = index == 0 ? 1 : 0
+      return BensoletaExercise(
+        id: Self.ids[index],
+        name: names[index],
+        completedSets: done,
+        totalSets: 3,
+        isComplete: false,
+        isSuperset: false,
+        detail: "10 × 40 kg",
+        sets: (0..<3).map { set in
+          BensoletaSet(
+            id: .working(set),
+            phase: set < done ? .done : set == done ? .next : .later,
+            target: SetTarget(reps: 10, weightKg: 40, restSeconds: 90)
+          )
+        }
+      )
+    }
+  }
+
+  var body: some View {
+    NavigationStack {
+      BensoletaScreen(
+        routineName: "Leg day",
+        position: "\((Self.ids.firstIndex(of: currentID) ?? 0) + 1) of 4",
+        stage: WorkoutStageLabModel(
+          scene: CharacterArt.stageBackground,
+          character: CharacterArt.home,
+          restStartedAt: nil,
+          restTimerActive: false,
+          restPose: CharacterArt.rest,
+          speechToken: 0,
+          speechText: CharacterSpeechLine.start,
+          hp: 0.4
+        ),
+        zone: hasWatch ? BensoletaZone(current: .three, marksLift: false) : nil,
+        currentID: currentID,
+        exercises: exercises,
+        actions: { _ in
+          BensoletaActions(
+            back: {},
+            finish: {},
+            select: { currentID = $0 },
+            addSet: {},
+            addWarmup: {},
+            edit: { _, _ in },
+            copyDown: { _ in },
+            undoSet: { _ in },
+            remove: { _ in },
+            rename: { _ in },
+            saveNote: { _ in }
+          )
+        }
+      ) { size in
+        SessionLiveStats(
+          startedAt: Date.now.addingTimeInterval(-627),
+          bpm: hasWatch ? "128" : "—",
+          kcal: hasWatch ? "86" : "—",
+          hasWatch: hasWatch,
+          numberSize: size
+        )
+      } mainAction: {
+        BensoletaMainButton(title: "Log Set", systemImage: "play.fill", detail: "10 × 40 kg", action: {})
+      }
+    }
+    .environmentObject(HealthKitManager())
+    .preferredColorScheme(.dark)
+  }
+}
+
+#Preview("Treino") {
+  BensoletaPreview()
+}
+
+#Preview("Sem Watch") {
+  BensoletaPreview(hasWatch: false)
+}
+#endif

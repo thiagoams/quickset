@@ -96,8 +96,9 @@ struct ContentView: View {
   private func endWorkout(_ log: WatchWorkoutLog, isFinished: Bool) {
     guard let workout = watchStore.workout else { return }
     let isMistake = workout.isMistake(log)
+    let routine = log.updated(workout.routine)
     var counts = log.counts
-    for exercise in workout.routine.exercises {
+    for exercise in routine.exercises {
       counts[exercise.id] = log.completed(exercise)
     }
     WatchSyncService.shared.pushSessionEnd(
@@ -105,7 +106,7 @@ struct ContentView: View {
       activeCalories: hkManager.activeCalories,
       completedByExercise: counts,
       startedAt: workout.startedAt,
-      loggedSets: log.loggedSets(in: workout.routine),
+      loggedSets: log.loggedSets(in: routine),
       isDiscarded: isMistake
     )
     if isFinished {

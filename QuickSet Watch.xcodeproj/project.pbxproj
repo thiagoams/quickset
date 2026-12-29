@@ -7,6 +7,16 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		BE5500000000000000000102 /* BreakingNewsFacts.swift in Sources */ = {isa = PBXBuildFile; fileRef = BE5500000000000000000101 /* BreakingNewsFacts.swift */; };
+		BE5500000000000000000202 /* BreakingNewsKit.swift in Sources */ = {isa = PBXBuildFile; fileRef = BE5500000000000000000201 /* BreakingNewsKit.swift */; };
+		BE5500000000000000000302 /* BreakingNewsTV.swift in Sources */ = {isa = PBXBuildFile; fileRef = BE5500000000000000000301 /* BreakingNewsTV.swift */; };
+		BE5500000000000000000402 /* BreakingNewsMusic.swift in Sources */ = {isa = PBXBuildFile; fileRef = BE5500000000000000000401 /* BreakingNewsMusic.swift */; };
+		BE5500000000000000000502 /* BreakingNewsMarket.swift in Sources */ = {isa = PBXBuildFile; fileRef = BE5500000000000000000501 /* BreakingNewsMarket.swift */; };
+		BE5500000000000000000602 /* BreakingNewsScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = BE5500000000000000000601 /* BreakingNewsScreen.swift */; };
+		BE5500000000000000000702 /* BreakingNewsSelfie.swift in Sources */ = {isa = PBXBuildFile; fileRef = BE5500000000000000000701 /* BreakingNewsSelfie.swift */; };
+		BE5500000000000000000802 /* BreakingNewsVideo.swift in Sources */ = {isa = PBXBuildFile; fileRef = BE5500000000000000000801 /* BreakingNewsVideo.swift */; };
+		BE550000000000000000F002 /* BreakingNews in Resources */ = {isa = PBXBuildFile; fileRef = BE550000000000000000F001 /* BreakingNews */; };
+		BE550000000000000000C002 /* WorkoutFinishScreenStub.swift in Sources */ = {isa = PBXBuildFile; fileRef = BE550000000000000000C001 /* WorkoutFinishScreenStub.swift */; };
 		7A1C0C5E2F0D4B6E9A30E014 /* EvolutionScene.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A1C0C5E2F0D4B6E9A30E003 /* EvolutionScene.swift */; };
 		7A1C0C5E2F0D4B6E9A30E011 /* CharacterEvolution.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A1C0C5E2F0D4B6E9A30E001 /* CharacterEvolution.swift */; };
 		7A1C0C5E2F0D4B6E9A30E012 /* CharacterEvolution.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A1C0C5E2F0D4B6E9A30E001 /* CharacterEvolution.swift */; };
@@ -37,6 +47,10 @@
 		BZ03BZ03BZ03BZ03BZ03BZ02 /* WorkoutBensoleta.swift in Sources */ = {isa = PBXBuildFile; fileRef = BZ03BZ03BZ03BZ03BZ03BZ01 /* WorkoutBensoleta.swift */; };
 		BZ02BZ02BZ02BZ02BZ02BZ03 /* WorkoutInlineExerciseAction.swift in Sources */ = {isa = PBXBuildFile; fileRef = BZ02BZ02BZ02BZ02BZ02BZ01 /* WorkoutInlineExerciseAction.swift */; };
 		BZ03BZ03BZ03BZ03BZ03BZ03 /* WorkoutBensoleta.swift in Sources */ = {isa = PBXBuildFile; fileRef = BZ03BZ03BZ03BZ03BZ03BZ01 /* WorkoutBensoleta.swift */; };
+		BA110000000000000000BA02 /* CharacterSpeechBalloon.swift in Sources */ = {isa = PBXBuildFile; fileRef = BA110000000000000000BA01 /* CharacterSpeechBalloon.swift */; };
+		D1A1000000000000000D1A02 /* BensoletaDial.swift in Sources */ = {isa = PBXBuildFile; fileRef = D1A1000000000000000D1A01 /* BensoletaDial.swift */; };
+		BA110000000000000000BA03 /* CharacterSpeechBalloon.swift in Sources */ = {isa = PBXBuildFile; fileRef = BA110000000000000000BA01 /* CharacterSpeechBalloon.swift */; };
+		D1A1000000000000000D1A03 /* BensoletaDial.swift in Sources */ = {isa = PBXBuildFile; fileRef = D1A1000000000000000D1A01 /* BensoletaDial.swift */; };
 		4C2634CEB4660EC48B631AEF /* ClipDemoRoutine.swift in Sources */ = {isa = PBXBuildFile; fileRef = D2224DDC6F8837A4B4C02FBE /* ClipDemoRoutine.swift */; };
 		4C83CA0D3E874B19D4E16E1D /* CharacterSession0.gif in Resources */ = {isa = PBXBuildFile; fileRef = C4A1AC7E1D00000000000041 /* CharacterSession0.gif */; };
 		4CAA29E106E28B6B3FE25F05 /* Models.swift in Sources */ = {isa = PBXBuildFile; fileRef = 22808C59B6999FAE455A7ACB /* Models.swift */; };
@@ -252,6 +266,16 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
+		BE5500000000000000000101 /* BreakingNewsFacts.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BreakingNewsFacts.swift; sourceTree = "<group>"; };
+		BE5500000000000000000201 /* BreakingNewsKit.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BreakingNewsKit.swift; sourceTree = "<group>"; };
+		BE5500000000000000000301 /* BreakingNewsTV.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BreakingNewsTV.swift; sourceTree = "<group>"; };
+		BE5500000000000000000401 /* BreakingNewsMusic.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BreakingNewsMusic.swift; sourceTree = "<group>"; };
+		BE5500000000000000000501 /* BreakingNewsMarket.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BreakingNewsMarket.swift; sourceTree = "<group>"; };
+		BE5500000000000000000601 /* BreakingNewsScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BreakingNewsScreen.swift; sourceTree = "<group>"; };
+		BE5500000000000000000701 /* BreakingNewsSelfie.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BreakingNewsSelfie.swift; sourceTree = "<group>"; };
+		BE5500000000000000000801 /* BreakingNewsVideo.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BreakingNewsVideo.swift; sourceTree = "<group>"; };
+		BE550000000000000000F001 /* BreakingNews */ = {isa = PBXFileReference; lastKnownFileType = folder; path = BreakingNews; sourceTree = "<group>"; };
+		BE550000000000000000C001 /* WorkoutFinishScreenStub.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkoutFinishScreenStub.swift; sourceTree = "<group>"; };
 		7A1C0C5E2F0D4B6E9A30E003 /* EvolutionScene.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EvolutionScene.swift; sourceTree = "<group>"; };
 		7A1C0C5E2F0D4B6E9A30E001 /* CharacterEvolution.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CharacterEvolution.swift; sourceTree = "<group>"; };
 		7A1C0C5E2F0D4B6E9A30E002 /* Evolution */ = {isa = PBXFileReference; lastKnownFileType = folder; path = Evolution; sourceTree = "<group>"; };
@@ -286,6 +310,8 @@
 		BZ01BZ01BZ01BZ01BZ01BZ01 /* WorkoutButaumzinhoStage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkoutButaumzinhoStage.swift; sourceTree = "<group>"; };
 		BZ02BZ02BZ02BZ02BZ02BZ01 /* WorkoutInlineExerciseAction.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkoutInlineExerciseAction.swift; sourceTree = "<group>"; };
 		BZ03BZ03BZ03BZ03BZ03BZ01 /* WorkoutBensoleta.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkoutBensoleta.swift; sourceTree = "<group>"; };
+		BA110000000000000000BA01 /* CharacterSpeechBalloon.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CharacterSpeechBalloon.swift; sourceTree = "<group>"; };
+		D1A1000000000000000D1A01 /* BensoletaDial.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BensoletaDial.swift; sourceTree = "<group>"; };
 		4ADB659643668F0799AF21B7 /* ClipGetFullAppView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ClipGetFullAppView.swift; sourceTree = "<group>"; };
 		50F6A8E54F1A971B3CECA1D2 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		688B8A52DE163C41524A4365 /* ClearHostingBackground.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ClearHostingBackground.swift; sourceTree = "<group>"; };
@@ -434,6 +460,7 @@
 				798E58B96EBEAFE6E69667B8 /* LiveActivityStub.swift */,
 				96074F659E344FDC8670908B /* NumberPadTextFieldStub.swift */,
 				B6AAB104E12E9DA964998CF4 /* ClipWorkoutMusicShare.swift */,
+				BE550000000000000000C001 /* WorkoutFinishScreenStub.swift */,
 				4ADB659643668F0799AF21B7 /* ClipGetFullAppView.swift */,
 			);
 			path = Clip;
@@ -507,6 +534,17 @@
 				BZ01BZ01BZ01BZ01BZ01BZ01 /* WorkoutButaumzinhoStage.swift */,
 				BZ02BZ02BZ02BZ02BZ02BZ01 /* WorkoutInlineExerciseAction.swift */,
 				BZ03BZ03BZ03BZ03BZ03BZ01 /* WorkoutBensoleta.swift */,
+				BA110000000000000000BA01 /* CharacterSpeechBalloon.swift */,
+				D1A1000000000000000D1A01 /* BensoletaDial.swift */,
+				BE5500000000000000000101 /* BreakingNewsFacts.swift */,
+				BE5500000000000000000201 /* BreakingNewsKit.swift */,
+				BE5500000000000000000301 /* BreakingNewsTV.swift */,
+				BE5500000000000000000401 /* BreakingNewsMusic.swift */,
+				BE5500000000000000000501 /* BreakingNewsMarket.swift */,
+				BE5500000000000000000601 /* BreakingNewsScreen.swift */,
+				BE5500000000000000000701 /* BreakingNewsSelfie.swift */,
+				BE5500000000000000000801 /* BreakingNewsVideo.swift */,
+				BE550000000000000000F001 /* BreakingNews */,
 			);
 			path = App;
 			sourceTree = "<group>";
@@ -728,6 +766,7 @@
 				F41E2161492E193F59E57CDC /* Assets.xcassets in Resources */,
 				C4A1AC7E1D00000000000042 /* CharacterSession0.gif in Resources */,
 				7A1C0C5E2F0D4B6E9A30E021 /* Evolution in Resources */,
+				BE550000000000000000F002 /* BreakingNews in Resources */,
 				C4A1AC7E1D00000000000052 /* CharacterRest.gif in Resources */,
 				A7C3E91B4D6F8021C5A8B035 /* CharacterRest2.gif in Resources */,
 				B8D4FA2C5E709132D6B9C146 /* CharacterRest3.gif in Resources */,
@@ -809,6 +848,8 @@
 				BZ01BZ01BZ01BZ01BZ01BZ03 /* WorkoutButaumzinhoStage.swift in Sources */,
 				BZ02BZ02BZ02BZ02BZ02BZ03 /* WorkoutInlineExerciseAction.swift in Sources */,
 				BZ03BZ03BZ03BZ03BZ03BZ03 /* WorkoutBensoleta.swift in Sources */,
+				BA110000000000000000BA02 /* CharacterSpeechBalloon.swift in Sources */,
+				D1A1000000000000000D1A02 /* BensoletaDial.swift in Sources */,
 				8655BC3C896943C4EA1AD71B /* RestTimerManager.swift in Sources */,
 				52E4F603DC9DB882103F4211 /* Color+Brand.swift in Sources */,
 				E2AA9EDDFC4F52E2E5130668 /* PhoneSyncServiceStub.swift in Sources */,
@@ -816,6 +857,7 @@
 				ECB29919AA2A2A8CD93A3FD0 /* LiveActivityStub.swift in Sources */,
 				55FF76C54216CFFEDAB72BD5 /* NumberPadTextFieldStub.swift in Sources */,
 				0B8DE78A387686C132D7F325 /* ClipWorkoutMusicShare.swift in Sources */,
+				BE550000000000000000C002 /* WorkoutFinishScreenStub.swift in Sources */,
 				F056A2ABC5227F766C58DC81 /* AppPreferences.swift in Sources */,
 				43B812374C9E46D37C1C67B5 /* WorkoutStore.swift in Sources */,
 				5B86D26DBBE417DD7701D5D5 /* WorkoutSessionView.swift in Sources */,
@@ -862,6 +904,16 @@
 				BZ01BZ01BZ01BZ01BZ01BZ02 /* WorkoutButaumzinhoStage.swift in Sources */,
 				BZ02BZ02BZ02BZ02BZ02BZ02 /* WorkoutInlineExerciseAction.swift in Sources */,
 				BZ03BZ03BZ03BZ03BZ03BZ02 /* WorkoutBensoleta.swift in Sources */,
+				BA110000000000000000BA03 /* CharacterSpeechBalloon.swift in Sources */,
+				D1A1000000000000000D1A03 /* BensoletaDial.swift in Sources */,
+				BE5500000000000000000102 /* BreakingNewsFacts.swift in Sources */,
+				BE5500000000000000000202 /* BreakingNewsKit.swift in Sources */,
+				BE5500000000000000000302 /* BreakingNewsTV.swift in Sources */,
+				BE5500000000000000000402 /* BreakingNewsMusic.swift in Sources */,
+				BE5500000000000000000502 /* BreakingNewsMarket.swift in Sources */,
+				BE5500000000000000000602 /* BreakingNewsScreen.swift in Sources */,
+				BE5500000000000000000702 /* BreakingNewsSelfie.swift in Sources */,
+				BE5500000000000000000802 /* BreakingNewsVideo.swift in Sources */,
 				04871A24F430ED8BD26963D7 /* RestTimerManager.swift in Sources */,
 				2A74AB792D4C0ECECCF1FEBE /* RoutineFormView.swift in Sources */,
 				D9DB4BA23C9D82FCE77D6E1C /* SettingsView.swift in Sources */,

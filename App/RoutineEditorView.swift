@@ -318,17 +318,6 @@ struct RoutineEditorView: View {
 
   private var saveBar: some View {
     RoutinePrimaryButton(title: "Save workout", systemImage: "checkmark", action: save)
-    .padding(.horizontal, 16)
-    .padding(.top, 12)
-    .padding(.bottom, 8)
-    .background {
-      LinearGradient(
-        colors: [RoutinePreviewView.screenBackground.opacity(0), RoutinePreviewView.screenBackground],
-        startPoint: .top,
-        endPoint: .init(x: 0.5, y: 0.35)
-      )
-      .ignoresSafeArea()
-    }
   }
 
   private func save() {

@@ -1,0 +1,45 @@
+BREAKING NEWS - DESENHOS
+
+Se quiser que o teu desenho entre direto no lugar do meu, mantem:
+- o mesmo tamanho em pixels do PNG
+- fundo transparente onde ja e transparente
+- nos animados, a figura na mesma posicao em todos os quadros
+
+ANIMADOS
+Cada pasta tem os quadros separados e a "tira", com todos lado a lado. O canvas usa a tira.
+Os quadros sao o mesmo desenho com o traco tremendo. O "piscando" aparece de vez em quando.
+
+1 TV
+  Fundo - porta da academia     2000 x 1116
+  Bensinho saindo               370 x 742 por quadro, 4 quadros
+  Reporter com microfone        830 x 1116 por quadro, 3 quadros
+
+2 Music
+  Bensinho de fone              1024 x 903 por quadro, 3 quadros
+  Capas                         vetor, quadradas
+
+3 Market
+  Corpos (3)                    936 x 1664 por quadro, 3 quadros
+  Cabeca do Bensinho            400 x 608 por quadro, 4 quadros
+  Fundo - prateleiras           858 x 1540
+  Cartaz da manchete            1110 x 534
+  Balanca                       396 x 420 (o ponteiro e feito no codigo)
+  Estrela ONLY TODAY            324 x 324
+  Logo SUPER                    384 x 228
+  Cupom com codigo de barras    1110 x 174
+  Porta de enrolar              780 x 1400
+
+  Os corpos vao sem cabeca de proposito: a cabeca entra por cima, em outra camada.
+  "So o corpo" vem sem fundo e sem a textura de giz, bom pra decalcar.
+  Os vetores tambem sao de antes da textura. No SVG do corpo, fundo, placa, corpo e toldo estao em grupos separados.
+
+4 Fora de uso
+  Versoes antigas que nao estao mais em nenhuma tela.
+
+TEXTOS
+Manchetes, numeros, SUPER BENSINHO, ONLY TODAY e graficos nao sao imagem: o codigo escreve por cima.
+A excecao e o texto da placa nos corpos (SKIPPED LEG DAY, PURE PROTEIN, ONE MORE REP), que faz parte do desenho.
+
+DE ONDE VEIO
+Fundo da TV, Bensinho, reporter, fone e fita sairam das tuas ilustracoes: eu separei em camadas e completei o que faltava.
+O resto do Market, as capas e o rosto de exemplo eu desenhei.

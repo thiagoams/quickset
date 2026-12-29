@@ -58,7 +58,7 @@ enum WorkoutLiveBridge {
     snap.restEndDate = countsDown ? start.addingTimeInterval(seconds) : nil
     snap.isResting = countsDown
     snap.isRestFinished = false
-    snap.recovery = followsHeart ? WorkoutLiveRecovery(stage: .started) : nil
+    snap.recovery = followsHeart ? WorkoutLiveRecovery(stage: .started, startedAt: Date()) : nil
     if countsDown { snap.rollRestCaption() }
     WorkoutLiveSnapshot.save(snap)
 

@@ -5,20 +5,24 @@ struct WatchRestCheer: Equatable {
   var id = 0
   var pose = CharacterArt.rest
   var line = CharacterSpeechLine.logSet
+  var startedAt = Date.distantPast
 
   /// How long he celebrates before he starts to recover too.
   static let duration: TimeInterval = 2.6
 
   static func next(after last: WatchRestCheer) -> WatchRestCheer {
-    WatchRestCheer(id: last.id + 1, pose: CharacterArt.nextRestPose(), line: CharacterSpeechLine.nextLogSetLine())
+    WatchRestCheer(id: last.id + 1, pose: CharacterArt.nextRestPose(), line: CharacterSpeechLine.nextLogSetLine(), startedAt: Date())
   }
+
+  /// Nothing once he is done, so coming back to this page does not play it again.
+  var remaining: TimeInterval { Self.duration - Date().timeIntervalSince(startedAt) }
 }
 
 /// Resting, with the next set always in sight. The screen takes the color of the heart
 /// rate zone. Counts down, or follows the heart when Intelligent Rest is on.
 struct WatchRestPage: View {
   enum Reading {
-    /// Seconds left. The crown changes them.
+    /// Seconds left.
     case countdown(Int)
     case heart(IntelligentRestRound)
   }
@@ -30,7 +34,6 @@ struct WatchRestPage: View {
   let next: ExerciseTemplate?
   let log: WatchWorkoutLog
   let isFront: Bool
-  var onAdjust: (Int) -> Void
   var onEndRest: () -> Void
 
   @EnvironmentObject private var hkManager: HealthKitManager
@@ -62,11 +65,11 @@ struct WatchRestPage: View {
       }
       // Bigger text would push the button off a screen that cannot scroll.
       .dynamicTypeSize(...DynamicTypeSize.xLarge)
-      .crownSteps(isActive: isFront && round == nil, onStep: onAdjust)
       .task(id: cheer.id) {
-        guard cheer.id > 0, characterEnabled else { return }
+        let remaining = cheer.remaining
+        guard remaining > 0, characterEnabled else { return }
         isCheering = true
-        try? await Task.sleep(for: .seconds(WatchRestCheer.duration))
+        try? await Task.sleep(for: .seconds(remaining))
         isCheering = false
       }
       .task(id: round?.id) {
@@ -97,7 +100,9 @@ struct WatchRestPage: View {
           WatchSetSquares(
             count: exercise.targetSets,
             completed: log.completed(exercise),
-            width: geo.size.width - 28
+            width: geo.size.width - 28,
+            lightsNext: false,
+            warmups: log.warmupSets(exercise)
           )
           .padding(.leading, 3)
         }
@@ -118,7 +123,7 @@ struct WatchRestPage: View {
 
         Spacer(minLength: 4)
 
-        actionButton(round == nil ? "Skip rest" : "Go now")
+        actionButton(round == nil ? "Skip rest" : "Go now", clock: round?.clock)
       }
       .padding(.horizontal, 7)
     }
@@ -134,13 +139,6 @@ struct WatchRestPage: View {
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Rest")
         .accessibilityValue("\(seconds) seconds")
-        .accessibilityAdjustableAction { direction in
-          switch direction {
-          case .increment: onAdjust(1)
-          case .decrement: onAdjust(-1)
-          @unknown default: break
-          }
-        }
     case .heart:
       let bpm = hkManager.heartRate?.safeDisplayInt(cap: 300).map(String.init) ?? "--"
       HStack(alignment: .top, spacing: 2) {
@@ -199,7 +197,7 @@ struct WatchRestPage: View {
   private func nextSet(_ alignment: HorizontalAlignment) -> some View {
     if let next {
       VStack(alignment: alignment, spacing: 0) {
-        Text(next.id == exercise?.id ? "Next · set \(log.completed(next) + 1) of \(next.targetSets)" : "Next · \(next.name)")
+        Text(nextTitle(next))
           .qsFont(12, weight: .heavy)
           .textCase(.uppercase)
           .lineLimit(1)
@@ -211,12 +209,20 @@ struct WatchRestPage: View {
     }
   }
 
-  private func actionButton(_ title: String) -> some View {
+  private func nextTitle(_ next: ExerciseTemplate) -> String {
+    guard next.id == exercise?.id else { return "Next · \(next.name)" }
+    if log.nextWarmup(next) != nil { return "Next · warmup" }
+    return "Next · set \(log.completed(next) + 1) of \(next.targetSets)"
+  }
+
+  /// `clock` is the time since Log Set: a reference, not a target.
+  private func actionButton(_ title: String, clock: ClosedRange<Date>? = nil) -> some View {
     QSGlassButton(
       title: title,
       tint: .white,
       ink: zone?.onWhiteFill ?? .black,
-      controlSize: .regular
+      controlSize: .regular,
+      clock: clock
     ) {
       guard Date().timeIntervalSince(openedAt) > 0.7 else { return }
       onEndRest()

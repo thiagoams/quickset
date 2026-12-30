@@ -23,7 +23,7 @@ struct WatchExerciseListPage: View {
           }
         }
         .padding(.horizontal, 7)
-        .padding(.bottom, 16)
+        .padding(.bottom, 20)
         .padding(.top, topInset)
         .clockShade()
       }

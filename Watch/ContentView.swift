@@ -1,8 +1,8 @@
 import HealthKit
 import SwiftUI
+import UserNotifications
 
 struct ContentView: View {
-  @AppStorage(AppPreferenceKey.onboardingCompleted) private var onboardingCompleted = false
   @State private var watchStore = WatchStore()
   @StateObject private var hkManager = HealthKitManager()
   /// Coupon of the workout that just ended with every set done.
@@ -10,22 +10,6 @@ struct ContentView: View {
   @State private var celebrateWeekMark = false
 
   var body: some View {
-    Group {
-      if onboardingCompleted {
-        mainApp
-      } else {
-        WatchOnboardingView {
-          onboardingCompleted = true
-          Task {
-            await hkManager.requestAuthorization()
-            await WatchPermissions.requestNotifications()
-          }
-        }
-      }
-    }
-  }
-
-  private var mainApp: some View {
     NavigationStack {
       if let finishStats {
         WorkoutFinishCelebrationView(stats: finishStats, onDone: { self.finishStats = nil })
@@ -77,7 +61,16 @@ struct ContentView: View {
       }
       WatchSyncService.shared.bind(store: watchStore)
       WatchSyncService.shared.activate()
+      await requestPermissions()
     }
+  }
+
+  /// Over Home, the first time the app opens. After that the system asks nothing.
+  private func requestPermissions() async {
+    await hkManager.requestAuthorization()
+    // A workout from the iPhone may have opened the app, and could not read the heart yet.
+    if watchStore.workout != nil { hkManager.recoverActiveWorkoutIfNeeded(startsIfGone: true) }
+    _ = try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge])
   }
 
   private func startWorkout(_ routine: WorkoutRoutine) {

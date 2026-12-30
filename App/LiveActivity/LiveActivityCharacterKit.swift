@@ -70,12 +70,13 @@ struct LiveActivityGIFArt: View {
 }
 
 struct LiveActivityHPBar: View {
+  /// Sets done, 0...1. Shows what is left, like the bar in the workout.
   var progress: CGFloat
   var barHeight: CGFloat = 88
 
   private let inset: CGFloat = 3
   private let width: CGFloat = 18
-  private var clamped: CGFloat { min(1, max(0, progress)) }
+  private var clamped: CGFloat { 1 - min(1, max(0, progress)) }
 
   var body: some View {
     VStack(spacing: 4) {

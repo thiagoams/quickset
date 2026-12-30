@@ -13,6 +13,7 @@ struct WatchSessionView: View {
 
   @Environment(WatchStore.self) private var watchStore
   @Environment(\.scenePhase) private var scenePhase
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
   @EnvironmentObject private var hkManager: HealthKitManager
   @AppStorage(AppPreferenceKey.intelligentRestEnabled) private var intelligentRestEnabled = false
 
@@ -26,11 +27,17 @@ struct WatchSessionView: View {
   @State private var restTimer = RestTimerManager()
   /// Exercise of the set that is resting. Nil for a loose rest started on the iPhone.
   @State private var restingExerciseId: UUID?
-  /// Exercise whose page shows the rest. The crown still goes to the others meanwhile.
+  /// Exercise the rest screen is about. Also set for a loose rest.
   @State private var restPage: UUID?
   /// The rest on screen while the heart decides: recovering, then "Time to lift".
   @State private var intelligentRound: IntelligentRestRound?
   @State private var cheer = WatchRestCheer()
+  @State private var crownTurn = WatchCrownTurn()
+  /// Moments that already had the hint about the numbers.
+  @State private var hinted: Set<HintMoment> = []
+  /// The exercise left a moment ago by hand, with nothing logged since.
+  @State private var left: (exercise: UUID, log: WatchWorkoutLog, at: Date)?
+  @State private var cameBack = false
 
   @State private var workoutScene = CharacterArt.randomWorkoutScene()
 
@@ -63,9 +70,51 @@ struct WatchSessionView: View {
 
   // MARK: - Screens
 
+  private enum HintMoment: Hashable {
+    /// Before the first set, and again in the one after it.
+    case first, second
+    /// Turned the crown for a number, got another exercise and came straight back.
+    case missed
+  }
+
+  private var hintMoment: HintMoment? {
+    guard !NumberHint.shared.isLearned, scenePhase == .active, page == .exercise, !isResting, editing == nil,
+      let currentExercise, !log.isDone(currentExercise)
+    else { return nil }
+    if cameBack { return .missed }
+    let logged = log.totalSets + routine.exercises.reduce(0) { $0 + log.warmupSets($1).count(where: \.isDone) }
+    return logged == 0 ? .first : logged == 1 ? .second : nil
+  }
+
+  private func hint(at moment: HintMoment?) async {
+    guard let moment, !hinted.contains(moment) else { return }
+    try? await Task.sleep(for: .seconds(moment == .missed ? 0.6 : 2))
+    guard !Task.isCancelled else { return }
+    hinted.insert(moment)
+    // It says the same and more.
+    if moment == .missed { hinted.insert(.first) }
+    await NumberHint.shared.show(
+      moment == .missed ? "TAP KG, THEN TURN" : "TAP KG",
+      in: workout.id,
+      reduceMotion: reduceMotion
+    )
+    if moment == .missed { cameBack = false }
+  }
+
+  /// The crown changes exercises until a number is tapped, which is easy to get wrong.
+  private func noteMove(from old: UUID?, to new: UUID?) {
+    if let left, left.exercise == new, left.log == log, Date().timeIntervalSince(left.at) < 4 {
+      cameBack = !hinted.contains(.missed)
+      self.left = nil
+    } else {
+      cameBack = false
+      left = old.map { ($0, log, Date()) }
+    }
+  }
+
   private var isComplete: Bool { log.isComplete(routine) }
   private var isResting: Bool { restTimer.isActive || intelligentRound != nil }
-  private var showsRest: Bool { isResting && page == .exercise && current == restPage && !isComplete }
+  private var showsRest: Bool { isResting && page == .exercise && !isComplete }
 
   private var currentExercise: ExerciseTemplate? {
     exercise(current) ?? routine.exercises.first
@@ -85,14 +134,21 @@ struct WatchSessionView: View {
           exercisePage.tag(Page.exercise)
           listPage.tag(Page.list)
         }
-        // The system's dots are always white, and vanish over the lighter zones.
+        // The system's dots are always white, and vanish over the lighter zones and the button.
         .tabViewStyle(.page(indexDisplayMode: .never))
         .overlay(alignment: .bottom) {
           WatchPageDots(
             count: 3,
-            index: page == .controls ? 0 : page == .exercise ? 1 : 2,
-            ink: showsRest && restScheme == .light ? .black : .white
+            index: page == .controls ? 0 : page == .exercise ? 1 : 2
           )
+        }
+        // Nothing to scroll while resting, so the crown goes sideways. The list needs it.
+        .background {
+          if isResting, page != .list {
+            Color.clear
+              .crownSteps(onStep: turnPage)
+              .accessibilityHidden(true)
+          }
         }
       }
     }
@@ -113,7 +169,11 @@ struct WatchSessionView: View {
     }
     .onChange(of: log) { _, log in watchStore.saveProgress(log) }
     .onChange(of: page) { _, _ in editing = nil }
-    .onChange(of: current) { _, _ in editing = nil }
+    .onChange(of: current) { old, new in
+      editing = nil
+      noteMove(from: old, to: new)
+    }
+    .task(id: hintMoment) { await hint(at: hintMoment) }
     .onChange(of: scenePhase) { _, phase in
       if phase == .active { restTimer.checkOnForeground() }
     }
@@ -148,17 +208,17 @@ struct WatchSessionView: View {
     .task { await prewarmCharacterGIFs([CharacterArt.home, CharacterArt.resting] + CharacterArt.restPoses) }
   }
 
-  /// Beside the clock: undo while resting or done, "1 of 5" while lifting.
+  /// Beside the clock: the name of the routine. No undo while resting: in that corner it reads as a back
+  /// button, and Controls has one. The finish page has no Controls to go to.
   @ViewBuilder
   private var corner: some View {
-    if showsRest || isComplete {
-      if !log.isEmpty, intelligentRound?.stage != .done {
-        WatchUndoButton(ink: showsRest && restScheme == .light ? .black : .white, action: undoLastSet)
-      }
-    } else if page == .exercise,
-      let index = routine.exercises.firstIndex(where: { $0.id == currentExercise?.id })
-    {
-      WatchCornerLabel(text: "\(index + 1) of \(routine.exercises.count)")
+    if isComplete {
+      if !log.isEmpty { WatchUndoButton(action: undoLastSet) }
+    } else if page == .exercise {
+      WatchCornerLabel(
+        text: routine.name,
+        ink: showsRest ? (restScheme == .light ? .black : .white) : .white.opacity(0.65)
+      )
     }
   }
 
@@ -187,41 +247,37 @@ struct WatchSessionView: View {
     )
   }
 
-  /// One page per exercise: the crown, or a swipe up or down, goes through them. The one
-  /// that is resting shows its rest.
+  @ViewBuilder
   private var exercisePage: some View {
-    TabView(selection: $current) {
-      ForEach(routine.exercises) { exercise in
-        let isFront = page == .exercise && currentExercise?.id == exercise.id
-        Group {
-          if isResting, restPage == exercise.id {
-            WatchRestPage(
-              reading: intelligentRound.map(WatchRestPage.Reading.heart)
-                ?? .countdown(max(0, Int(restTimer.timeRemaining.rounded(.up)))),
-              cheer: cheer,
-              exercise: exercise,
-              next: exerciseAfterRest,
-              log: log,
-              isFront: isFront,
-              onEndRest: skipRest
-            )
-          } else {
-            WatchSetPage(
-              exercise: exercise,
-              log: log,
-              isFront: isFront,
-              editing: $editing,
-              onStep: { number, steps in change(number, of: exercise, by: steps) },
-              onLogSet: { logSet(exercise) },
-              onNextExercise: { show(log.next(after: exercise, in: routine)) }
-            )
-          }
+    if isResting {
+      WatchRestPage(
+        reading: intelligentRound.map(WatchRestPage.Reading.heart)
+          ?? .countdown(max(0, Int(restTimer.timeRemaining.rounded(.up)))),
+        cheer: cheer,
+        exercise: exercise(restPage) ?? currentExercise,
+        next: exerciseAfterRest,
+        log: log,
+        isFront: page == .exercise,
+        onEndRest: skipRest
+      )
+    } else {
+      // One page per exercise: the crown, or a swipe up or down, goes through them.
+      TabView(selection: $current) {
+        ForEach(routine.exercises) { exercise in
+          WatchSetPage(
+            exercise: exercise,
+            log: log,
+            isFront: page == .exercise && currentExercise?.id == exercise.id,
+            editing: $editing,
+            onStep: { number, steps in change(number, of: exercise, by: steps) },
+            onLogSet: { logSet(exercise) },
+            onNextExercise: { show(log.next(after: exercise, in: routine)) }
+          )
+          .tag(Optional(exercise.id))
         }
-        .tag(Optional(exercise.id))
       }
+      .tabViewStyle(.verticalPage)
     }
-    .tabViewStyle(.verticalPage)
-    .scrollIndicators(showsRest ? .hidden : .automatic)
   }
 
   // MARK: - Moving around
@@ -233,6 +289,14 @@ struct WatchSessionView: View {
   private func show(_ exercise: ExerciseTemplate?) {
     page = .exercise
     if let exercise { current = exercise.id }
+  }
+
+  /// Down goes right and up goes left, one page at a time.
+  private func turnPage(by steps: Int) {
+    guard let direction = crownTurn.page(for: steps) else { return }
+    let pages: [Page] = [.controls, .exercise, .list]
+    guard let index = pages.firstIndex(of: page), pages.indices.contains(index + direction) else { return }
+    withAnimation { page = pages[index + direction] }
   }
 
   /// Straight to an exercise from the list. Whoever picks one is done resting.
@@ -259,6 +323,7 @@ struct WatchSessionView: View {
     case .reps: log.changeReps(of: exercise, by: steps)
     case .weight: log.changeWeight(of: exercise, by: steps)
     }
+    NumberHint.shared.learn()
     numbersChange = Date()
   }
 
@@ -307,13 +372,14 @@ struct WatchSessionView: View {
   private func logWarmup(_ warmup: WarmupSet, of exercise: ExerciseTemplate) {
     log.logWarmup(warmup, of: exercise)
     playHaptic(.click)
-    guard exercise.restSeconds > 0 else {
+    let rest = warmup.restSeconds ?? exercise.restSeconds
+    guard rest > 0 else {
       goStraight(to: exercise)
       return
     }
     current = exercise.id
     cheer = .next(after: cheer)
-    startCountdown(for: exercise, seconds: TimeInterval(exercise.restSeconds))
+    startCountdown(for: exercise, seconds: TimeInterval(rest))
   }
 
   private func goStraight(to next: ExerciseTemplate?) {
@@ -374,13 +440,12 @@ struct WatchSessionView: View {
     pushSession()
   }
 
-  /// Leaves the list, the controls and the other exercises alone. Whoever is there could be
-  /// about to tap something, and would log a set instead.
+  /// Leaves the list and the controls alone. Whoever is there could be about to tap
+  /// something, and would log a set instead.
   private func moveToNextSet() {
     let next = exerciseAfterRest
-    let isAway = current != restPage
     clearRest()
-    if let next, !isAway { current = next.id }
+    if let next { current = next.id }
   }
 
   private func clearRest() {

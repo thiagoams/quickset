@@ -3,7 +3,7 @@ import UIKit
 
 // MARK: - State
 
-enum NewsCardKind: Int, CaseIterable, Identifiable {
+enum NewsCardKind: Int, CaseIterable, Identifiable, Codable {
   case market, music, tv
 
   var id: Int { rawValue }

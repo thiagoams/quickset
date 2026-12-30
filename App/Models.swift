@@ -30,6 +30,27 @@ struct ExerciseTemplate: Codable, Identifiable, Hashable {
   var setTargets: [SetTarget]? = nil
   /// Reminder written during a workout. Optional so old persisted/synced JSON keeps decoding.
   var note: String? = nil
+  /// Warmups the routine asks for, before the sets. They never count as sets.
+  /// Optional so old persisted/synced JSON keeps decoding.
+  var warmups: [WarmupPlan]? = nil
+}
+
+/// Equal warmup sets of a routine.
+struct WarmupPlan: Codable, Hashable {
+  static let maximum = 2
+
+  var sets: Int = 1
+  var reps: Int
+  /// Follows the weight of the first set. Nil once the warmup has a weight of its own.
+  var percent: Int?
+  /// Used without a percentage.
+  var weightKg: Double = 0
+  var restSeconds: Int = 60
+
+  func weightKg(of working: Double, step: Double) -> Double {
+    guard let percent else { return weightKg }
+    return (working * Double(percent) / 100 / step).rounded() * step
+  }
 }
 
 /// What one set of an exercise asks for.
@@ -89,6 +110,55 @@ extension ExerciseTemplate {
         restSeconds: planned.restSeconds
       )
     }
+  }
+}
+
+// MARK: - Warmups
+
+extension ExerciseTemplate {
+  /// The warmups of the plan as sets to do. Their ids come from the exercise, so the iPhone
+  /// and the Watch call each one the same without having talked. `step` is what the weight
+  /// is rounded to, in kg.
+  func plannedWarmups(step: Double = 2.5) -> [WarmupSet] {
+    var sets: [WarmupSet] = []
+    for warmup in warmups ?? [] {
+      for _ in 0..<max(0, warmup.sets) {
+        sets.append(WarmupSet(
+          id: warmupID(sets.count),
+          reps: warmup.reps,
+          weightKg: warmup.weightKg(of: targetWeightKg, step: step),
+          isDone: false,
+          restSeconds: warmup.restSeconds
+        ))
+      }
+    }
+    return sets
+  }
+
+  private func warmupID(_ index: Int) -> UUID {
+    var bytes = id.uuid
+    bytes.14 ^= 0xA5
+    bytes.15 = bytes.15 &+ UInt8(truncatingIfNeeded: index + 1)
+    return UUID(uuid: bytes)
+  }
+
+  /// Next time opens with the warmups as they were lifted. One whose weight was not
+  /// changed by hand keeps following the first set.
+  mutating func keepWarmups(of logged: [SetEntry]) {
+    guard var plans = warmups else { return }
+    let ids = plannedWarmups().map(\.id)
+    var index = 0
+    for position in plans.indices {
+      for _ in 0..<max(0, plans[position].sets) {
+        defer { index += 1 }
+        guard let entry = logged.last(where: { $0.id == ids[index] }) else { continue }
+        plans[position].reps = entry.reps
+        guard plans[position].percent == nil || entry.hasOwnWeight == true else { continue }
+        plans[position].percent = nil
+        plans[position].weightKg = entry.weightKg
+      }
+    }
+    warmups = plans
   }
 }
 
@@ -276,6 +346,8 @@ struct SetEntry: Codable, Identifiable, Equatable {
   var timestamp: Date = Date()
   /// Nil is a regular working set, preserving compatibility with existing saves.
   var kind: SetEntryKind? = nil
+  /// A warmup whose weight was changed by hand, away from the one the routine worked out.
+  var hasOwnWeight: Bool? = nil
 }
 
 enum SetEntryKind: String, Codable {
@@ -291,12 +363,16 @@ struct SetNumbers: Codable, Equatable {
   var changedAt: Date
 }
 
-/// One warmup set. Not part of the plan: it is added on the iPhone during the workout.
+/// One warmup set of a workout, planned in the routine or added on the iPhone on the way.
 struct WarmupSet: Codable, Equatable, Identifiable {
   var id: UUID
   var reps: Int
   var weightKg: Double
   var isDone: Bool
+  /// Nil from builds where a warmup rested as long as the first set.
+  var restSeconds: Int? = nil
+  /// Its weight was changed by hand during the workout.
+  var hasOwnWeight: Bool? = nil
 }
 
 /// The warmups of an exercise, as one device shows them. The last change wins.
@@ -333,7 +409,8 @@ struct SessionSyncPayload: Codable, Equatable {
   /// Exercises whose numbers were changed by hand, so the next set is the same on both
   /// devices before anyone logs it.
   var setNumbers: [UUID: SetNumbers]?
-  /// Exercises that had warmups added, changed or logged. The counts above leave them out.
+  /// Exercises that had warmups added, changed or logged. The others still have the ones of
+  /// the routine. The counts above leave them out.
   var warmups: [UUID: WarmupList]?
 
   /// Rest left by now: the message took a while to get here, and the rest went on

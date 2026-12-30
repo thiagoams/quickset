@@ -1176,133 +1176,220 @@ struct SessionLiveStats: View {
   }
 }
 
+/// HP left in the workout: full at the start, one step lower with every set. The liquid
+/// sloshes when it drops, and the last set lights up the whole bar twice before it runs dry.
 struct SessionHPBar: View {
-  /// Filled HP, 0...1 — climbs as sets are logged.
+  /// Sets done, 0...1.
   var progress: CGFloat
   var barHeight: CGFloat = 118
   var barWidth: CGFloat = FocusedWorkoutChrome.hpBarWidth
 
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
-  @State private var pop: CGFloat = 1
-  @State private var burst = false
-  @State private var glowPulse = false
+  @State private var drain: SessionHPDrain?
+  /// Only while something moves. A still bar costs nothing during the rest of the workout.
+  @State private var isMoving = false
 
-  private let inset = FocusedWorkoutChrome.hpBarInset
-  private var clamped: CGFloat { min(1, max(0, progress)) }
-  private var isFull: Bool { clamped >= 0.999 }
-  private var isNear: Bool { clamped >= 0.75 && !isFull }
+  private var left: CGFloat { 1 - min(1, max(0, progress)) }
 
   var body: some View {
     VStack(spacing: 6) {
-      GeometryReader { geo in
-        let innerW = max(0, geo.size.width - inset * 2)
-        let innerMaxH = max(0, geo.size.height - inset * 2)
-        let fillH = innerMaxH * clamped
-        let track = RoundedRectangle(cornerRadius: 5, style: .continuous)
-        let chip = RoundedRectangle(cornerRadius: 2.5, style: .continuous)
-
-        ZStack(alignment: .bottom) {
-          track.fill(Color.black)
-
-          if clamped > 0.001 {
-            chip
-              .fill(Color.brandYellow)
-              .overlay {
-                chip.fill(
-                  LinearGradient(
-                    colors: [.white.opacity(0.5), .clear, .black.opacity(0.12)],
-                    startPoint: .top,
-                    endPoint: .bottom
-                  )
-                )
-              }
-              .overlay(alignment: .top) {
-                Rectangle()
-                  .fill(.white)
-                  .frame(height: (isNear || isFull || burst) ? 5 : 2)
-                  .opacity((isNear || isFull || burst) ? 0.95 : 0.4)
-                  .blur(radius: (isNear || isFull || burst) ? 1.5 : 0)
-              }
-              .overlay {
-                chip.fill(.white)
-                  .opacity(burst && !glowPulse ? 0.55 : (glowPulse ? (isFull ? 0.4 : 0.22) : 0))
-              }
-              .clipShape(chip)
-              .frame(width: innerW, height: fillH)
-              .padding(.horizontal, inset)
-              .padding(.bottom, inset)
-          }
-        }
-        .clipShape(track)
+      TimelineView(.animation(paused: !isMoving)) { timeline in
+        // A bar at rest is drawn as if its last move was long over.
+        let time = isMoving ? max(0, timeline.date.timeIntervalSince(drain?.start ?? timeline.date)) : 60
+        SessionHPLiquid(drain: drain ?? SessionHPDrain(from: left, to: left), time: time, reduceMotion: reduceMotion)
       }
       .frame(width: barWidth, height: barHeight)
-      .scaleEffect(pop * (isFull && glowPulse ? 1.1 : 1))
-      .shadow(
-        color: Color.brandYellow.opacity(glowPulse ? (isFull ? 0.95 : 0.7) : (burst ? 0.9 : 0)),
-        radius: glowPulse ? (isFull ? 16 : 10) : (burst ? 18 : 0)
-      )
-      .animation(.spring(response: 0.5, dampingFraction: 0.8), value: clamped)
 
       Text("HP")
         .qsFont(11, weight: .black)
         .tracking(0.8)
         .foregroundStyle(.white)
-        .scaleEffect(pop > 1 || (isFull && glowPulse) ? 1.12 : 1)
     }
-    .onAppear {
-      if isNear || isFull { startPulse() }
+    .onChange(of: left) { old, new in
+      let now = Date.now
+      let isLastSet = new <= 0.001 && old > 0.001
+      // Two sets logged in a row: the second drop starts from where the liquid is.
+      let from = isMoving ? drain?.level(at: now.timeIntervalSince(drain?.start ?? now)) ?? old : old
+      drain = SessionHPDrain(from: from, to: new, start: now, isLastSet: isLastSet)
+      isMoving = true
+      if isLastSet { playLastSet() }
     }
-    .onChange(of: shouldPulse) { _, pulse in
-      if pulse { startPulse() } else { stopPulse() }
+    .task(id: drain?.start) {
+      guard let drain else { return }
+      try? await Task.sleep(for: .seconds(drain.duration))
+      guard !Task.isCancelled else { return }
+      isMoving = false
     }
-    .onChange(of: clamped) { old, new in
-      if new >= 0.999, old < 0.999 {
-        playComplete()
-      }
-    }
+    .accessibilityElement(children: .ignore)
+    .accessibilityLabel("HP")
+    .accessibilityValue("\(Int((left * 100).rounded())) percent")
   }
 
-  private var shouldPulse: Bool { isNear || isFull }
-
-  private func startPulse() {
-    guard !reduceMotion else {
-      glowPulse = true
-      return
-    }
-    withAnimation(.easeInOut(duration: 0.7).repeatForever(autoreverses: true)) {
-      glowPulse = true
-    }
-  }
-
-  private func stopPulse() {
-    withAnimation(.easeOut(duration: 0.25)) {
-      glowPulse = false
-    }
-  }
-
-  private func playComplete() {
-    glowPulse = false
+  private func playLastSet() {
     let hapticsOn = UserDefaults.standard.object(forKey: AppPreferenceKey.hapticsEnabled) as? Bool ?? true
-    if hapticsOn {
-      UINotificationFeedbackGenerator().notificationOccurred(.success)
-      UIImpactFeedbackGenerator(style: .heavy).impactOccurred(intensity: 1)
+    guard hapticsOn else { return }
+    UINotificationFeedbackGenerator().notificationOccurred(.success)
+    UIImpactFeedbackGenerator(style: .heavy).impactOccurred(intensity: 1)
+  }
+}
+
+/// One change of the HP bar, as a function of the seconds since it started.
+private struct SessionHPDrain: Equatable {
+  /// The two glows, one after the other. The bar runs dry when they end.
+  private static let firstGlow = 0.5
+  private static let glows = 1.15
+  private static let fade = 0.6
+
+  var from: CGFloat
+  var to: CGFloat
+  var start = Date.distantPast
+  var isLastSet = false
+
+  var duration: Double { isLastSet ? Self.glows + 3.5 : 3.5 }
+  private var isDrop: Bool { to < from }
+
+  /// Seconds since the liquid itself started to move.
+  private func flow(_ time: Double) -> Double { isLastSet ? time - Self.glows : time }
+
+  func level(at time: Double) -> CGFloat {
+    let t = flow(time)
+    guard t > 0 else { return from }
+    // A spring that goes a little past the new level and settles.
+    let wave = exp(-7.5 * t) * (cos(9.68 * t) + 0.775 * sin(9.68 * t))
+    return min(1, max(0, to + (from - to) * wave))
+  }
+
+  func slosh(at time: Double) -> Double {
+    let t = flow(time)
+    return t > 0 && from != to ? exp(-1.5 * t) * (isDrop ? 1 : 0.6) : 0
+  }
+
+  /// White line where the liquid was when the set was logged.
+  func flash(at time: Double) -> Double {
+    isDrop && !isLastSet ? max(0, 1 - time * 2.6) : 0
+  }
+
+  func glow(at time: Double) -> Double {
+    guard isLastSet else { return 0 }
+    if time < Self.firstGlow { return pow(sin(.pi * time / Self.firstGlow), 1.3) }
+    if time < Self.glows { return pow(sin(.pi * min(0.5, (time - Self.firstGlow) / 0.6)), 1.3) }
+    return max(0, 1 - (time - Self.glows) / Self.fade)
+  }
+
+  func isSecondGlow(at time: Double) -> Bool { time > Self.firstGlow }
+
+  /// 0...1 as the light goes up the bar, once per glow.
+  func sweep(at time: Double) -> Double {
+    time < Self.firstGlow ? time / Self.firstGlow : (time - Self.firstGlow) / 0.6
+  }
+}
+
+private struct SessionHPLiquid: View {
+  var drain: SessionHPDrain
+  var time: Double
+  var reduceMotion: Bool
+
+  private static let crest = Color(red: 1, green: 242 / 255, blue: 184 / 255)
+  private static let liquid = Gradient(stops: [
+    .init(color: Color(red: 1, green: 213 / 255, blue: 74 / 255), location: 0),
+    .init(color: .brandYellow, location: 0.35),
+    .init(color: Color(red: 221 / 255, green: 154 / 255, blue: 12 / 255), location: 1)
+  ])
+
+  var body: some View {
+    let glow = drain.glow(at: time)
+    let track = RoundedRectangle(cornerRadius: 5, style: .continuous)
+    ZStack {
+      track.fill(Color.brandYellow)
+      track.fill(.black.opacity(1 - glow * 0.75))
+      Canvas { context, size in draw(in: &context, size: size, glow: glow) }
     }
-    guard !reduceMotion else {
-      burst = true
-      startPulse()
-      return
+    .shadow(color: .brandYellow.opacity(glow), radius: drain.isSecondGlow(at: time) ? 9 : 6)
+    .shadow(color: .brandYellow.opacity(glow * 0.9), radius: drain.isSecondGlow(at: time) ? 21 : 14)
+  }
+
+  private func draw(in context: inout GraphicsContext, size: CGSize, glow: Double) {
+    let inset = FocusedWorkoutChrome.hpBarInset
+    let well = CGRect(origin: .zero, size: size).insetBy(dx: inset, dy: inset)
+    guard well.width > 0, well.height > 0 else { return }
+    context.clip(to: Path(roundedRect: well, cornerRadius: 2.5, style: .continuous))
+
+    let level = drain.level(at: time)
+    let top = well.maxY - well.height * level
+    if level > 0.002 {
+      drawLiquid(in: context, well: well, top: top, level: level)
     }
-    withAnimation(.spring(response: 0.22, dampingFraction: 0.42)) {
-      pop = 1.28
-      burst = true
-    }
-    Task { @MainActor in
-      try? await Task.sleep(for: .milliseconds(180))
-      withAnimation(.spring(response: 0.4, dampingFraction: 0.58)) {
-        pop = 1
+
+    if glow > 0 {
+      var light = context
+      light.opacity = min(1, glow * 1.3)
+      light.fill(Path(well), with: .color(.brandYellow))
+      if !reduceMotion {
+        let y = well.maxY + 30 - drain.sweep(at: time) * (well.height + 60)
+        light.fill(Path(well), with: .linearGradient(
+          Gradient(colors: [.white.opacity(0), .white, .white.opacity(0)]),
+          startPoint: CGPoint(x: well.midX, y: y - 34),
+          endPoint: CGPoint(x: well.midX, y: y + 34)
+        ))
       }
-      try? await Task.sleep(for: .milliseconds(120))
-      startPulse()
+      if drain.isSecondGlow(at: time) {
+        context.fill(Path(well), with: .color(.white.opacity(glow * 0.55)))
+      }
+    }
+
+    let flash = drain.flash(at: time)
+    if flash > 0 {
+      let line = CGRect(x: well.minX, y: top - 3, width: well.width, height: 8)
+      context.fill(Path(line), with: .color(.white.opacity(flash * 0.7)))
+    }
+  }
+
+  private func drawLiquid(in context: GraphicsContext, well: CGRect, top: CGFloat, level: CGFloat) {
+    let slosh = reduceMotion ? 0 : drain.slosh(at: time)
+    // The waves were drawn for a bar 18 pt wide inside.
+    let unit = well.width / 18
+
+    func surface(_ x: CGFloat) -> CGFloat {
+      let place = Double((x - well.minX) / unit)
+      let tilt = sin(time * 13.7) * 6 * (place / 9 - 1)
+      let ripple = sin(place * 0.3 + time * 10) * 2.4 + sin(place * 0.48 - time * 7) * 1.1
+      return top + CGFloat((tilt + ripple) * slosh) * unit
+    }
+
+    func body(lowered: CGFloat) -> Path {
+      Path { path in
+        path.move(to: CGPoint(x: well.minX, y: well.maxY))
+        for x in stride(from: well.minX, through: well.maxX, by: well.width / 18) {
+          path.addLine(to: CGPoint(x: x, y: surface(x) + lowered))
+        }
+        path.addLine(to: CGPoint(x: well.maxX, y: well.maxY))
+        path.closeSubpath()
+      }
+    }
+
+    context.fill(body(lowered: 0), with: .color(Self.crest))
+    let liquid = body(lowered: 2)
+    context.fill(liquid, with: .linearGradient(
+      Self.liquid,
+      startPoint: CGPoint(x: well.midX, y: top),
+      endPoint: CGPoint(x: well.midX, y: well.maxY)
+    ))
+
+    var inside = context
+    inside.clip(to: liquid)
+    let shine = CGRect(x: well.minX + 2.4 * unit, y: top + 8, width: 2 * unit, height: max(0, well.maxY - top - 14))
+    inside.fill(Path(roundedRect: shine, cornerRadius: unit), with: .color(.white.opacity(0.33)))
+
+    guard slosh > 0.01 else { return }
+    // Bubbles come up with the splash and are gone when it settles.
+    for index in 0..<6 {
+      let n = Double(index)
+      let rise = (time * (0.25 + n * 0.05) + n * 0.37).truncatingRemainder(dividingBy: 1)
+      let radius = CGFloat(0.7 + (n * 0.45).truncatingRemainder(dividingBy: 1.35)) * unit
+      let x = well.minX + CGFloat(3 + (n * 7.3).truncatingRemainder(dividingBy: 12)) * unit
+      let y = well.maxY - CGFloat(rise) * well.height * level
+      let bubble = CGRect(x: x - radius, y: y - radius, width: radius * 2, height: radius * 2)
+      inside.fill(Path(ellipseIn: bubble), with: .color(.white.opacity(0.5 * min(1, slosh * 2))))
     }
   }
 }

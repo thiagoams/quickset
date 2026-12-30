@@ -167,6 +167,36 @@ do {
 }
 
 do {
+  var squat = exercise("Squat", kg: 60)
+  squat.warmups = [WarmupPlan(reps: 8, percent: 60), WarmupPlan(reps: 5, percent: 80, restSeconds: 45)]
+  var log = WatchWorkoutLog()
+  check("The warmups of the routine are there from the start", log.warmupSets(squat).map(\.weightKg) == [35, 47.5])
+  check("Same warmups, same ids on both devices", squat.plannedWarmups().map(\.id) == squat.plannedWarmups(step: 2.268).map(\.id))
+  check("Each with an id of its own", Set(squat.plannedWarmups().map(\.id) + [squat.id]).count == 3)
+  check("Untouched, there is nothing to tell the iPhone", !log.isAhead(of: [:], warmups: [:]))
+  log.changeWeight(of: squat, by: 1)
+  check("The crown changes the first one only", log.warmupSets(squat).map(\.weightKg) == [37.5, 47.5])
+  log.logWarmup(log.nextWarmup(squat)!, of: squat)
+  check("The second comes next, with its own rest", log.nextTarget(squat) == SetTarget(reps: 5, weightKg: 47.5, restSeconds: 45))
+  check("Undo brings the first back", log.undoLast() == squat.id && log.nextTarget(squat).weightKg == 37.5)
+
+  let ids = squat.plannedWarmups().map(\.id)
+  func entry(_ id: UUID, _ kg: Double, own: Bool? = nil) -> SetEntry {
+    SetEntry(id: id, exerciseId: squat.id, exerciseName: "Squat", setNumber: 1, reps: 6, weightKg: kg, kind: .warmup, hasOwnWeight: own)
+  }
+  check("The iPhone hears it was by hand", log.warmupSets(squat).map(\.hasOwnWeight) == [true, nil])
+  var next = squat
+  next.targetWeightKg = 65
+  next.keepWarmups(of: [entry(ids[0], 35), entry(ids[1], 50, own: true)])
+  check("Done as planned, then the weight went up: it still follows", next.warmups?[0].percent == 60 && next.warmups?[0].reps == 6)
+  check("Done with another weight, it keeps that weight", next.warmups?[1].percent == nil && next.warmups?[1].weightKg == 50)
+  next.targetWeightKg = 80
+  check("The weight goes up and only the first follows", next.plannedWarmups().map(\.weightKg) == [47.5, 50])
+  let old = try JSONDecoder().decode(ExerciseTemplate.self, from: JSONEncoder().encode(bench))
+  check("A routine without warmups still opens", old == bench && old.plannedWarmups().isEmpty)
+}
+
+do {
   let now = Date()
   func rest(_ left: TimeInterval?, sent ago: TimeInterval?) -> TimeInterval? {
     SessionSyncPayload(routineId: routine.id, completedByExercise: [:], restRemaining: left, sentAt: ago.map { now - $0 })

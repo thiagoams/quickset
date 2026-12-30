@@ -1,20 +1,39 @@
 import SwiftUI
 import UIKit
 
-// The number is the crown. Tap reps, weight or rest and it grows into a small drum, then
-// drag up for more and down for less. Same idea as turning the crown on the Watch.
+// The number is the crown. Tap reps, weight or rest and it grows in its place into a small
+// drum, then drag up for more and down for less. Done, at the bottom, puts it away.
 
-/// A number of the workout that can be opened and turned.
+/// A number that can be opened and turned, in the workout or in the routine editor.
 enum BensoletaNumber: Hashable {
   case reps(BensoletaSet.ID)
   case weight(BensoletaSet.ID)
   case rest(BensoletaSet.ID)
   /// The rest that is running.
   case countdown
+  /// A number of the routine editor, by line of sets.
+  case planned(line: UUID, RoutineField)
+
+  /// The set of the workout it belongs to.
+  var set: BensoletaSet.ID? {
+    switch self {
+    case let .reps(id), let .weight(id), let .rest(id): return id
+    case .countdown, .planned: return nil
+    }
+  }
+}
+
+enum RoutineField: CaseIterable {
+  case sets, reps, weight, rest
 }
 
 /// What the drum needs to turn one number.
 struct BensoletaDialSource {
+  /// What the keyboard can write in it.
+  enum Typing {
+    case none, whole, decimal
+  }
+
   let number: BensoletaNumber
   let name: String
   var unit = ""
@@ -23,6 +42,7 @@ struct BensoletaDialSource {
   let value: () -> Double
   /// The value moves by itself while the drum is open, like a countdown.
   var isLive = false
+  var typing = Typing.none
   let text: (Double) -> String
   let write: (Double) -> Void
 
@@ -36,14 +56,19 @@ final class BensoletaDial {
   /// How far the finger goes for one step, in points.
   private static let travel = 30.0
   /// Movement under this is a tap.
-  static let slack = 5.0
+  nonisolated static let slack = 5.0
 
   private(set) var source: BensoletaDialSource?
   private var position = 0.0
   private var notch = 0.0
   /// The number as it was when it opened. Each step counts from here.
   private var base = 0.0
+  private var opening = 0.0
+  /// The number is being typed instead of turned.
+  var isTyping = false
 
+  /// When the finger last let go after turning. That lift is not a tap.
+  @ObservationIgnored private var turnedAt = Date.distantPast
   @ObservationIgnored private var grab: (from: Double, slack: Double?)?
   @ObservationIgnored private var isPastEnd = false
   @ObservationIgnored private var ticker: FrameTicker?
@@ -56,11 +81,22 @@ final class BensoletaDial {
   /// How far the drum is from the value it shows, in steps.
   var turned: Double { position - notch }
 
+  /// The number on screen, once it is not the one it opened with.
+  var changed: Double? {
+    guard let source, !source.isLive else { return nil }
+    let now = current(source)
+    return now == opening ? nil : now
+  }
+
+  var justTurned: Bool { Date.now.timeIntervalSince(turnedAt) < 0.15 }
+
   func open(_ next: BensoletaDialSource) {
     stop()
     position = 0
     notch = 0
     base = next.value()
+    opening = base
+    isTyping = false
     grab = nil
     isPastEnd = false
     source = next
@@ -72,7 +108,20 @@ final class BensoletaDial {
     guard source != nil else { return }
     stop()
     grab = nil
+    isTyping = false
     source = nil
+  }
+
+  /// A number typed on the keyboard. The drum goes on from it.
+  func type(_ value: Double) {
+    guard let source else { return }
+    stop()
+    grab = nil
+    position = 0
+    notch = 0
+    base = source.clamped(source.typing == .whole ? value.rounded() : value)
+    source.write(base)
+    NumberHint.shared.learn()
   }
 
   /// The value `steps` away from the one in the middle. Nil past the ends.
@@ -105,8 +154,9 @@ final class BensoletaDial {
 
   // MARK: Finger
 
-  /// `up` is how far the finger went up since it touched, in points.
-  func drag(up: Double) {
+  /// `up` is how far the finger went up since it touched, in points. A gesture that has
+  /// already told a drag from a tap passes no slack.
+  func drag(up: Double, slack: Double = BensoletaDial.slack) {
     guard let source else { return }
     if grab == nil {
       stop()
@@ -115,9 +165,10 @@ final class BensoletaDial {
     }
     guard var held = grab else { return }
     if held.slack == nil {
-      guard abs(up) >= Self.slack else { return }
-      held.slack = up > 0 ? Self.slack : -Self.slack
+      guard abs(up) >= slack else { return }
+      held.slack = up > 0 ? slack : -slack
       grab = held
+      isTyping = false
     }
     let next = held.from + (up - (held.slack ?? 0)) / Self.travel
     let ends = ends(source)
@@ -134,6 +185,7 @@ final class BensoletaDial {
     guard let held = grab, let source else { return true }
     grab = nil
     guard held.slack != nil else { return false }
+    turnedAt = .now
     let speed = speedUp / Self.travel
     // Only a real flick runs on, and never more than 3 steps: nobody wants 20 kg extra by accident.
     let extra = abs(speed) < 9 ? 0 : min(max(speed * 0.08, -3), 3)
@@ -156,6 +208,14 @@ final class BensoletaDial {
     notch = place
     source.write(value)
     play(click)
+    // The countdown is dragged without opening it, so it teaches nothing about the others.
+    if source.number != .countdown { NumberHint.shared.learn() }
+  }
+
+  /// A small jump that goes nowhere, to show that the drum turns.
+  func hop() {
+    guard source != nil, grab == nil, ticker == nil, !isTyping, !UIAccessibility.isReduceMotionEnabled else { return }
+    land(on: notch, speed: 13)
   }
 
   private func play(_ impact: UIImpactFeedbackGenerator) {
@@ -224,6 +284,8 @@ struct BensoletaDialAnchors: PreferenceKey {
   struct Value {
     var numbers: [BensoletaNumber: (bounds: Anchor<CGRect>, source: BensoletaDialSource)] = [:]
     var window: Anchor<CGRect>?
+    /// Where the bar with Done goes.
+    var bar: Anchor<CGRect>?
   }
 
   static var defaultValue: Value { Value() }
@@ -232,6 +294,7 @@ struct BensoletaDialAnchors: PreferenceKey {
     let next = nextValue()
     value.numbers.merge(next.numbers) { $1 }
     value.window = next.window ?? value.window
+    value.bar = next.bar ?? value.bar
   }
 }
 
@@ -255,47 +318,103 @@ extension View {
     // Adds to what the numbers inside have set, instead of taking its place.
     transformAnchorPreference(key: BensoletaDialAnchors.self, value: .bounds) { $0.window = $1 }
   }
+
+  /// The bar with Done takes this place while a number is open.
+  func dialBar() -> some View {
+    transformAnchorPreference(key: BensoletaDialAnchors.self, value: .bounds) { $0.bar = $1 }
+  }
 }
 
+/// The same number for the sets still to do.
+struct BensoletaSpread {
+  let text: String
+  let action: () -> Void
+}
+
+/// What an open number needs around it in the workout: the area that turns it, the bar with
+/// Done and the drum of the countdown, which has no row to grow in.
 struct BensoletaDialOverlay: View {
   static let space = "bensoleta"
 
   var dial: BensoletaDial
   var anchors: BensoletaDialAnchors.Value
+  var spread: BensoletaSpread?
+  /// How the rest is going, for the bar.
+  var restNote: () -> String?
 
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
   @GestureState private var isHeld = false
+  @State private var keyboardTop = CGFloat.infinity
 
   var body: some View {
     GeometryReader { screen in
-      if let source = dial.source, let number = anchors.numbers[source.number].map({ screen[$0.bounds] }) {
-        let width = BensoletaDrum.width(of: source)
+      if let source = dial.source, let bar = anchors.bar.map({ screen[$0] }) {
         let window = anchors.window.map { screen[$0] } ?? .zero
+        // The screen does not move for the keyboard. Only the bar and its pill do.
+        let lift = min(0, keyboardTop - 8 - bar.maxY)
         ZStack(alignment: .topLeading) {
-          Color.black.opacity(0.55)
-            .clipShape(.rect(topLeadingRadius: BensoletaMetrics.corner, topTrailingRadius: BensoletaMetrics.corner))
+          Color.clear
             .frame(width: window.width, height: window.height)
             .contentShape(.rect)
             .gesture(turning(screen))
             .offset(x: window.minX, y: window.minY)
-            .transition(.opacity)
-          BensoletaDrum(source: source, values: (-3...3).map(dial.value(at:)), turned: dial.turned)
-            .contentShape(.rect)
-            .gesture(turning(nil))
-            .position(
-              x: min(max(number.midX, width / 2 + 8), screen.size.width - width / 2 - 8),
-              y: min(max(number.midY, BensoletaDrum.height / 2 + 8), screen.size.height - BensoletaDrum.height / 2 - 12)
+            .accessibilityHidden(true)
+          if source.number == .countdown {
+            BensoletaWheel(dial: dial, source: source, caption: "rest left")
+              .frame(width: 140, height: 128)
+              .background {
+                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                  .fill(BensoletaStyle.openFill)
+                  .shadow(color: .black.opacity(0.6), radius: 20, y: 14)
+              }
+              .contentShape(.rect)
+              .gesture(turning(nil))
+              .position(x: bar.midX, y: bar.minY - 76)
+              .transition(.opacity)
+          }
+          if let spread {
+            LinearGradient(
+              colors: [BensoletaStyle.windowFill.opacity(0), BensoletaStyle.windowFill],
+              startPoint: .top,
+              endPoint: .init(x: 0.5, y: 0.6)
             )
-            .id(source.number)
-            .transition(reduceMotion ? .opacity : .scale(
-              scale: 0.4,
-              anchor: UnitPoint(x: number.midX / screen.size.width, y: number.midY / screen.size.height)
-            ).combined(with: .opacity))
+            .frame(width: window.width, height: 76)
+            .offset(x: window.minX, y: window.maxY - 76)
+            .allowsHitTesting(false)
+            .transition(.opacity)
+            Button(action: spread.action) {
+              Text(spread.text)
+                .font(.system(.callout, design: .rounded, weight: .heavy))
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+                .foregroundStyle(BensoletaStyle.mint)
+                .padding(.horizontal, 20)
+                .frame(minHeight: 44)
+                .background(BensoletaStyle.pillFill, in: .capsule)
+                .contentShape(.capsule)
+            }
+            .buttonStyle(.plain)
+            .padding(.horizontal, 16)
+            .position(x: bar.midX, y: bar.minY - 30 + lift)
+            .transition(.opacity)
+          }
+          BensoletaDialBar(
+            dial: dial,
+            source: source,
+            note: { source.number == .countdown ? nil : restNote() }
+          )
+          .frame(width: bar.width, height: bar.height)
+          .offset(x: bar.minX, y: bar.minY + lift)
+          .transition(.opacity)
         }
       }
     }
-    .animation(reduceMotion ? .easeOut(duration: 0.15) : .spring(duration: 0.3, bounce: 0.25), value: dial.open)
-    .accessibilityHidden(true)
+    .animation(reduceMotion ? nil : .easeOut(duration: 0.15), value: dial.open)
+    .animation(reduceMotion ? nil : .easeOut(duration: 0.15), value: spread?.text)
+    .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillChangeFrameNotification)) { note in
+      guard let frame = note.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect else { return }
+      withAnimation(reduceMotion ? nil : .easeOut(duration: 0.25)) { keyboardTop = frame.minY }
+    }
     .onChange(of: isHeld) { _, held in
       // The system took the touch away. After a normal lift there is nothing left to let go.
       if !held { dial.release() }
@@ -321,57 +440,133 @@ struct BensoletaDialOverlay: View {
   }
 }
 
-/// The number, grown into a field, with the values before and after it.
-private struct BensoletaDrum: View {
-  static let height: CGFloat = 148
-  private static let row = 43.0
-
-  static func width(of source: BensoletaDialSource) -> CGFloat {
-    if case .weight = source.number { return 146 }
-    return 124
-  }
-
+/// Type, what to do, and Done. Takes the place of the main button while a number is open.
+struct BensoletaDialBar: View {
+  var dial: BensoletaDial
   let source: BensoletaDialSource
-  /// From 3 steps before to 3 after. Nil past the ends.
-  let values: [Double?]
-  let turned: Double
+  /// Something more pressing than how to turn it.
+  var note: () -> String? = { nil }
+
+  @State private var typed = ""
+  @FocusState private var isFocused: Bool
 
   var body: some View {
-    let shape = RoundedRectangle(cornerRadius: 26, style: .continuous)
-    ZStack {
-      ForEach(values.indices, id: \.self) { index in
-        if let value = values[index] {
-          item(value, far: Double(index - values.count / 2) - turned)
+    HStack(spacing: 8) {
+      if dial.isTyping {
+        HStack(spacing: 8) {
+          TextField(
+            "Type the number",
+            text: $typed,
+            prompt: Text(source.text(dial.value(at: 0) ?? 0)).foregroundStyle(BensoletaStyle.turning.opacity(0.45))
+          )
+          .keyboardType(source.typing == .decimal ? .decimalPad : .numberPad)
+          .font(.system(.title3, design: .rounded, weight: .heavy))
+          .foregroundStyle(BensoletaStyle.turning)
+          .focused($isFocused)
+          Text(source.unit)
+            .font(.subheadline.weight(.bold))
+            .foregroundStyle(BensoletaStyle.secondary)
+            .accessibilityHidden(true)
+        }
+        .padding(.horizontal, 18)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(BensoletaStyle.windowFill, in: .capsule)
+        .onAppear {
+          typed = ""
+          isFocused = true
+        }
+        .onChange(of: typed) { _, text in
+          guard let value = Double(text.replacingOccurrences(of: ",", with: ".")) else { return }
+          dial.type(value)
+        }
+      } else {
+        if source.typing != .none {
+          Button { dial.isTyping = true } label: { label("Type", fill: BensoletaStyle.typeFill, ink: .white) }
+            .accessibilityLabel("Type the number")
+        }
+        BensoletaStyle.text(
+          note() ?? "Drag up or down",
+          font: .subheadline.weight(.bold),
+          digits: .system(.subheadline, design: .rounded, weight: .bold)
+        )
+        .monospacedDigit()
+        .foregroundStyle(Color(white: 0.84))
+        .lineLimit(1)
+        .minimumScaleFactor(0.8)
+        .frame(maxWidth: .infinity)
+      }
+      Button { dial.close() } label: { label("Done", fill: FocusedWorkoutChrome.liftGreen, ink: .black) }
+    }
+    .buttonStyle(.plain)
+    .padding(5)
+    .frame(maxHeight: .infinity)
+    .background(BensoletaStyle.barFill, in: .capsule)
+    .contentShape(.capsule)
+    .onChange(of: source.number) { typed = "" }
+  }
+
+  private func label(_ title: String, fill: Color, ink: Color) -> some View {
+    Text(title)
+      .font(.callout.weight(.heavy))
+      .foregroundStyle(ink)
+      .padding(.horizontal, 20)
+      .frame(minHeight: 42, maxHeight: .infinity)
+      .background(fill, in: .capsule)
+      .contentShape(.capsule)
+  }
+}
+
+/// The number with the values before and after it, and its name under them.
+struct BensoletaWheel: View {
+  private static let row = 38.0
+
+  var dial: BensoletaDial
+  let source: BensoletaDialSource
+  var caption: String
+  var size: CGFloat = 32
+
+  var body: some View {
+    let turned = dial.turned
+    VStack(spacing: 0) {
+      ZStack {
+        ForEach(-2...2, id: \.self) { steps in
+          if let value = dial.value(at: steps) {
+            item(value, far: Double(steps) - turned)
+          }
         }
       }
+      .frame(maxWidth: .infinity, maxHeight: .infinity)
+      .mask {
+        LinearGradient(
+          stops: [
+            .init(color: .clear, location: 0), .init(color: .black, location: 0.35),
+            .init(color: .black, location: 0.65), .init(color: .clear, location: 1)
+          ],
+          startPoint: .top,
+          endPoint: .bottom
+        )
+      }
+      Text(caption)
+        .font(.footnote.weight(.semibold))
+        .foregroundStyle(Color(white: 0.9))
+        .lineLimit(1)
+        .frame(height: 24, alignment: .top)
     }
-    .transaction { $0.animation = nil }
-    .frame(width: Self.width(of: source), height: Self.height)
-    .background(BensoletaStyle.drumFill)
-    .clipShape(shape)
-    .overlay { shape.strokeBorder(BensoletaStyle.turning, lineWidth: 2.5) }
-    .shadow(color: .black.opacity(0.55), radius: 20, y: 14)
+    .clipped()
+    .accessibilityHidden(true)
   }
 
   private func item(_ value: Double, far: Double) -> some View {
     let near = max(0, 1 - abs(far))
-    return HStack(alignment: .firstTextBaseline, spacing: 4) {
-      Text(source.text(value))
-        .font(.system(size: 40, weight: .black, design: .rounded))
-        .monospacedDigit()
-        .foregroundStyle(near > 0.5 ? BensoletaStyle.turning : .white)
-      if near > 0.5, !source.unit.isEmpty {
-        Text(source.unit)
-          .font(.system(size: 14, weight: .heavy, design: .rounded))
-          .foregroundStyle(.white)
-          .opacity(near * 3 - 2)
-      }
-    }
-    .lineLimit(1)
-    .minimumScaleFactor(0.6)
-    .padding(.horizontal, 10)
-    .scaleEffect(0.52 + 0.48 * near)
-    .opacity(abs(far) > 1.8 ? 0 : 0.5 + 0.5 * near)
-    .offset(y: far * Self.row)
+    return Text(source.text(value))
+      .font(.system(size: size, weight: .black, design: .rounded))
+      .monospacedDigit()
+      .foregroundStyle(near > 0.5 ? BensoletaStyle.turning : .white)
+      .lineLimit(1)
+      .minimumScaleFactor(0.5)
+      .padding(.horizontal, 4)
+      .scaleEffect(0.62 + 0.38 * near)
+      .opacity(0.7 + 0.3 * near)
+      .offset(y: far * Self.row)
   }
 }

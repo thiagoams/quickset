@@ -493,7 +493,6 @@ private struct QSLargeTitleModifier: ViewModifier {
             .toolbarTitleDisplayMode(.large)
             .toolbarColorScheme(.dark, for: .navigationBar)
             .scrollEdgeEffectStyle(.soft, for: .top)
-            .contentMargins(.top, 32, for: .scrollContent)
         #else
         content
             .navigationBarTitleDisplayMode(.large)

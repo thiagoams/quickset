@@ -2,7 +2,8 @@ import AVFoundation
 import SwiftUI
 import UIKit
 
-/// Turns a card into a video the size of an Instagram story: the opening, then a few seconds still.
+/// Turns a card into something the size of an Instagram story: a picture, or a video with the
+/// opening and then a few seconds still.
 @MainActor
 enum NewsVideo {
   enum Failure: Error { case couldNotWrite }
@@ -10,16 +11,15 @@ enum NewsVideo {
   static let size = CGSize(width: 1080, height: 1920)
   private static let fps = 30
   private static let hold = 3.4
+  /// The moment of the picture: numbers settled, eyes open, the head up and the LIVE dot lit.
+  private static let still = 6.07
 
   static func make(
     _ kind: NewsCardKind,
     state: NewsState,
     progress: (Double) -> Void
   ) async throws -> URL {
-    let folder = FileManager.default.temporaryDirectory.appendingPathComponent("BreakingNews", isDirectory: true)
-    try? FileManager.default.removeItem(at: folder)
-    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-    let url = folder.appendingPathComponent("QuickSet \(kind.title).mp4")
+    let url = try emptyFile("QuickSet \(kind.title).mp4")
 
     let writer = try AVAssetWriter(outputURL: url, fileType: .mp4)
     let input = AVAssetWriterInput(mediaType: .video, outputSettings: [
@@ -69,6 +69,36 @@ enum NewsVideo {
     await writer.finishWriting()
     guard writer.status == .completed else { throw writer.error ?? Failure.couldNotWrite }
     return url
+  }
+
+  /// The card once everything has landed.
+  static func picture(_ kind: NewsCardKind, state: NewsState) throws -> URL {
+    var state = state
+    state.forgetChanges()
+    let start = Date(timeIntervalSinceReferenceDate: 0)
+    let renderer = ImageRenderer(content: page(kind, state: state, start: start, second: still))
+    renderer.scale = 1
+    renderer.isOpaque = true
+    guard let image = renderer.uiImage else { throw Failure.couldNotWrite }
+    // Plain sRGB, like the video: some apps drop the wide color profile and the card turns pale.
+    let format = UIGraphicsImageRendererFormat()
+    format.scale = 1
+    format.opaque = true
+    format.preferredRange = .standard
+    let data = UIGraphicsImageRenderer(size: size, format: format).jpegData(withCompressionQuality: 0.95) { _ in
+      image.draw(in: CGRect(origin: .zero, size: size))
+    }
+    let url = try emptyFile("QuickSet \(kind.title).jpg")
+    try data.write(to: url)
+    return url
+  }
+
+  /// Only the last thing shared stays around.
+  private static func emptyFile(_ name: String) throws -> URL {
+    let folder = FileManager.default.temporaryDirectory.appendingPathComponent("BreakingNews", isDirectory: true)
+    try? FileManager.default.removeItem(at: folder)
+    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    return folder.appendingPathComponent(name)
   }
 
   private static func page(_ kind: NewsCardKind, state: NewsState, start: Date, second: Double) -> some View {

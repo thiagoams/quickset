@@ -15,6 +15,7 @@
 		BE5500000000000000000602 /* BreakingNewsScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = BE5500000000000000000601 /* BreakingNewsScreen.swift */; };
 		BE5500000000000000000702 /* BreakingNewsSelfie.swift in Sources */ = {isa = PBXBuildFile; fileRef = BE5500000000000000000701 /* BreakingNewsSelfie.swift */; };
 		BE5500000000000000000802 /* BreakingNewsVideo.swift in Sources */ = {isa = PBXBuildFile; fileRef = BE5500000000000000000801 /* BreakingNewsVideo.swift */; };
+		BE5500000000000000000A02 /* BreakingNewsLook.swift in Sources */ = {isa = PBXBuildFile; fileRef = BE5500000000000000000A01 /* BreakingNewsLook.swift */; };
 		BE550000000000000000F002 /* BreakingNews in Resources */ = {isa = PBXBuildFile; fileRef = BE550000000000000000F001 /* BreakingNews */; };
 		BE550000000000000000C002 /* WorkoutFinishScreenStub.swift in Sources */ = {isa = PBXBuildFile; fileRef = BE550000000000000000C001 /* WorkoutFinishScreenStub.swift */; };
 		7A1C0C5E2F0D4B6E9A30E014 /* EvolutionScene.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A1C0C5E2F0D4B6E9A30E003 /* EvolutionScene.swift */; };
@@ -168,6 +169,11 @@
 		P22P22P22P22P22P22P22B1 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = P22P22P22P22P22P22P22F1 /* PrivacyInfo.xcprivacy */; };
 		R02R02R02R02R02R02R02B01 /* RoutinePreviewView.swift in Sources */ = {isa = PBXBuildFile; fileRef = R02R02R02R02R02R02R02F01 /* RoutinePreviewView.swift */; };
 		R02R02R02R02R02R02R02B02 /* RoutineEditorView.swift in Sources */ = {isa = PBXBuildFile; fileRef = R02R02R02R02R02R02R02F02 /* RoutineEditorView.swift */; };
+		D1A1000000000000000D1C02 /* RoutineEditorCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = D1A1000000000000000D1C01 /* RoutineEditorCard.swift */; };
+		D1A1000000000000000D1B02 /* RoutineDraft.swift in Sources */ = {isa = PBXBuildFile; fileRef = D1A1000000000000000D1B01 /* RoutineDraft.swift */; };
+		D1A1000000000000000D2B02 /* NumberHint.swift in Sources */ = {isa = PBXBuildFile; fileRef = D1A1000000000000000D2B01 /* NumberHint.swift */; };
+		D1A1000000000000000D2B04 /* NumberHint.swift in Sources */ = {isa = PBXBuildFile; fileRef = D1A1000000000000000D2B01 /* NumberHint.swift */; };
+		D1A1000000000000000D2B03 /* NumberHint.swift in Sources */ = {isa = PBXBuildFile; fileRef = D1A1000000000000000D2B01 /* NumberHint.swift */; };
 		BD8295FE9A18426BAC651100 /* RoutineExerciseTable.swift in Sources */ = {isa = PBXBuildFile; fileRef = BD8295FE9A18426BAC651101 /* RoutineExerciseTable.swift */; };
 		R03R03R03R03R03R03R03B01 /* FocusedWorkoutChrome.swift in Sources */ = {isa = PBXBuildFile; fileRef = R03R03R03R03R03R03R03F01 /* FocusedWorkoutChrome.swift */; };
 		R04R04R04R04R04R04R04B01 /* ButtonCatalogView.swift in Sources */ = {isa = PBXBuildFile; fileRef = R04R04R04R04R04R04R04F01 /* ButtonCatalogView.swift */; };
@@ -177,7 +183,6 @@
 		W01W01W01W01W01W01W01B02 /* RestTimerWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = W01W01W01W01W01W01W01B01 /* RestTimerWidget.swift */; };
 		W01W01W01W01W01W01W01B04 /* RestTimerWidgetBundle.swift in Sources */ = {isa = PBXBuildFile; fileRef = W01W01W01W01W01W01W01B03 /* RestTimerWidgetBundle.swift */; };
 		W01W01W01W01W01W01W01C04 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = W01W01W01W01W01W01W01C03 /* Assets.xcassets */; };
-		W33W33W33W33W33W33W33W02 /* WatchOnboardingView.swift in Sources */ = {isa = PBXBuildFile; fileRef = W33W33W33W33W33W33W33W01 /* WatchOnboardingView.swift */; };
 		A7C41D0E5B2F000100000001 /* WatchWorkoutLog.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7C41D0E5B2F000100000002 /* WatchWorkoutLog.swift */; };
 		A7C41D0E5B2F000200000001 /* WatchSessionParts.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7C41D0E5B2F000200000002 /* WatchSessionParts.swift */; };
 		A7C41D0E5B2F000300000001 /* WatchSetPage.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7C41D0E5B2F000300000002 /* WatchSetPage.swift */; };
@@ -274,6 +279,7 @@
 		BE5500000000000000000601 /* BreakingNewsScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BreakingNewsScreen.swift; sourceTree = "<group>"; };
 		BE5500000000000000000701 /* BreakingNewsSelfie.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BreakingNewsSelfie.swift; sourceTree = "<group>"; };
 		BE5500000000000000000801 /* BreakingNewsVideo.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BreakingNewsVideo.swift; sourceTree = "<group>"; };
+		BE5500000000000000000A01 /* BreakingNewsLook.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BreakingNewsLook.swift; sourceTree = "<group>"; };
 		BE550000000000000000F001 /* BreakingNews */ = {isa = PBXFileReference; lastKnownFileType = folder; path = BreakingNews; sourceTree = "<group>"; };
 		BE550000000000000000C001 /* WorkoutFinishScreenStub.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkoutFinishScreenStub.swift; sourceTree = "<group>"; };
 		7A1C0C5E2F0D4B6E9A30E003 /* EvolutionScene.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EvolutionScene.swift; sourceTree = "<group>"; };
@@ -382,6 +388,9 @@
 		P22P22P22P22P22P22P22F1 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		R02R02R02R02R02R02R02F01 /* RoutinePreviewView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RoutinePreviewView.swift; sourceTree = "<group>"; };
 		R02R02R02R02R02R02R02F02 /* RoutineEditorView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RoutineEditorView.swift; sourceTree = "<group>"; };
+		D1A1000000000000000D1C01 /* RoutineEditorCard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RoutineEditorCard.swift; sourceTree = "<group>"; };
+		D1A1000000000000000D1B01 /* RoutineDraft.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RoutineDraft.swift; sourceTree = "<group>"; };
+		D1A1000000000000000D2B01 /* NumberHint.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NumberHint.swift; sourceTree = "<group>"; };
 		BD8295FE9A18426BAC651101 /* RoutineExerciseTable.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RoutineExerciseTable.swift; sourceTree = "<group>"; };
 		R03R03R03R03R03R03R03F01 /* FocusedWorkoutChrome.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FocusedWorkoutChrome.swift; sourceTree = "<group>"; };
 		R04R04R04R04R04R04R04F01 /* ButtonCatalogView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ButtonCatalogView.swift; sourceTree = "<group>"; };
@@ -392,7 +401,6 @@
 		W01W01W01W01W01W01W01C01 /* WatchWidgets.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = WatchWidgets.entitlements; sourceTree = "<group>"; };
 		W01W01W01W01W01W01W01C02 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		W01W01W01W01W01W01W01C03 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
-		W33W33W33W33W33W33W33W01 /* WatchOnboardingView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WatchOnboardingView.swift; sourceTree = "<group>"; };
 		A7C41D0E5B2F000100000002 /* WatchWorkoutLog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WatchWorkoutLog.swift; sourceTree = "<group>"; };
 		A7C41D0E5B2F000200000002 /* WatchSessionParts.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WatchSessionParts.swift; sourceTree = "<group>"; };
 		A7C41D0E5B2F000300000002 /* WatchSetPage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WatchSetPage.swift; sourceTree = "<group>"; };
@@ -424,7 +432,6 @@
 				DE2682966F623A596743FD7E /* HealthKitManager.swift */,
 				E3E3E3E3E3E3E3E3E3E3E3E01 /* DisplayHelpers.swift */,
 				200B9DC33C1D5C80AF715ED5 /* WatchHomeView.swift */,
-				W33W33W33W33W33W33W33W01 /* WatchOnboardingView.swift */,
 				A11A11A11A11A11A11A11A01 /* WatchAppDelegate.swift */,
 				4A508F771AC4B715F8849406 /* WatchSessionView.swift */,
 				IR01IR01IR01IR01IR01IR02 /* IntelligentRest.swift */,
@@ -488,6 +495,9 @@
 				DDD808F23017BC2B00A625E9 /* HomeViewNew.swift */,
 				R02R02R02R02R02R02R02F01 /* RoutinePreviewView.swift */,
 				R02R02R02R02R02R02R02F02 /* RoutineEditorView.swift */,
+				D1A1000000000000000D1C01 /* RoutineEditorCard.swift */,
+				D1A1000000000000000D1B01 /* RoutineDraft.swift */,
+				D1A1000000000000000D2B01 /* NumberHint.swift */,
 				BD8295FE9A18426BAC651101 /* RoutineExerciseTable.swift */,
 				R03R03R03R03R03R03R03F01 /* FocusedWorkoutChrome.swift */,
 				R04R04R04R04R04R04R04F01 /* ButtonCatalogView.swift */,
@@ -544,6 +554,7 @@
 				BE5500000000000000000601 /* BreakingNewsScreen.swift */,
 				BE5500000000000000000701 /* BreakingNewsSelfie.swift */,
 				BE5500000000000000000801 /* BreakingNewsVideo.swift */,
+				BE5500000000000000000A01 /* BreakingNewsLook.swift */,
 				BE550000000000000000F001 /* BreakingNews */,
 			);
 			path = App;
@@ -850,6 +861,7 @@
 				BZ03BZ03BZ03BZ03BZ03BZ03 /* WorkoutBensoleta.swift in Sources */,
 				BA110000000000000000BA02 /* CharacterSpeechBalloon.swift in Sources */,
 				D1A1000000000000000D1A02 /* BensoletaDial.swift in Sources */,
+				D1A1000000000000000D2B04 /* NumberHint.swift in Sources */,
 				8655BC3C896943C4EA1AD71B /* RestTimerManager.swift in Sources */,
 				52E4F603DC9DB882103F4211 /* Color+Brand.swift in Sources */,
 				E2AA9EDDFC4F52E2E5130668 /* PhoneSyncServiceStub.swift in Sources */,
@@ -893,6 +905,9 @@
 				DDD808F33017BC2E00A625E9 /* HomeViewNew.swift in Sources */,
 				R02R02R02R02R02R02R02B01 /* RoutinePreviewView.swift in Sources */,
 				R02R02R02R02R02R02R02B02 /* RoutineEditorView.swift in Sources */,
+				D1A1000000000000000D1C02 /* RoutineEditorCard.swift in Sources */,
+				D1A1000000000000000D1B02 /* RoutineDraft.swift in Sources */,
+				D1A1000000000000000D2B02 /* NumberHint.swift in Sources */,
 				BD8295FE9A18426BAC651100 /* RoutineExerciseTable.swift in Sources */,
 				R03R03R03R03R03R03R03B01 /* FocusedWorkoutChrome.swift in Sources */,
 				R04R04R04R04R04R04R04B01 /* ButtonCatalogView.swift in Sources */,
@@ -914,6 +929,7 @@
 				BE5500000000000000000602 /* BreakingNewsScreen.swift in Sources */,
 				BE5500000000000000000702 /* BreakingNewsSelfie.swift in Sources */,
 				BE5500000000000000000802 /* BreakingNewsVideo.swift in Sources */,
+				BE5500000000000000000A02 /* BreakingNewsLook.swift in Sources */,
 				04871A24F430ED8BD26963D7 /* RestTimerManager.swift in Sources */,
 				2A74AB792D4C0ECECCF1FEBE /* RoutineFormView.swift in Sources */,
 				D9DB4BA23C9D82FCE77D6E1C /* SettingsView.swift in Sources */,
@@ -959,7 +975,6 @@
 				9A511467C8454610AC87F1C8 /* RestTimerManager.swift in Sources */,
 				B22B22B22B22B22B22B22B03 /* AppPreferences.swift in Sources */,
 				ABE0A9A96D638F960FE2C6EB /* WatchHomeView.swift in Sources */,
-				W33W33W33W33W33W33W33W02 /* WatchOnboardingView.swift in Sources */,
 				C4A1AC7E1D00000000000003 /* CharacterCard.swift in Sources */,
 				7A1C0C5E2F0D4B6E9A30E013 /* CharacterEvolution.swift in Sources */,
 				R05R05R05R05R05R05R05B02 /* QSGlassButton.swift in Sources */,
@@ -971,6 +986,7 @@
 				A7C41D0E5B2F000100000001 /* WatchWorkoutLog.swift in Sources */,
 				A7C41D0E5B2F000200000001 /* WatchSessionParts.swift in Sources */,
 				A7C41D0E5B2F000300000001 /* WatchSetPage.swift in Sources */,
+				D1A1000000000000000D2B03 /* NumberHint.swift in Sources */,
 				A7C41D0E5B2F000400000001 /* WatchRestPage.swift in Sources */,
 				A7C41D0E5B2F000500000001 /* WatchControlsPage.swift in Sources */,
 				A7C41D0E5B2F000600000001 /* WatchExerciseListPage.swift in Sources */,

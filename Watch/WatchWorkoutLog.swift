@@ -32,7 +32,8 @@ struct WatchWorkoutLog: Codable, Equatable {
   private var plans: [UUID: [SetTarget]]?
   /// When the numbers of an exercise were last changed by hand, here or on the iPhone.
   private var changedAt: [UUID: Date]?
-  /// Warmups by exercise. They come from the iPhone, and can be logged here.
+  /// Warmups by exercise, once one was changed or logged, here or on the iPhone. Until then
+  /// an exercise has the ones of the routine.
   private(set) var warmups: [UUID: WarmupList]?
 
   static let weightStep = 2.5
@@ -72,7 +73,7 @@ struct WatchWorkoutLog: Codable, Equatable {
   /// to do comes first.
   func nextTarget(_ exercise: ExerciseTemplate) -> SetTarget {
     if let warmup = nextWarmup(exercise) {
-      return SetTarget(reps: warmup.reps, weightKg: warmup.weightKg, restSeconds: exercise.restSeconds)
+      return SetTarget(reps: warmup.reps, weightKg: warmup.weightKg, restSeconds: warmup.restSeconds ?? exercise.restSeconds)
     }
     return target(exercise, set: nextIndex(exercise))
   }
@@ -155,7 +156,8 @@ struct WatchWorkoutLog: Codable, Equatable {
     var target = nextTarget(exercise)
     change(&target)
     if let warmup = nextWarmup(exercise) {
-      changeWarmup(warmup.id, of: exercise.id) {
+      changeWarmup(warmup.id, of: exercise) {
+        if $0.weightKg != target.weightKg { $0.hasOwnWeight = true }
         $0.reps = target.reps
         $0.weightKg = target.weightKg
       }
@@ -167,14 +169,16 @@ struct WatchWorkoutLog: Codable, Equatable {
 
   // MARK: Warmups
 
-  func warmupSets(_ exercise: ExerciseTemplate) -> [WarmupSet] { warmups?[exercise.id]?.sets ?? [] }
+  func warmupSets(_ exercise: ExerciseTemplate) -> [WarmupSet] {
+    warmups?[exercise.id]?.sets ?? exercise.plannedWarmups()
+  }
 
   func nextWarmup(_ exercise: ExerciseTemplate) -> WarmupSet? {
     isDone(exercise) ? nil : warmupSets(exercise).first { !$0.isDone }
   }
 
   mutating func logWarmup(_ warmup: WarmupSet, of exercise: ExerciseTemplate) {
-    changeWarmup(warmup.id, of: exercise.id) { $0.isDone = true }
+    changeWarmup(warmup.id, of: exercise) { $0.isDone = true }
     order.append(warmup.id)
   }
 
@@ -201,6 +205,14 @@ struct WatchWorkoutLog: Codable, Equatable {
 
   private func warmupOwner(_ id: UUID) -> UUID? {
     warmups?.first { $0.value.sets.contains { $0.id == id } }?.key
+  }
+
+  private mutating func changeWarmup(_ id: UUID, of exercise: ExerciseTemplate, _ change: (inout WarmupSet) -> Void) {
+    if warmups?[exercise.id] == nil {
+      let list = WarmupList(sets: warmupSets(exercise), changedAt: Date())
+      warmups = (warmups ?? [:]).merging([exercise.id: list]) { $1 }
+    }
+    changeWarmup(id, of: exercise.id, change)
   }
 
   private mutating func changeWarmup(_ id: UUID, of exercise: UUID, _ change: (inout WarmupSet) -> Void) {

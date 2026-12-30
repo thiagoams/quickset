@@ -141,7 +141,7 @@ enum LaundryLine {
     }
 
     let liters = String(format: "%.2f", SweatEstimate.liters(for: worst))
-    lines.append("\(worst.routineName.uppercased()), \(day(worst)): \(liters)\u{00A0}L. \(reaction(to: worst))")
+    lines.append("\(worst.historyTitle.uppercased()), \(day(worst)): \(liters)\u{00A0}L. \(reaction(to: worst))")
     return lines
   }
 
@@ -322,7 +322,7 @@ private struct HangingSocks: View {
     }
     .buttonStyle(.plain)
     .accessibilityLabel(
-      "\(session.routineName), \(LaundryLine.day(session)), \(String(format: "%.2f", SweatEstimate.liters(for: session))) liters of sweat"
+      "\(session.historyTitle), \(LaundryLine.day(session)), \(String(format: "%.2f", SweatEstimate.liters(for: session))) liters of sweat"
     )
     .accessibilityHint("Shows workout details")
     .onDisappear { openTask?.cancel() }

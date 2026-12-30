@@ -10,7 +10,8 @@ struct EmptyHistoryReceipt: View {
   var title: String
   var lines: [Line]
   var note: String?
-  var onPickWorkout: () -> Void
+  /// Nil for a month that is already over.
+  var onPickWorkout: (() -> Void)?
 
   @Environment(\.dynamicTypeSize) private var typeSize
 
@@ -24,13 +25,15 @@ struct EmptyHistoryReceipt: View {
         // A little crooked, so it reads as a slip of paper and not as another card.
         .rotationEffect(.degrees(typeSize.isAccessibilitySize ? 0 : -1.6))
 
-      QSGlassButton(
-        title: "Pick a workout",
-        systemImage: "dumbbell.fill",
-        tint: Color.routineGreen,
-        ink: .black,
-        action: onPickWorkout
-      )
+      if let onPickWorkout {
+        QSGlassButton(
+          title: "Pick a workout",
+          systemImage: "dumbbell.fill",
+          tint: Color.routineGreen,
+          ink: .black,
+          action: onPickWorkout
+        )
+      }
     }
     .frame(maxWidth: 340)
     .frame(maxWidth: .infinity)

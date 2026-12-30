@@ -108,11 +108,12 @@ struct WatchRestPage: View {
         }
 
         HStack(spacing: 0) {
-          number
+          // The 40 mm: smaller, or the button ends up under the page dots.
+          number(size: geo.size.height < 165 ? numberSize * 0.8 : numberSize)
           Spacer(minLength: 2)
           if characterEnabled {
             // Whatever the texts and the button leave him.
-            character(height: min(72, max(44, geo.size.height - 114)))
+            character(height: min(72, max(36, geo.size.height - 114)))
           }
         }
         .padding(.leading, 3)
@@ -130,10 +131,10 @@ struct WatchRestPage: View {
   }
 
   @ViewBuilder
-  private var number: some View {
+  private func number(size: CGFloat) -> some View {
     switch reading {
     case .countdown(let seconds):
-      bigNumber("\(seconds)")
+      bigNumber("\(seconds)", size: size)
         .contentTransition(.numericText(countsDown: true))
         .animation(reduceMotion ? nil : .linear(duration: 0.15), value: seconds)
         .accessibilityElement(children: .ignore)
@@ -142,7 +143,7 @@ struct WatchRestPage: View {
     case .heart:
       let bpm = hkManager.heartRate?.safeDisplayInt(cap: 300).map(String.init) ?? "--"
       HStack(alignment: .top, spacing: 2) {
-        bigNumber(bpm)
+        bigNumber(bpm, size: size)
           .contentTransition(.numericText())
           .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: bpm)
         BeatingHeart(bpm: hkManager.heartRate, size: 15)
@@ -155,16 +156,16 @@ struct WatchRestPage: View {
     }
   }
 
-  private func bigNumber(_ text: String) -> some View {
+  private func bigNumber(_ text: String, size: CGFloat) -> some View {
     Text(text)
-      .font(.system(size: numberSize, weight: .black, design: .rounded))
+      .font(.system(size: size, weight: .black, design: .rounded))
       .monospacedDigit()
       .tracking(-2)
       .lineLimit(1)
       .minimumScaleFactor(0.5)
       // The digits alone, without the empty line above and below them.
       .fixedSize(horizontal: false, vertical: true)
-      .frame(height: numberSize * 0.86)
+      .frame(height: size * 0.86)
   }
 
   private func character(height: CGFloat) -> some View {

@@ -1,4 +1,6 @@
+import CryptoKit
 import Foundation
+import UIKit
 
 enum RemoteFinishEffect {
   /// Another routine is in progress. Leave History and its Live Activity alone.
@@ -108,6 +110,9 @@ class WorkoutStore {
     routine.updatedAt = session.endDate
     for position in routine.exercises.indices {
       let id = routine.exercises[position].id
+      routine.exercises[position].keepWarmups(
+        of: session.entries.filter { $0.exerciseId == id && $0.kind == .warmup }
+      )
       routine.exercises[position].keepNumbers(
         of: session.entries.filter { $0.exerciseId == id && $0.kind != .warmup }
       )
@@ -116,8 +121,9 @@ class WorkoutStore {
   }
 
   func discardActiveSession() {
-    guard activeSession != nil else { return }
+    guard let session = activeSession else { return }
     activeSession = nil
+    SessionMedia.delete([session.id])
     persistLocally()
   }
 
@@ -143,6 +149,7 @@ class WorkoutStore {
     exercise: ExerciseTemplate,
     reps: Int,
     weightKg: Double,
+    hasOwnWeight: Bool? = nil,
     id: UUID = UUID()
   ) -> UUID? {
     guard var session = activeSession else { return nil }
@@ -153,7 +160,8 @@ class WorkoutStore {
       setNumber: warmupEntries(for: exercise).count + 1,
       reps: reps,
       weightKg: weightKg,
-      kind: .warmup
+      kind: .warmup,
+      hasOwnWeight: hasOwnWeight
     )
     session.entries.append(entry)
     activeSession = session
@@ -260,6 +268,9 @@ class WorkoutStore {
     guard var session = activeSession,
       let index = session.entries.firstIndex(where: { $0.id == id })
     else { return }
+    if session.entries[index].kind == .warmup, session.entries[index].weightKg != max(0, weightKg) {
+      session.entries[index].hasOwnWeight = true
+    }
     session.entries[index].reps = max(1, reps)
     session.entries[index].weightKg = max(0, weightKg)
     activeSession = session
@@ -381,6 +392,7 @@ class WorkoutStore {
     if includingActive, let activeId = activeSession?.id, doomed.contains(activeId) {
       activeSession = nil
     }
+    SessionMedia.delete(doomed)
     save()
   }
 
@@ -505,6 +517,7 @@ class WorkoutStore {
   /// Drops in-app history shorter than 15 minutes. Longer sessions stay.
   private func removeTestSessions() {
     let before = sessions.count
+    SessionMedia.delete(Set(sessions.filter(\.isTestSession).map(\.id)))
     sessions.removeAll(where: \.isTestSession)
     if sessions.count != before {
       historyGeneration += 1
@@ -631,5 +644,66 @@ class WorkoutStore {
         CloudSyncService.shared.schedulePush()
       }
     }
+  }
+}
+
+/// What a workout's share card was dressed with: the choices, the album cover and the selfie. They stay on this
+/// iPhone, out of iCloud sync, and go away with the workout.
+enum SessionMedia {
+  private static let folder = URL.documentsDirectory.appending(path: "ShareMedia", directoryHint: .isDirectory)
+
+  static func face(of id: UUID) -> UIImage? {
+    (try? Data(contentsOf: faceURL(id))).flatMap { UIImage(data: $0, scale: 3) }
+  }
+
+  /// Nil takes the selfie off.
+  static func keep(face: UIImage?, of id: UUID) {
+    if let data = face?.pngData() {
+      write(data, to: faceURL(id))
+    } else {
+      try? FileManager.default.removeItem(at: faceURL(id))
+    }
+  }
+
+  /// Nothing when the song has changed since the cover was kept.
+  static func cover(of id: UUID, title: String, artist: String) -> UIImage? {
+    (try? Data(contentsOf: coverURL(id, title, artist))).flatMap { UIImage(data: $0) }
+  }
+
+  static func keep(cover: UIImage, of id: UUID, title: String, artist: String) {
+    guard let data = cover.jpegData(compressionQuality: 0.9) else { return }
+    files(of: [id]).filter { $0.lastPathComponent.contains("-cover-") }
+      .forEach { try? FileManager.default.removeItem(at: $0) }
+    write(data, to: coverURL(id, title, artist))
+  }
+
+  /// Which card was chosen, and how it was dressed.
+  static func look(of id: UUID) -> Data? { try? Data(contentsOf: lookURL(id)) }
+
+  static func keep(look: Data, of id: UUID) { write(look, to: lookURL(id)) }
+
+  static func delete(_ ids: Set<UUID>) {
+    files(of: ids).forEach { try? FileManager.default.removeItem(at: $0) }
+  }
+
+  private static func lookURL(_ id: UUID) -> URL { folder.appending(path: "\(id.uuidString)-look.json") }
+
+  private static func faceURL(_ id: UUID) -> URL { folder.appending(path: "\(id.uuidString)-face.png") }
+
+  private static func coverURL(_ id: UUID, _ title: String, _ artist: String) -> URL {
+    let song = [title, artist].map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.joined(separator: "\n")
+    let key = SHA256.hash(data: Data(song.utf8)).prefix(8).map { String(format: "%02x", $0) }.joined()
+    return folder.appending(path: "\(id.uuidString)-cover-\(key).jpg")
+  }
+
+  private static func files(of ids: Set<UUID>) -> [URL] {
+    let names = Set(ids.map(\.uuidString))
+    let all = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? []
+    return all.filter { names.contains(String($0.lastPathComponent.prefix(36))) }
+  }
+
+  private static func write(_ data: Data, to url: URL) {
+    try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    try? data.write(to: url, options: .atomic)
   }
 }

@@ -15,6 +15,7 @@ struct WatchSetPage: View {
   var onNextExercise: () -> Void
 
   @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
   private var isDone: Bool { log.isDone(exercise) }
   private var target: SetTarget { log.nextTarget(exercise) }
@@ -31,6 +32,15 @@ struct WatchSetPage: View {
       } else {
         content(in: geo.size)
           .frame(height: geo.size.height)
+      }
+    }
+    .overlay(alignment: .topTrailing) {
+      if editing != nil, isFront, !NumberHint.shared.isLearned {
+        WatchCrownMark()
+          // Beside the page dots.
+          .padding(.trailing, 6)
+          .offset(y: -8)
+          .transition(.opacity)
       }
     }
     .watchPage()
@@ -72,6 +82,7 @@ struct WatchSetPage: View {
       HStack(spacing: 5) {
         numberBox(.reps, label: "REPS", value: "\(target.reps)")
         numberBox(.weight, label: "KG", value: watchKg(target.weightKg))
+          .overlay(alignment: .top) { hint }
       }
 
       Spacer(minLength: 3)
@@ -89,8 +100,38 @@ struct WatchSetPage: View {
     .padding(.horizontal, 7)
   }
 
+  /// Points at KG. Over the squares, like the cheer in the rest.
+  private var hint: some View {
+    Group {
+      if isFront, editing == nil, let line = NumberHint.shared.line {
+        Image(systemName: "arrowtriangle.down.fill")
+          .font(.system(size: 9))
+          .overlay(alignment: .top) {
+            Text(line)
+              .qsFont(12, weight: .black)
+              .foregroundStyle(.black)
+              .lineLimit(1)
+              .padding(.horizontal, 9)
+              .padding(.vertical, 4)
+              .background(.white, in: .capsule)
+              .fixedSize()
+              // A long one grows to the left. There is no room on the other side.
+              .alignmentGuide(HorizontalAlignment.center) { $0.width > 84 ? $0.width - 42 : $0.width / 2 }
+              .alignmentGuide(.top) { $0.height - 3 }
+          }
+          .foregroundStyle(.white)
+          .alignmentGuide(.top) { $0.height - 2 }
+          .transition(reduceMotion ? .opacity : .scale(scale: 0.4, anchor: .bottom).combined(with: .opacity))
+      }
+    }
+    .animation(reduceMotion ? nil : .spring(response: 0.32, dampingFraction: 0.6), value: NumberHint.shared.line)
+    .allowsHitTesting(false)
+    .accessibilityHidden(true)
+  }
+
   private func numberBox(_ number: WatchSetNumber, label: String, value: String) -> some View {
     let isEditing = editing == number && isFront
+    let isHinted = number == .weight && isFront
     let shape = RoundedRectangle(cornerRadius: 13, style: .continuous)
     return Button {
       editing = isEditing ? nil : number
@@ -99,12 +140,24 @@ struct WatchSetPage: View {
         Text(label)
           .qsFont(12, weight: .heavy)
           .foregroundStyle(.white.opacity(0.7))
+          // Out of the way of the number, which goes up when it rolls.
+          .opacity(isHinted ? max(0, 1 - NumberHint.shared.roll * 4) : 1)
         Text(value)
           .qsNumberFont(23, weight: .black)
           .monospacedDigit()
           .lineLimit(1)
           .minimumScaleFactor(0.6)
           .foregroundStyle(isEditing ? Color.watchYellow : .white)
+          .numberHintRoll(
+            Text(watchKg(target.weightKg + WatchWorkoutLog.weightStep))
+              .font(.system(size: 23, weight: .black, design: .rounded))
+              .foregroundStyle(Color.watchYellow),
+            travel: 24,
+            alignment: .center,
+            isOn: isHinted
+          )
+          .frame(maxWidth: .infinity)
+          .clipped()
       }
       .frame(maxWidth: .infinity, minHeight: 40, maxHeight: 46)
       .background(Color.watchTile, in: shape)

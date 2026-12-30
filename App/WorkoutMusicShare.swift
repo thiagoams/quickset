@@ -46,6 +46,32 @@ struct WorkoutHeardTrack: Identifiable, Equatable {
       return []
     }
   }
+
+  /// The cover as a real picture. The one the list already showed comes from the cache.
+  static func cover(at url: URL?) async -> UIImage? {
+    guard let url, url.scheme == "https" else { return nil }
+    let request = URLRequest(url: url, cachePolicy: .returnCacheDataElseLoad, timeoutInterval: 8)
+    for _ in 0..<2 {
+      if let (data, _) = try? await URLSession.shared.data(for: request), let image = UIImage(data: data) {
+        return image
+      }
+    }
+    return nil
+  }
+
+  /// Looks a song up in Apple Music. Never asks for permission, and wants both names to
+  /// match: no cover is better than somebody else's.
+  static func cover(title: String, artist: String) async -> UIImage? {
+    guard MusicAuthorization.currentStatus == .authorized, !title.isEmpty, !artist.isEmpty else { return nil }
+    var request = MusicCatalogSearchRequest(term: "\(title) \(artist)", types: [Song.self])
+    request.limit = 5
+    guard let songs = try? await request.response().songs else { return nil }
+    let options: String.CompareOptions = [.caseInsensitive, .diacriticInsensitive]
+    let match = songs.first {
+      $0.title.compare(title, options: options) == .orderedSame && $0.artistName.range(of: artist, options: options) != nil
+    }
+    return await cover(at: match?.artwork?.url(width: 600, height: 600))
+  }
 }
 
 struct WorkoutShareCard: View {

@@ -14,6 +14,12 @@ struct HistoryView: View {
   /// How far the room photo is drawn up under the large title. Offset only, so the title stays full size.
   @State private var historyTopPull: CGFloat = 0
   @State private var didLockHistoryTopPull = false
+  /// The month's name has scrolled under the bar, so the bar shows it.
+  @State private var isMonthInBar = false
+  /// What the list has to fill so the strip can stay under the bar, even in a month with one workout.
+  @State private var minListHeight: CGFloat = 0
+
+  private static let stripTop = "stripTop"
 
   private var availableMonths: [HistoryMonth] {
     HistoryMonth.months(from: store.sessions)
@@ -23,7 +29,7 @@ struct HistoryView: View {
     if let selectedMonth, availableMonths.contains(selectedMonth) {
       return selectedMonth
     }
-    return availableMonths.first ?? HistoryMonth.current
+    return HistoryMonth.current
   }
 
   private var filteredSessions: [WorkoutSession] {
@@ -43,18 +49,11 @@ struct HistoryView: View {
     )
   }
 
-  @ViewBuilder
-  private func characterCard(months: [HistoryMonth]) -> some View {
-    let sessionsByMonth = Dictionary(grouping: store.sessions) { HistoryMonth(containing: $0.startDate) }
-    let laundries = months.map { laundry(for: $0, in: sessionsByMonth) }
-    let index = months.firstIndex(of: activeMonth) ?? 0
+  private func characterCard(months: [LaundryMonth], index: Int, scale: LaundryScale) -> some View {
     CharacterHistoryCard(
-      month: laundries[index],
-      previous: laundries.dropFirst(index + 1).first,
-      scale: LaundryScale(
-        bestLiters: laundries.map(\.liters).max() ?? 0,
-        bestPairs: laundries.map(\.pairs).max() ?? 0
-      ),
+      month: months[index],
+      previous: months[..<index].last { $0.pairs > 0 },
+      scale: scale,
       roomLift: historyTopPull,
       isCovered: selectedSession != nil,
       onOpenSession: { selectedSession = $0 }
@@ -64,98 +63,128 @@ struct HistoryView: View {
   var body: some View {
     NavigationStack {
       let months = availableMonths
-      let monthSessions = filteredSessions
-      ScrollView {
-        LazyVStack(alignment: .leading, spacing: 0) {
-          if characterEnabled {
-            characterCard(months: months)
-              .padding(.bottom, 20)
-          }
-
-          LazyVStack(alignment: .leading, spacing: 0) {
-            // One chip with nothing behind it is not a choice.
-            if !store.sessions.isEmpty {
-              monthFilter
+      let sessionsByMonth = Dictionary(grouping: store.sessions) { HistoryMonth(containing: $0.startDate) }
+      let laundries = months.map { laundry(for: $0, in: sessionsByMonth) }
+      let scale = LaundryScale(
+        bestLiters: laundries.map(\.liters).max() ?? 0,
+        bestPairs: laundries.map(\.pairs).max() ?? 0
+      )
+      let index = months.firstIndex(of: activeMonth) ?? months.count - 1
+      ScrollViewReader { scroll in
+        ScrollView {
+          LazyVStack(alignment: .leading, spacing: 0, pinnedViews: .sectionHeaders) {
+            if characterEnabled {
+              characterCard(months: laundries, index: index, scale: scale)
                 .padding(.bottom, 12)
             }
 
             if store.sessions.isEmpty {
               emptyHistory
-            } else if monthSessions.isEmpty {
-              emptyMonth(previous: months.drop { $0 != activeMonth }.dropFirst().first)
+                .padding(.horizontal, 16)
+                .padding(.top, characterEnabled ? 0 : 32)
             } else {
-              ForEach(Array(monthSessions.enumerated()), id: \.element.id) { index, session in
-                if index > 0 {
-                  Rectangle()
-                    .fill(Color.white.opacity(0.12))
-                    .frame(height: 1)
-                }
-                Button {
-                  selectedSession = session
-                } label: {
-                  HistorySessionRow(session: session)
-                }
-                .buttonStyle(.plain)
-                .contextMenu {
-                  Button("Delete workout", systemImage: "trash", role: .destructive) {
-                    sessionPendingDelete = session
-                  }
+              monthTitle
+                .padding(.top, characterEnabled ? 0 : 32)
+
+              Color.clear
+                .frame(height: 1)
+                .id(Self.stripTop)
+
+              Section {
+                workouts(before: months[..<index])
+                  .padding(.horizontal, 16)
+                  .padding(.top, 8)
+                  .frame(minHeight: minListHeight, alignment: .top)
+              } header: {
+                HistoryMonthStrip(
+                  months: months,
+                  fills: laundries.map { scale.sweatFill($0) },
+                  selected: months[index],
+                  onPick: { pick($0, scroll) }
+                )
+                // Rows pass behind the bar too, so the black goes up under it.
+                .background(alignment: .bottom) {
+                  Color.black
+                    .padding(.top, isMonthInBar ? -160 : 0)
                 }
               }
             }
           }
-          .padding(.horizontal, 16)
+          .padding(.bottom, 24)
+          .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .padding(.bottom, 24)
-        .frame(maxWidth: .infinity, alignment: .leading)
-      }
-      .background(Color.black.ignoresSafeArea())
-      .navigationTitle("History")
-      .qsLargeTitle()
-      .background { HistoryNavigationBarPassThrough() }
-      .background { LightStatusBar() }
-      .onScrollGeometryChange(for: CGFloat.self) { geo in
-        let atRest = abs(geo.contentOffset.y + geo.contentInsets.top) < 1
-        return atRest ? geo.contentInsets.top : -1
-      } action: { _, inset in
-        guard !didLockHistoryTopPull, inset > StatusBarAppearance.windowTopInset else { return }
-        didLockHistoryTopPull = true
-        var transaction = Transaction()
-        transaction.disablesAnimations = true
-        withTransaction(transaction) {
-          historyTopPull = inset
+        .onScrollGeometryChange(for: CGFloat.self) { geo in
+          // The container leaves the bars out. The top one comes and goes, so put it back.
+          geo.containerSize.height + geo.contentInsets.top
+        } action: { _, height in
+          // The bar at its smallest and the strip stay on screen above the list.
+          minListHeight = max(0, height - StatusBarAppearance.windowTopInset - 44 - HistoryMonthStrip.height)
         }
-      }
-      .preferredColorScheme(.dark)
-      .sheet(item: $selectedSession) { session in
-        HistorySessionDetailView(session: liveSession(for: session) ?? session) {
-          store.deleteSession(id: session.id)
-          selectedSession = nil
-        }
-        .presentationDetents([.large])
-        .presentationDragIndicator(.visible)
-      }
-      .alert(
-        "Delete this workout?",
-        isPresented: Binding(
-          get: { sessionPendingDelete != nil },
-          set: { if !$0 { sessionPendingDelete = nil } }
-        )
-      ) {
-        Button("Delete", role: .destructive) {
-          if let session = sessionPendingDelete {
-            if selectedSession?.id == session.id {
-              selectedSession = nil
-            }
-            store.deleteSession(id: session.id)
+        .background(Color.black.ignoresSafeArea())
+        .navigationTitle("History")
+        .qsLargeTitle()
+        .toolbar {
+          ToolbarItem(placement: .largeTitle) {
+            Text("HISTORY")
+              .font(.system(size: 48, weight: .black))
+              .fontWidth(.compressed)
+              .foregroundStyle(.white)
+              .frame(maxWidth: .infinity, alignment: .leading)
+              .accessibilityLabel("History")
+              .accessibilityAddTraits(.isHeader)
           }
-          sessionPendingDelete = nil
+          // Once the page scrolls, the bar names the month instead of the page.
+          ToolbarItem(placement: .principal) {
+            monthName(size: 24)
+              .opacity(isMonthInBar ? 1 : 0)
+              .accessibilityHidden(!isMonthInBar)
+          }
         }
-        Button("Cancel", role: .cancel) {
-          sessionPendingDelete = nil
+        .background { HistoryNavigationBarPassThrough() }
+        .background { LightStatusBar() }
+        .onScrollGeometryChange(for: CGFloat.self) { geo in
+          let atRest = abs(geo.contentOffset.y + geo.contentInsets.top) < 1
+          return atRest ? geo.contentInsets.top : -1
+        } action: { _, inset in
+          guard !didLockHistoryTopPull, inset > StatusBarAppearance.windowTopInset else { return }
+          didLockHistoryTopPull = true
+          var transaction = Transaction()
+          transaction.disablesAnimations = true
+          withTransaction(transaction) {
+            historyTopPull = inset
+          }
         }
-      } message: {
-        Text("This removes it from History on this iPhone. It stays in Apple Health if it was saved there.")
+        .preferredColorScheme(.dark)
+        .sheet(item: $selectedSession) { session in
+          HistorySessionDetailView(session: liveSession(for: session) ?? session) {
+            store.deleteSession(id: session.id)
+            selectedSession = nil
+          }
+          .presentationDetents([.large])
+          .presentationDragIndicator(.visible)
+        }
+        .alert(
+          "Delete this workout?",
+          isPresented: Binding(
+            get: { sessionPendingDelete != nil },
+            set: { if !$0 { sessionPendingDelete = nil } }
+          )
+        ) {
+          Button("Delete", role: .destructive) {
+            if let session = sessionPendingDelete {
+              if selectedSession?.id == session.id {
+                selectedSession = nil
+              }
+              store.deleteSession(id: session.id)
+            }
+            sessionPendingDelete = nil
+          }
+          Button("Cancel", role: .cancel) {
+            sessionPendingDelete = nil
+          }
+        } message: {
+          Text("This removes it from History on this iPhone. It stays in Apple Health if it was saved there.")
+        }
       }
       .task(id: store.sessions.map(\.id)) {
         syncSelectedMonth()
@@ -164,36 +193,64 @@ struct HistoryView: View {
     }
   }
 
-  private var monthFilter: some View {
-    // UIKit scroller, not a SwiftUI ScrollView. A nested SwiftUI ScrollView makes
-    // iOS 26 lock the large title inline before the page has scrolled.
-    MonthChipStrip {
-      HStack(spacing: 8) {
-        ForEach(availableMonths) { month in
-          let selected = month == activeMonth
-          Button {
-            guard month != activeMonth else { return }
-            let hapticsOn = UserDefaults.standard.object(forKey: AppPreferenceKey.hapticsEnabled) as? Bool ?? true
-            if hapticsOn {
-              UIImpactFeedbackGenerator(style: .light).impactOccurred()
-            }
-            selectedMonth = month
-          } label: {
-            Text(month.shortTitle)
-              .qsFont(12, weight: .black)
-              .foregroundStyle(selected ? .black : .white)
-              .padding(.horizontal, 12)
-              .frame(height: 48)
-              .background(
-                selected ? Color.brandYellow : Color.white.opacity(0.12),
-                in: RoundedRectangle(cornerRadius: 4, style: .continuous)
-              )
-          }
-          .buttonStyle(.plain)
+  /// Scrolls away. The bar picks the name up from here.
+  private var monthTitle: some View {
+    monthName(size: 40)
+      .accessibilityAddTraits(.isHeader)
+      .padding(.horizontal, 16)
+      .frame(maxWidth: .infinity, alignment: .leading)
+      .onGeometryChange(for: Bool.self) { geo in
+        // Under the bar, whose bottom edge is the top of the scroll view's safe area.
+        guard let visible = geo.bounds(of: .scrollView) else { return false }
+        return visible.minY > geo.size.height * 0.6
+      } action: { isUnder in
+        withAnimation(.easeOut(duration: 0.15)) { isMonthInBar = isUnder }
+      }
+  }
+
+  private func monthName(size: CGFloat) -> some View {
+    HStack(alignment: .firstTextBaseline, spacing: size * 0.2) {
+      Text(activeMonth.name.uppercased())
+        .qsFont(size, weight: .black)
+        .fontWidth(.compressed)
+        .foregroundStyle(.white)
+      Text(String(activeMonth.year))
+        .qsNumberFont(size)
+        .foregroundStyle(Color(white: 0.57))
+    }
+    .lineLimit(1)
+    .minimumScaleFactor(0.6)
+    .accessibilityElement(children: .combine)
+  }
+
+  @ViewBuilder
+  private func workouts(before earlier: ArraySlice<HistoryMonth>) -> some View {
+    let sessions = filteredSessions
+    if sessions.isEmpty {
+      let previous = earlier.last { month in store.sessions.contains { month.contains($0.startDate) } }
+      emptyMonth(previous: previous)
+        .padding(.top, 8)
+    } else {
+      VStack(spacing: 14) {
+        ForEach(HistoryWeek.weeks(from: sessions)) { week in
+          HistoryWeekCard(
+            week: week,
+            onOpen: { selectedSession = $0 },
+            onDelete: { sessionPendingDelete = $0 }
+          )
         }
       }
     }
-    .frame(height: 48)
+  }
+
+  private func pick(_ month: HistoryMonth, _ scroll: ScrollViewProxy) {
+    guard month != activeMonth else { return }
+    if UserDefaults.standard.object(forKey: AppPreferenceKey.hapticsEnabled) as? Bool ?? true {
+      UIImpactFeedbackGenerator(style: .soft).impactOccurred()
+    }
+    selectedMonth = month
+    // Deep in another month's list: start this one from its first week.
+    if isMonthInBar { scroll.scrollTo(Self.stripTop, anchor: .top) }
   }
 
   private func syncSelectedMonth() {
@@ -203,7 +260,7 @@ struct HistoryView: View {
       return
     }
     if let selectedMonth, months.contains(selectedMonth) { return }
-    selectedMonth = months.first(where: \.isCurrent) ?? months.first
+    selectedMonth = .current
   }
 
   private func liveSession(for session: WorkoutSession) -> WorkoutSession? {
@@ -235,8 +292,24 @@ struct HistoryView: View {
     )
   }
 
-  /// Workouts in other months, none in this one. Only the current month can be listed without any.
+  /// Workouts in other months, none in this one.
+  @ViewBuilder
   private func emptyMonth(previous: HistoryMonth?) -> some View {
+    if activeMonth.isCurrent {
+      emptyCurrentMonth(previous: previous)
+    } else {
+      EmptyHistoryReceipt(
+        title: "Bone dry",
+        lines: [
+          characterEnabled
+            ? .init(label: "Clean socks", value: "All of them")
+            : .init(label: "Workouts", value: "0")
+        ]
+      )
+    }
+  }
+
+  private func emptyCurrentMonth(previous: HistoryMonth?) -> some View {
     var lines: [EmptyHistoryReceipt.Line] = []
     if let last = store.sessions.map(\.startDate).max() {
       lines.append(.init(label: "Last workout", value: Self.daysAgo(last)))
@@ -281,15 +354,8 @@ private struct HistoryMonth: Hashable, Identifiable {
 
   var isCurrent: Bool { self == .current }
 
-  var title: String {
-    guard let date else { return id }
-    return Self.titleFormatter.string(from: date).uppercased()
-  }
-
-  var shortTitle: String {
-    guard let date else { return id }
-    return Self.shortTitleFormatter.string(from: date).uppercased()
-  }
+  /// "Nov"
+  var shortName: String { String(name.prefix(3)) }
 
   /// "November"
   var name: String {
@@ -312,20 +378,6 @@ private struct HistoryMonth: Hashable, Identifiable {
     return df
   }()
 
-  private static let titleFormatter: DateFormatter = {
-    let df = DateFormatter()
-    df.locale = Locale(identifier: "en_US_POSIX")
-    df.dateFormat = "MMMM yyyy"
-    return df
-  }()
-
-  private static let shortTitleFormatter: DateFormatter = {
-    let df = DateFormatter()
-    df.locale = Locale(identifier: "en_US_POSIX")
-    df.dateFormat = "MMM yy"
-    return df
-  }()
-
   private var date: Date? {
     Calendar.current.date(from: DateComponents(year: year, month: month, day: 1))
   }
@@ -335,39 +387,177 @@ private struct HistoryMonth: Hashable, Identifiable {
     return comps.year == year && comps.month == month
   }
 
+  /// Oldest first, up to the current month. Months without workouts stay in, as empty kettlebells.
   static func months(from sessions: [WorkoutSession]) -> [HistoryMonth] {
-    var seen = Set<HistoryMonth>()
-    var result: [HistoryMonth] = []
-    let sorted = sessions.sorted { $0.startDate > $1.startDate }
-    for session in sorted {
-      let month = HistoryMonth(containing: session.startDate)
-      if seen.insert(month).inserted {
-        result.append(month)
+    var found = Set(sessions.map { HistoryMonth(containing: $0.startDate) })
+    found.insert(.current)
+    // A workout saved with a wrong date would otherwise drag in decades of empty months.
+    if let first = found.map(\.ordinal).min(), HistoryMonth.current.ordinal - first <= longestFilledSpan {
+      for ordinal in first...max(first, HistoryMonth.current.ordinal) {
+        found.insert(HistoryMonth(ordinal: ordinal))
       }
     }
-    if result.isEmpty {
-      result = [.current]
-    } else if !result.contains(.current) {
-      // Keep current month reachable even with no sessions yet this month.
-      result.insert(.current, at: 0)
-    }
-    return result
+    return found.sorted { $0.ordinal < $1.ordinal }
+  }
+
+  private static let longestFilledSpan = 60
+
+  /// Months since year zero.
+  private var ordinal: Int { year * 12 + month - 1 }
+
+  private init(ordinal: Int) {
+    year = ordinal / 12
+    month = ordinal % 12 + 1
   }
 }
 
-/// The History bar is clear and sits on top of the character card. Leave the title
-/// in place, but let taps fall through to the card underneath.
-/// Horizontal month chips without a SwiftUI `ScrollView`, so the navigation bar
+/// Every month as a small kettlebell, filled with that month's sweat.
+private struct HistoryMonthStrip: View {
+  var months: [HistoryMonth]
+  /// How full each kettlebell is, from 0 to 1.
+  var fills: [Double]
+  var selected: HistoryMonth
+  var onPick: (HistoryMonth) -> Void
+
+  static let height: CGFloat = 92
+  private static let cellSize = CGSize(width: 56, height: 80)
+  private static let yearWidth: CGFloat = 48
+  private static let spacing: CGFloat = 4
+  private static let margin: CGFloat = 12
+  private static let quietSweat = Color(red: 168 / 255, green: 138 / 255, blue: 36 / 255)
+
+  var body: some View {
+    // UIKit scroller, not a SwiftUI ScrollView. A nested SwiftUI ScrollView makes
+    // iOS 26 lock the large title inline before the page has scrolled.
+    MonthScroller(focusX: selectedMidX) {
+      HStack(spacing: Self.spacing) {
+        ForEach(Array(months.enumerated()), id: \.element) { index, month in
+          if startsYear(index) {
+            Text(String(month.year))
+              .font(.system(size: 15, weight: .bold, design: .rounded))
+              .foregroundStyle(Color(white: 0.57))
+              .frame(width: Self.yearWidth)
+          }
+          cell(month, fill: fills[index])
+        }
+      }
+      .padding(.horizontal, Self.margin)
+    }
+    .frame(height: Self.cellSize.height)
+    .frame(height: Self.height)
+  }
+
+  private func startsYear(_ index: Int) -> Bool {
+    index > 0 && months[index].year != months[index - 1].year
+  }
+
+  /// Middle of the selected month, measured along the whole strip.
+  private var selectedMidX: CGFloat {
+    var x = Self.margin
+    for (index, month) in months.enumerated() {
+      if startsYear(index) { x += Self.yearWidth + Self.spacing }
+      if month == selected { break }
+      x += Self.cellSize.width + Self.spacing
+    }
+    return x + Self.cellSize.width / 2
+  }
+
+  private func cell(_ month: HistoryMonth, fill: Double) -> some View {
+    let isSelected = month == selected
+    return Button {
+      onPick(month)
+    } label: {
+      VStack(spacing: 5) {
+        MonthKettlebell(
+          fill: fill,
+          glass: Color(white: isSelected ? 0.57 : 0.28),
+          sweat: isSelected ? .brandYellow : Self.quietSweat
+        )
+        .frame(width: 36, height: 43)
+        Text(month.shortName)
+          .font(.system(size: 15, weight: .bold))
+          .foregroundStyle(isSelected ? .white : Color(white: 0.7))
+      }
+      .padding(.bottom, 7)
+      .frame(width: Self.cellSize.width, height: Self.cellSize.height, alignment: .bottom)
+      .background(
+        isSelected ? Color(white: 0.17) : .clear,
+        in: RoundedRectangle(cornerRadius: 16, style: .continuous)
+      )
+      .contentShape(Rectangle())
+    }
+    .buttonStyle(.plain)
+    .accessibilityLabel("\(month.name) \(String(month.year))")
+    .accessibilityAddTraits(isSelected ? .isSelected : [])
+  }
+}
+
+private struct MonthKettlebell: View {
+  var fill: Double
+  var glass: Color
+  var sweat: Color
+
+  var body: some View {
+    KettlebellHandle()
+      .stroke(glass, lineWidth: 4.5)
+      .overlay {
+        KettlebellBody()
+          .fill(glass)
+          .overlay {
+            GeometryReader { geo in
+              // The body is the lower part of the drawing, from 10 to 32 out of 34.
+              let bottom = geo.size.height * 32 / 34
+              let level = geo.size.height * 22 / 34 * min(1, max(0, fill))
+              sweat
+                .frame(height: level)
+                .offset(y: bottom - level)
+            }
+            .clipShape(KettlebellBody())
+          }
+      }
+      .accessibilityHidden(true)
+  }
+}
+
+/// Drawn on a 28 by 34 grid, like the body under it.
+private struct KettlebellHandle: Shape {
+  func path(in rect: CGRect) -> Path {
+    var path = Path()
+    path.move(to: CGPoint(x: 8.5, y: 13))
+    path.addCurve(to: CGPoint(x: 14, y: 3.5), control1: CGPoint(x: 5, y: 4), control2: CGPoint(x: 8, y: 3.5))
+    path.addCurve(to: CGPoint(x: 19.5, y: 13), control1: CGPoint(x: 20, y: 3.5), control2: CGPoint(x: 23, y: 4))
+    return path.applying(CGAffineTransform(scaleX: rect.width / 28, y: rect.height / 34))
+  }
+}
+
+private struct KettlebellBody: Shape {
+  func path(in rect: CGRect) -> Path {
+    var path = Path()
+    path.move(to: CGPoint(x: 14, y: 10))
+    path.addCurve(to: CGPoint(x: 26, y: 21.5), control1: CGPoint(x: 21, y: 10), control2: CGPoint(x: 26, y: 15))
+    path.addCurve(to: CGPoint(x: 20, y: 32), control1: CGPoint(x: 26, y: 27), control2: CGPoint(x: 22.5, y: 32))
+    path.addLine(to: CGPoint(x: 8, y: 32))
+    path.addCurve(to: CGPoint(x: 2, y: 21.5), control1: CGPoint(x: 5.5, y: 32), control2: CGPoint(x: 2, y: 27))
+    path.addCurve(to: CGPoint(x: 14, y: 10), control1: CGPoint(x: 2, y: 15), control2: CGPoint(x: 7, y: 10))
+    path.closeSubpath()
+    return path.applying(CGAffineTransform(scaleX: rect.width / 28, y: rect.height / 34))
+  }
+}
+
+/// Horizontal strip without a SwiftUI `ScrollView`, so the navigation bar
 /// keeps tracking the page scroll and the large title can expand.
-private struct MonthChipStrip<Content: View>: UIViewRepresentable {
+private struct MonthScroller<Content: View>: UIViewRepresentable {
+  /// Kept in the middle of the screen when it changes.
+  var focusX: CGFloat
   var content: Content
 
-  init(@ViewBuilder content: () -> Content) {
+  init(focusX: CGFloat, @ViewBuilder content: () -> Content) {
+    self.focusX = focusX
     self.content = content()
   }
 
-  func makeUIView(context: Context) -> UIScrollView {
-    let scroll = UIScrollView()
+  func makeUIView(context: Context) -> FocusScrollView {
+    let scroll = FocusScrollView()
     scroll.showsHorizontalScrollIndicator = false
     scroll.alwaysBounceHorizontal = true
     scroll.backgroundColor = .clear
@@ -387,11 +577,13 @@ private struct MonthChipStrip<Content: View>: UIViewRepresentable {
       host.view.heightAnchor.constraint(equalTo: scroll.frameLayoutGuide.heightAnchor)
     ])
     context.coordinator.host = host
+    scroll.focusX = focusX
     return scroll
   }
 
-  func updateUIView(_ scroll: UIScrollView, context: Context) {
+  func updateUIView(_ scroll: FocusScrollView, context: Context) {
     context.coordinator.host?.rootView = content
+    scroll.focusX = focusX
   }
 
   func makeCoordinator() -> Coordinator { Coordinator() }
@@ -401,6 +593,31 @@ private struct MonthChipStrip<Content: View>: UIViewRepresentable {
   }
 }
 
+private final class FocusScrollView: UIScrollView {
+  var focusX: CGFloat = 0 {
+    didSet {
+      guard focusX != oldValue else { return }
+      needsFocus = true
+      setNeedsLayout()
+    }
+  }
+  private var needsFocus = true
+  private var hasFocused = false
+
+  override func layoutSubviews() {
+    super.layoutSubviews()
+    // The strip has no size until its content is laid out.
+    guard needsFocus, bounds.width > 0, contentSize.width >= focusX else { return }
+    needsFocus = false
+    let end = max(0, contentSize.width - bounds.width)
+    let x = min(end, max(0, focusX - bounds.width / 2))
+    setContentOffset(CGPoint(x: x, y: 0), animated: hasFocused && !UIAccessibility.isReduceMotionEnabled)
+    hasFocused = true
+  }
+}
+
+/// The History bar is clear and sits on top of the character card. Leave the title
+/// in place, but let taps fall through to the card underneath.
 private struct HistoryNavigationBarPassThrough: UIViewControllerRepresentable {
   func makeUIViewController(context: Context) -> Controller { Controller() }
   func updateUIViewController(_ controller: Controller, context: Context) {
@@ -461,8 +678,6 @@ struct CharacterHistoryCard: View {
   private static let characterLift: CGFloat = 4
   /// From the character's head up to the balloon.
   private static let speechGap: CGFloat = 32
-  /// `qsLargeTitle` adds this under the title.
-  private static let titleMargin: CGFloat = 32
 
   var body: some View {
     VStack(spacing: 0) {
@@ -525,8 +740,8 @@ struct CharacterHistoryCard: View {
 
   /// Rope under the title, a kettlebell on each side, character in the middle.
   private func room(size: CGSize) -> some View {
-    // The lift is the title plus the screen's top margin. Before it is known, sit where it usually lands.
-    let ropeTop = roomLift > 0 ? roomLift - Self.titleMargin : size.height * 0.42
+    // The lift is where the title ends. Before it is known, sit where it usually lands.
+    let ropeTop = roomLift > 0 ? roomLift : size.height * 0.42
     let design = KettlebellsView.designSize
     let glassHeight = min(design.height * min(1.1, size.width / design.width), max(140, size.height - ropeTop - 50))
     // A narrow screen has a shorter room. Shrink a little there, so the socks don't cover the face.
@@ -654,6 +869,20 @@ struct CharacterHistoryCard: View {
     .frame(height: 228)
     .blur(radius: 24)
     .padding(.top, -24)
+    .overlay(alignment: .top) {
+      // A second shade right behind the title, so white reads on the wall.
+      LinearGradient(
+        stops: [
+          .init(color: .black.opacity(0), location: 0.28),
+          .init(color: .black.opacity(0.6), location: 0.48),
+          .init(color: .black.opacity(0.62), location: 0.68),
+          .init(color: .black.opacity(0), location: 1),
+        ],
+        startPoint: .top,
+        endPoint: .bottom
+      )
+      .frame(height: 250)
+    }
     .allowsHitTesting(false)
   }
 
@@ -830,77 +1059,188 @@ struct CharacterEditSheet: View {
   }
 }
 
-struct HistorySessionRow: View {
+extension WorkoutSession {
+  /// Brought in from Apple Health, so it was done outside QuickSet.
+  var isFromHealth: Bool { healthKitUUID != nil }
+
+  /// Imports are saved under the name of the app or watch they came from, which is not a workout name.
+  var historyTitle: String { isFromHealth ? "Strength Training" : routineName }
+}
+
+/// The workouts of one month that fall in the same calendar week, newest first.
+private struct HistoryWeek: Identifiable {
+  var start: Date
+  var sessions: [WorkoutSession]
+
+  var id: Date { start }
+
+  /// `sessions` comes newest first, and so do the weeks.
+  static func weeks(from sessions: [WorkoutSession]) -> [HistoryWeek] {
+    var weeks: [HistoryWeek] = []
+    for session in sessions {
+      let start = weekStart(of: session.startDate)
+      if weeks.last?.start == start {
+        weeks[weeks.count - 1].sessions.append(session)
+      } else {
+        weeks.append(HistoryWeek(start: start, sessions: [session]))
+      }
+    }
+    return weeks
+  }
+
+  /// "This week", "Last week", "Dec 14 – 20" or "Nov 30 – Dec 6".
+  var title: String {
+    let calendar = Calendar.current
+    let thisWeek = Self.weekStart(of: Date())
+    if start == thisWeek { return "This week" }
+    if let last = calendar.date(byAdding: .weekOfYear, value: -1, to: thisWeek), Self.weekStart(of: last) == start {
+      return "Last week"
+    }
+    guard let end = calendar.date(byAdding: .day, value: 6, to: start) else {
+      return Self.dayFormatter.string(from: start)
+    }
+    let endText = calendar.isDate(start, equalTo: end, toGranularity: .month)
+      ? String(calendar.component(.day, from: end))
+      : Self.dayFormatter.string(from: end)
+    return "\(Self.dayFormatter.string(from: start)) – \(endText)"
+  }
+
+  private static func weekStart(of date: Date) -> Date {
+    Calendar.current.dateInterval(of: .weekOfYear, for: date)?.start ?? Calendar.current.startOfDay(for: date)
+  }
+
+  private static let dayFormatter: DateFormatter = {
+    let df = DateFormatter()
+    df.locale = Locale(identifier: "en_US_POSIX")
+    df.dateFormat = "MMM d"
+    return df
+  }()
+}
+
+private struct HistoryWeekCard: View {
+  var week: HistoryWeek
+  var onOpen: (WorkoutSession) -> Void
+  var onDelete: (WorkoutSession) -> Void
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 0) {
+      Text(week.title)
+        .font(.headline)
+        .foregroundStyle(BensoletaStyle.secondary)
+        .padding(.vertical, 12)
+        .accessibilityAddTraits(.isHeader)
+
+      ForEach(week.sessions) { session in
+        Rectangle()
+          .fill(BensoletaStyle.divider)
+          .frame(height: 1)
+        Button {
+          onOpen(session)
+        } label: {
+          HistorySessionRow(session: session)
+        }
+        .buttonStyle(.plain)
+        .contextMenu {
+          Button("Delete workout", systemImage: "trash", role: .destructive) {
+            onDelete(session)
+          }
+        }
+      }
+    }
+    .padding(.horizontal, 16)
+    .padding(.bottom, 4)
+    .background(BensoletaStyle.windowFill, in: RoundedRectangle(cornerRadius: 26, style: .continuous))
+  }
+}
+
+private struct HistorySessionRow: View {
   let session: WorkoutSession
 
   var body: some View {
-    HStack(alignment: .center, spacing: 16) {
-      VStack(alignment: .leading, spacing: 4) {
-        HStack(spacing: 6) {
-          Text(dateLabel)
-            .font(.caption.bold())
-            .foregroundStyle(.secondary)
-          if session.healthKitUUID != nil {
-            Text("HEALTH")
-              .qsFont(9, weight: .black)
-              .foregroundStyle(.black)
-              .padding(.horizontal, 6)
-              .padding(.vertical, 2)
-              .background(Color.routineGreen, in: RoundedRectangle(cornerRadius: 3, style: .continuous))
-          }
-        }
+    HStack(spacing: 14) {
+      VStack(spacing: 0) {
+        Text(Self.weekdayFormatter.string(from: session.startDate))
+          .font(.footnote.weight(.semibold))
+          .foregroundStyle(BensoletaStyle.secondary)
+        Text(String(Calendar.current.component(.day, from: session.startDate)))
+          .qsNumberFont(26)
+          .foregroundStyle(.white)
+      }
+      .fixedSize()
+      .frame(minWidth: 40)
 
-        Text(session.routineName.uppercased())
+      VStack(alignment: .leading, spacing: 3) {
+        Text(session.historyTitle.uppercased())
           .qsFont(26, weight: .black)
           .fontWidth(.compressed)
           .foregroundStyle(.white)
           .lineLimit(3)
           .fixedSize(horizontal: false, vertical: true)
+
+        ViewThatFits(in: .horizontal) {
+          HStack(spacing: 10) { stats }
+          VStack(alignment: .leading, spacing: 2) { stats }
+        }
       }
+      .frame(maxWidth: .infinity, alignment: .leading)
 
-      Spacer(minLength: 8)
-
-      VStack(alignment: .trailing, spacing: 4) {
-        Text(durationLabel)
-          .qsNumberFont(18)
-          .foregroundStyle(.white)
-
-        Text(caloriesLabel)
-          .qsNumberFont(18)
-          .foregroundStyle(Color.routineGreen)
-
-        Image(systemName: "chevron.right")
-          .font(.caption.weight(.bold))
-          .foregroundStyle(.white.opacity(0.35))
-          .padding(.top, 2)
+      if session.isFromHealth {
+        VStack(spacing: 4) {
+          Image(systemName: "heart.fill")
+            .font(.system(size: 16, weight: .semibold))
+            .foregroundStyle(Color(red: 1, green: 0.27, blue: 0.35))
+            .frame(width: 30, height: 30)
+            .background(.white, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+          Text("Health")
+            .font(.footnote.weight(.semibold))
+            .foregroundStyle(BensoletaStyle.secondary)
+        }
+        .fixedSize()
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("From Apple Health")
       }
     }
-    .padding(.vertical, 18)
+    .padding(.vertical, 12)
+    .frame(minHeight: 76)
     .contentShape(Rectangle())
+    .accessibilityElement(children: .combine)
     .accessibilityHint("Shows workout details")
   }
 
-  private var dateLabel: String {
-    Self.dateFormatter.string(from: session.startDate).uppercased()
+  /// Only what was recorded. A missing number leaves no dashes behind.
+  @ViewBuilder
+  private var stats: some View {
+    if let minutes { stat(minutes, "min") }
+    if let calories { stat(calories, "kcal") }
   }
 
-  private static let dateFormatter: DateFormatter = {
+  private func stat(_ value: Int, _ unit: String) -> some View {
+    HStack(alignment: .firstTextBaseline, spacing: 4) {
+      Text(String(value))
+        .font(.system(.subheadline, design: .rounded, weight: .bold))
+        .foregroundStyle(.white)
+      Text(unit)
+        .font(.subheadline)
+        .foregroundStyle(BensoletaStyle.secondary)
+    }
+    .lineLimit(1)
+  }
+
+  private var minutes: Int? {
+    session.endDate.map { max(0, Int($0.timeIntervalSince(session.startDate) / 60)) }
+  }
+
+  private var calories: Int? {
+    guard let cal = session.activeCalories, cal.isFinite, cal > 0 else { return nil }
+    return Int(min(cal, 9_999))
+  }
+
+  private static let weekdayFormatter: DateFormatter = {
     let df = DateFormatter()
     df.locale = Locale(identifier: "en_US_POSIX")
-    df.dateFormat = "EEE dd-MM"
+    df.dateFormat = "EEE"
     return df
   }()
-
-  private var durationLabel: String {
-    guard let end = session.endDate else { return "-- MIN" }
-    let minutes = max(0, Int(end.timeIntervalSince(session.startDate) / 60))
-    return "\(minutes) MIN"
-  }
-
-  private var caloriesLabel: String {
-    guard let cal = session.activeCalories, cal.isFinite, cal > 0 else { return "-- KCAL" }
-    return "\(Int(min(cal, 9_999))) KCAL"
-  }
 }
 
 struct HistorySessionDetailView: View {
@@ -914,7 +1254,9 @@ struct HistorySessionDetailView: View {
   @AppStorage(AppPreferenceKey.characterEnabled) private var characterEnabled = true
   @State private var heart: WorkoutHeart?
   @State private var isLoadingHeart = true
-  @State private var sharePhrase = ""
+  @State private var news: NewsPiece?
+  @State private var newsBreakdown: HeartRateZoneBreakdown?
+  @State private var newsExport = NewsExport()
   @State private var showsNews = false
 
   private var measurementSystem: MeasurementSystem {
@@ -941,27 +1283,30 @@ struct HistorySessionDetailView: View {
     store.sessions.first { $0.id == session.id } ?? session
   }
 
-  private func shareHistoryCard() {
-    let phrase = sharePhrase.isEmpty ? WorkoutTapePhrase.line(seed: liveSession.startDate) : sharePhrase
-    let card = WorkoutShareCard(
-      title: liveSession.songTitle ?? "",
-      artist: liveSession.songArtist ?? "",
-      phrase: phrase,
-      stats: shareStats
+  /// Reads the card again from what was kept with the workout.
+  private func loadNews() {
+    news = NewsPiece(
+      session: liveSession,
+      history: store.sessions.before(session),
+      stats: shareStats,
+      breakdown: newsBreakdown
     )
-    .frame(width: 360)
-    let renderer = ImageRenderer(content: card)
-    renderer.scale = 3
-    if let image = renderer.uiImage {
-      WorkoutSharePresenter.present(
-        image: image,
-        caption: WorkoutShareCaption.text(
-          phrase: phrase,
-          title: liveSession.songTitle ?? "",
-          artist: liveSession.songArtist ?? ""
-        )
-      )
+    guard let song = news?.state.song, song.artwork == nil else { return }
+    Task {
+      guard let cover = await song.lookUpCover(for: session.id), news?.state.song == song else { return }
+      news?.state.song?.artwork = cover
     }
+  }
+
+  private var shareLabel: some View {
+    Group {
+      if let progress = newsExport.progress {
+        Text("Going to print \(Int(progress * 100))%").monospacedDigit()
+      } else {
+        Label("Share the pain", systemImage: "square.and.arrow.up")
+      }
+    }
+    .frame(maxWidth: .infinity)
   }
 
   private var exercises: [LoggedExercise] {
@@ -974,38 +1319,18 @@ struct HistorySessionDetailView: View {
         VStack(alignment: .leading, spacing: 20) {
           header
 
-          WorkoutTapeCoupon(
-            stats: shareStats,
-            songTitle: liveSession.songTitle ?? "",
-            songArtist: liveSession.songArtist ?? "",
-            onCommit: { title, artist in
-              store.setSessionSong(id: session.id, title: title, artist: artist)
-            },
-            onPhraseChange: { sharePhrase = $0 }
-          )
+          NewsPreview(piece: news, isPaused: showsNews || newsExport.progress != nil) { showsNews = true }
 
-          Button(action: shareHistoryCard) {
-            Label("Share the pain", systemImage: "square.and.arrow.up")
+          if let news {
+            NewsShareButton(piece: news, export: newsExport) { shareLabel }
+              .font(.system(size: 17, weight: .semibold, design: .rounded))
+              .buttonStyle(.glass)
+              .buttonBorderShape(.capsule)
+              .buttonSizing(.flexible)
+              .controlSize(.large)
+              .tint(.white)
+              .foregroundStyle(.white)
           }
-          .font(.system(size: 17, weight: .semibold, design: .rounded))
-          .buttonStyle(.glass)
-          .buttonBorderShape(.capsule)
-          .buttonSizing(.flexible)
-          .controlSize(.large)
-          .tint(.white)
-          .foregroundStyle(.white)
-
-          Button { showsNews = true } label: {
-            Label("Break the news", systemImage: "newspaper")
-          }
-          .font(.system(size: 17, weight: .semibold, design: .rounded))
-          .buttonStyle(.glass)
-          .buttonBorderShape(.capsule)
-          .buttonSizing(.flexible)
-          .controlSize(.large)
-          .tint(.white)
-          .foregroundStyle(.white)
-          .padding(.top, -8)
 
           heartSection
             .padding(.top, 16)
@@ -1045,13 +1370,12 @@ struct HistorySessionDetailView: View {
       .navigationBarTitleDisplayMode(.inline)
       .toolbar {
         ToolbarItem(placement: .topBarLeading) {
-          Menu {
-            Button("Break the news", systemImage: "newspaper") { showsNews = true }
-            Button("Share the receipt", systemImage: "receipt", action: shareHistoryCard)
-          } label: {
-            Label("Share the pain", systemImage: "square.and.arrow.up")
+          if let news {
+            NewsShareButton(piece: news, export: newsExport) {
+              Label("Share the pain", systemImage: "square.and.arrow.up")
+            }
+            .foregroundStyle(.white)
           }
-          .foregroundStyle(.white)
         }
         ToolbarItem(placement: .topBarTrailing) {
           Button("Done") { dismiss() }
@@ -1061,7 +1385,17 @@ struct HistorySessionDetailView: View {
       }
       .preferredColorScheme(.dark)
       .fullScreenCover(isPresented: $showsNews) {
-        WorkoutNewsScreen(session: liveSession, stats: shareStats) { showsNews = false }
+        if let news {
+          WorkoutNewsScreen(session: liveSession, stats: shareStats, opening: news) {
+            loadNews()
+            showsNews = false
+          }
+        }
+      }
+      .newsExportAlert(newsExport)
+      .onDisappear {
+        newsExport.cancel()
+        NewsArt.shared.drop()
       }
       .alert("Delete this workout?", isPresented: $confirmDelete) {
         Button("Delete", role: .destructive) {
@@ -1094,7 +1428,7 @@ struct HistorySessionDetailView: View {
         }
       }
 
-      Text(session.routineName.uppercased())
+      Text(session.historyTitle.uppercased())
         .qsFont(34, weight: .black)
         .fontWidth(.compressed)
         .foregroundStyle(.white)
@@ -1148,6 +1482,9 @@ struct HistorySessionDetailView: View {
       to: max(end, start.addingTimeInterval(60))
     )
     heart = breakdown.flatMap { WorkoutHeart(breakdown: $0, session: session, exercises: exercises) }
+    newsBreakdown = breakdown.flatMap { $0.samples.count > 1 ? $0 : nil }
+    await NewsArt.warmUp()
+    loadNews()
   }
 
   private var dateLabel: String {

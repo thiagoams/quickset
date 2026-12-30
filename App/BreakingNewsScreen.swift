@@ -2,7 +2,7 @@ import SwiftUI
 import UIKit
 
 /// The end of a workout: three ways to break the news, in a carousel. Swipe or tap to change,
-/// dress the one in front, and share it as a video.
+/// dress the one in front, and share it as a picture or a video.
 struct WorkoutFinishScreen: View {
   var stats: WorkoutFinishStats
   var onDone: () -> Void
@@ -23,7 +23,6 @@ struct WorkoutFinishScreen: View {
           history: store.sessions.filter { $0.id != session.id },
           stats: stats,
           health: health,
-          isFinishing: true,
           onDone: onDone,
           onSongChange: onSongChange
         )
@@ -46,6 +45,7 @@ struct WorkoutFinishScreen: View {
 struct WorkoutNewsScreen: View {
   var session: WorkoutSession
   var stats: WorkoutFinishStats
+  var opening: NewsPiece
   var onDone: () -> Void
 
   @Environment(WorkoutStore.self) private var store
@@ -54,11 +54,10 @@ struct WorkoutNewsScreen: View {
   var body: some View {
     NewsDeck(
       session: session,
-      // A record is only news against what came before it.
-      history: store.sessions.filter { $0.id != session.id && $0.startDate < session.startDate },
+      history: store.sessions.before(session),
       stats: stats,
       health: health,
-      isFinishing: false,
+      opening: opening,
       onDone: onDone,
       onSongChange: { store.setSessionSong(id: session.id, title: $0, artist: $1) }
     )
@@ -79,7 +78,6 @@ private struct NewsDeck: View {
     var id: String { rawValue }
   }
 
-  private static let nameLimit = 12
   private static let count = NewsCardKind.allCases.count
 
   @AppStorage("qs.newsName") private var savedName = ""
@@ -89,33 +87,34 @@ private struct NewsDeck: View {
   private let isFinishing: Bool
   @State private var news: NewsState
   @State private var starts: [NewsCardKind: Date]
-  @State private var front = NewsCardKind.market
+  @State private var front: NewsCardKind
   /// The carousel's place. Whole numbers are cards.
-  @State private var position = 0.0
+  @State private var position: Double
   @State private var deal = 0.0
   @State private var isDragging = false
   @State private var isSliding = false
   @State private var isDealt = false
   @State private var wasTouched = false
+  @State private var isRestored = false
   @State private var slides = 0
 
   @State private var sheet: Sheet?
+  /// Picked in a sheet: the card plays the change once the sheet is out of the way.
+  @State private var changedInSheet: Sheet?
   @State private var showsSelfie = false
   @State private var draftName = ""
   @State private var isNaming = false
   @FocusState private var nameFocused: Bool
 
-  @State private var export: Task<Void, Never>?
-  @State private var exportProgress: Double?
-  @State private var exportFailed = false
-  @State private var readyVideo: (key: String, url: URL)?
+  @State private var export = NewsExport()
 
   init(
     session: WorkoutSession,
     history: [WorkoutSession],
     stats: WorkoutFinishStats,
     health: HealthKitManager,
-    isFinishing: Bool,
+    /// The card already on screen in History. Nil at the end of a workout.
+    opening: NewsPiece? = nil,
     onDone: @escaping () -> Void,
     onSongChange: @escaping (String, String) -> Void
   ) {
@@ -123,18 +122,16 @@ private struct NewsDeck: View {
     self.history = history
     self.stats = stats
     self.health = health
-    self.isFinishing = isFinishing
+    self.isFinishing = opening == nil
     self.onDone = onDone
     self.onSongChange = onSongChange
-    let saved = UserDefaults.standard.string(forKey: "qs.newsName") ?? ""
-    var state = NewsState(
-      facts: Self.facts(session: session, history: history, stats: stats, breakdown: nil, isFinishing: isFinishing),
-      name: saved.isEmpty ? Self.characterName : saved
+    let piece = opening ?? NewsPiece(
+      kind: .market,
+      state: NewsState(session: session, history: history, stats: stats, breakdown: nil, isFinishing: true)
     )
-    if let title = session.songTitle, !title.isEmpty {
-      state.song = NewsSong(title: title, artist: session.songArtist ?? "")
-    }
-    _news = State(initialValue: state)
+    _news = State(initialValue: piece.state)
+    _front = State(initialValue: piece.kind)
+    _position = State(initialValue: Double(piece.kind.rawValue))
     // Settled from the start. The opening plays on Replay and in the video.
     let start = Date().addingTimeInterval(-30)
     _starts = State(initialValue: Dictionary(uniqueKeysWithValues: NewsCardKind.allCases.map { ($0, start) }))
@@ -148,79 +145,90 @@ private struct NewsDeck: View {
         .offset(y: isDealt ? 0 : 24)
     }
     .padding(.bottom, 6)
+    .onAppear(perform: restore)
     .task { await open() }
     .task { await followHeart() }
     .onDisappear {
-      export?.cancel()
-      NewsArt.shared.drop()
+      export.cancel()
+      // In History the page underneath still draws a card.
+      if isFinishing { NewsArt.shared.drop() }
     }
-    .sheet(item: $sheet) { sheet in
+    .onChange(of: NewsLook(kind: front, state: news)) { keepLook() }
+    .sheet(item: $sheet, onDismiss: playSheetChange) { sheet in
       switch sheet {
       case .song:
         NewsSongSheet(song: news.song, stats: stats, onPick: pick(song:))
       case .headline:
         NewsHeadlineSheet(stories: news.stories, current: news.currentStory.id) { story in
+          guard story != news.currentStory.id else { return }
           news.story = story
-          news.storyAt = Date()
-          self.sheet = nil
+          news.storyAt = .distantPast
+          changedInSheet = .headline
         }
       }
     }
     .fullScreenCover(isPresented: $showsSelfie) {
       NewsSelfieScreen(figure: news.figure) { face in
         news.face = face
+        SessionMedia.keep(face: face, of: session.id)
+        keepLook()
         news.marketLine = 0
         news.marketLineAt = Date()
       }
     }
-    .alert("The video did not come out", isPresented: $exportFailed) {
-      Button("OK", role: .cancel) {}
-    } message: {
-      Text("Try again in a moment. Low storage is the usual suspect.")
-    }
+    .newsExportAlert(export)
   }
 
   // MARK: Facts
 
-  private static var characterName: String {
-    let name = (UserDefaults.standard.string(forKey: AppPreferenceKey.characterName) ?? CharacterDefaults.name)
-      .trimmingCharacters(in: .whitespacesAndNewlines)
-    return String((name.isEmpty ? CharacterDefaults.name : name).prefix(nameLimit))
-  }
-
-  private static func facts(
-    session: WorkoutSession,
-    history: [WorkoutSession],
-    stats: WorkoutFinishStats,
-    breakdown: HeartRateZoneBreakdown?,
-    isFinishing: Bool
-  ) -> NewsFacts {
-    let defaults = UserDefaults.standard
-    var facts = NewsFacts(
-      session: session,
-      history: history,
-      stats: stats,
-      breakdown: breakdown,
-      system: defaults.string(forKey: AppPreferenceKey.measurementSystem).flatMap(MeasurementSystem.init) ?? .metric,
-      countsSweat: defaults.object(forKey: AppPreferenceKey.characterEnabled) as? Bool ?? true
-    )
-    facts.isRerun = !isFinishing && !Calendar.current.isDateInToday(facts.finishedAt)
-    return facts
-  }
-
   /// The Watch keeps sending readings to Apple Health for a while after the last set.
   private func followHeart() async {
-    guard let end = session.endDate ?? stats.endedAt else { return }
+    // In History the card arrives with its heart rate.
+    guard isFinishing, let end = session.endDate ?? stats.endedAt else { return }
     var known = 0
-    for wait in isFinishing ? [0.0, 4, 12, 30] : [0] {
+    for wait in [0.0, 4, 12, 30] {
       try? await Task.sleep(for: .seconds(wait))
       guard !Task.isCancelled else { return }
       let breakdown = await health.heartRateZoneBreakdown(from: session.startDate, to: end, live: health.liveReadings)
       guard let breakdown, breakdown.samples.count > known, breakdown.samples.count > 1 else { continue }
       known = breakdown.samples.count
-      news.facts = Self.facts(
-        session: session, history: history, stats: stats, breakdown: breakdown, isFinishing: isFinishing
+      news.facts = NewsState.facts(
+        session: session, history: history, stats: stats, breakdown: breakdown, isFinishing: true
       )
+    }
+  }
+
+  // MARK: Pictures
+
+  /// What was already chosen for this workout. In History it comes with the card.
+  private func restore() {
+    guard !isRestored else { return }
+    isRestored = true
+    guard isFinishing else { return }
+    news.restorePictures(of: session.id)
+    if let look = NewsLook.kept(of: session.id) {
+      look.dress(&news)
+      front = look.kind
+      position = Double(look.kind.rawValue)
+    }
+    findCover()
+  }
+
+  /// From here on History shows this workout exactly like this.
+  private func keepLook() {
+    NewsLook(kind: front, state: news).keep(of: session.id)
+  }
+
+  /// Keeps the cover of the song, after looking for it if there is none yet.
+  private func findCover() {
+    guard let song = news.song else { return }
+    if let artwork = song.artwork {
+      SessionMedia.keep(cover: artwork, of: session.id, title: song.title, artist: song.artist)
+      return
+    }
+    Task {
+      guard let artwork = await song.lookUpCover(for: session.id), news.song == song else { return }
+      news.song?.artwork = artwork
     }
   }
 
@@ -240,10 +248,11 @@ private struct NewsDeck: View {
     try? await Task.sleep(for: .seconds(0.3))
     // Leans aside once to show there is more.
     guard !wasTouched else { return }
-    withAnimation(.easeInOut(duration: 0.45)) { position = 0.15 }
+    let place = Double(front.rawValue)
+    withAnimation(.easeInOut(duration: 0.45)) { position = place + 0.15 }
     try? await Task.sleep(for: .seconds(0.45))
     guard !wasTouched else { return }
-    withAnimation(.easeInOut(duration: 0.45)) { position = 0 }
+    withAnimation(.easeInOut(duration: 0.45)) { position = place }
   }
 
   // MARK: Stage
@@ -281,7 +290,7 @@ private struct NewsDeck: View {
   private func card(_ kind: NewsCardKind) -> some View {
     let isFront = kind == front
     let start = starts[kind] ?? .distantPast
-    let rests = reduceMotion || sheet != nil || showsSelfie || exportProgress != nil || !(isFront || isBusy)
+    let rests = reduceMotion || sheet != nil || showsSelfie || export.progress != nil || !(isFront || isBusy)
     return TimelineView(.animation(minimumInterval: nil, paused: rests)) { context in
       NewsCard(kind: kind, state: news, clock: NewsClock(now: max(context.date, start), start: start))
     }
@@ -291,34 +300,9 @@ private struct NewsDeck: View {
       if isFront { tap(kind, at: point) } else { go(to: kind) }
     }
     .accessibilityElement(children: .ignore)
-    .accessibilityLabel(description(of: kind))
+    .accessibilityLabel(news.description(of: kind))
     .accessibilityHidden(!isFront)
     .accessibilityAction(named: "Another headline") { shuffle() }
-  }
-
-  private func description(of kind: NewsCardKind) -> String {
-    let facts = news.facts
-    let numbers = [
-      facts.highlight.map { highlight in
-        "\(NewsNumber.text(highlight.value)) \(highlight.unit)" + (highlight.move.map { " on \($0)" } ?? "")
-      },
-      "\(WorkoutFinishStats.durationText(seconds: facts.duration))",
-      facts.totalText.map { "\($0) in all" },
-      facts.setsText,
-    ].compactMap { $0 }.joined(separator: ", ")
-    let line: String
-    switch kind {
-    case .market:
-      let lines = news.figure.headlines(name: news.name, facts: facts)
-      let headline = lines[news.marketLine % lines.count]
-      line = "Supermarket card. \(headline.0) \(headline.1)"
-    case .music:
-      let phrase = NewsPhrase.lines[news.musicLine % NewsPhrase.lines.count].joined(separator: " ")
-      line = "Music card. \(news.name) \(phrase), listening to \(news.shownSong.title)"
-    case .tv:
-      line = "Live TV card. \(news.currentStory.text)"
-    }
-    return "\(line). \(numbers)"
   }
 
   private func tap(_ kind: NewsCardKind, at point: CGPoint) {
@@ -360,7 +344,7 @@ private struct NewsDeck: View {
   private func swipe(step: CGFloat) -> some Gesture {
     DragGesture(minimumDistance: 8)
       .onChanged { value in
-        guard exportProgress == nil else { return }
+        guard export.progress == nil else { return }
         wasTouched = true
         isDragging = true
         position = Double(front.rawValue) - value.translation.width / step
@@ -379,7 +363,7 @@ private struct NewsDeck: View {
   }
 
   private func go(to kind: NewsCardKind) {
-    guard kind != front, exportProgress == nil else { return }
+    guard kind != front, export.progress == nil else { return }
     wasTouched = true
     let ahead = (kind.rawValue - front.rawValue + Self.count) % Self.count
     slide(to: front.rawValue + (ahead == Self.count - 1 ? -1 : 1))
@@ -519,8 +503,9 @@ private struct NewsDeck: View {
     } else {
       Menu {
         Button("New selfie", systemImage: "camera") { showsSelfie = true }
-        Button("Give \(Self.characterName.capitalized) the head back", systemImage: "arrow.uturn.backward") {
+        Button("Give \(NewsState.characterName.capitalized) the head back", systemImage: "arrow.uturn.backward") {
           news.face = nil
+          SessionMedia.keep(face: nil, of: session.id)
         }
       } label: { label }
     }
@@ -544,30 +529,31 @@ private struct NewsDeck: View {
   }
 
   private var shareButton: some View {
-    Button(action: share) {
-      Group {
-        if let exportProgress {
-          Text("Going to print \(Text("\(Int(exportProgress * 100))%").font(.system(size: 18, weight: .bold, design: .rounded)))")
-            .monospacedDigit()
-        } else {
-          Label("Share the pain", systemImage: "square.and.arrow.up")
-        }
+    NewsShareButton(piece: NewsPiece(kind: front, state: news), export: export, onShare: keepLook) { shareLabel }
+  }
+
+  private var shareLabel: some View {
+    Group {
+      if let progress = export.progress {
+        Text("Going to print \(Text("\(Int(progress * 100))%").font(.system(size: 18, weight: .bold, design: .rounded)))")
+          .monospacedDigit()
+      } else {
+        Label("Share the pain", systemImage: "square.and.arrow.up")
       }
-      .font(.system(size: 18, weight: .bold))
-      .foregroundStyle(.black)
-      .frame(maxWidth: .infinity)
-      .frame(height: 52)
-      .background(alignment: .leading) {
-        GeometryReader { geo in
-          Color.newsGreen
-            .opacity(exportProgress == nil ? 1 : 0.55)
-          Color.newsGreen
-            .frame(width: geo.size.width * (exportProgress ?? 1))
-        }
-      }
-      .clipShape(Capsule())
     }
-    .disabled(exportProgress != nil)
+    .font(.system(size: 18, weight: .bold))
+    .foregroundStyle(.black)
+    .frame(maxWidth: .infinity)
+    .frame(height: 52)
+    .background(alignment: .leading) {
+      GeometryReader { geo in
+        Color.newsGreen
+          .opacity(export.progress == nil ? 1 : 0.55)
+        Color.newsGreen
+          .frame(width: geo.size.width * (export.progress ?? 1))
+      }
+    }
+    .clipShape(Capsule())
   }
 
   // MARK: Name
@@ -602,9 +588,9 @@ private struct NewsDeck: View {
       .overlay { Capsule().strokeBorder(Color.newsGreen, lineWidth: 2) }
       .onSubmit(keepName)
       .onChange(of: draftName) { _, draft in
-        if draft.count > Self.nameLimit { draftName = String(draft.prefix(Self.nameLimit)) }
+        if draft.count > NewsState.nameLimit { draftName = String(draft.prefix(NewsState.nameLimit)) }
         let name = draftName.trimmingCharacters(in: .whitespacesAndNewlines)
-        news.name = name.isEmpty ? Self.characterName : name
+        news.name = name.isEmpty ? NewsState.characterName : name
       }
       .onChange(of: nameFocused) { _, focused in
         if !focused { keepName() }
@@ -636,6 +622,15 @@ private struct NewsDeck: View {
     }
   }
 
+  private func playSheetChange() {
+    switch changedInSheet {
+    case .song: news.songAt = Date()
+    case .headline: news.storyAt = Date()
+    case nil: break
+    }
+    changedInSheet = nil
+  }
+
   private func pick(figure: NewsBody) {
     guard figure != news.figure else { return }
     news.figure = figure
@@ -644,45 +639,20 @@ private struct NewsDeck: View {
   }
 
   private func pick(song: NewsSong) {
-    sheet = nil
-    news.lastSong = news.shownSong
+    guard song != news.song else { return }
+    if changedInSheet != .song { news.lastSong = news.shownSong }
     news.song = song
-    news.songAt = Date().addingTimeInterval(0.35)
+    if sheet == nil {
+      news.songAt = Date()
+    } else {
+      news.songAt = .distantPast
+      changedInSheet = .song
+    }
     onSongChange(song.title, song.artist)
+    keepLook()
+    findCover()
   }
 
-  // MARK: Share
-
-  /// Everything that changes the video. The same card twice is not made twice.
-  private var videoKey: String {
-    let face = news.face.map { "\(ObjectIdentifier($0).hashValue)" } ?? "his"
-    let cover = news.shownSong.artwork == nil ? "drawn" : "real"
-    return [
-      front.title, news.name, news.figure.rawValue, "\(news.marketLine)", "\(news.musicLine)",
-      news.currentStory.text, news.shownSong.title, news.shownSong.artist, cover, face,
-      "\(news.facts.points.count)", "\(news.facts.highlight?.value ?? 0)",
-    ].joined(separator: "|")
-  }
-
-  private func share() {
-    let key = videoKey
-    if let readyVideo, readyVideo.key == key, FileManager.default.fileExists(atPath: readyVideo.url.path) {
-      WorkoutSharePresenter.present([readyVideo.url])
-      return
-    }
-    exportProgress = 0
-    export = Task {
-      do {
-        let url = try await NewsVideo.make(front, state: news) { exportProgress = $0 }
-        readyVideo = (key, url)
-        exportProgress = nil
-        WorkoutSharePresenter.present([url])
-      } catch {
-        exportProgress = nil
-        if !(error is CancellationError) { exportFailed = true }
-      }
-    }
-  }
 }
 
 /// Where a card is in the endless carousel. Runs on every frame of the slide, because a card
@@ -754,6 +724,66 @@ private struct NewsHeadlineIcon: View {
 
 // MARK: - Sheets
 
+private extension View {
+  func newsSheet(_ title: String, subtitle: String = "", onConfirm: @escaping () -> Void = {}) -> some View {
+    modifier(NewsSheet(title: title, subtitle: subtitle, onConfirm: onConfirm))
+  }
+}
+
+/// The title and the checkmark that closes the sheet, like the other sheets of the app.
+private struct NewsSheet: ViewModifier {
+  var title: String
+  var subtitle: String
+  var onConfirm: () -> Void
+
+  @Environment(\.dismiss) private var dismiss
+
+  func body(content: Content) -> some View {
+    NavigationStack {
+      content
+        .navigationTitle(title)
+        .navigationSubtitle(subtitle)
+        .navigationBarTitleDisplayMode(.inline)
+        .background(SystemBarTitle())
+        .toolbar {
+          ToolbarItem(placement: .confirmationAction) {
+            Button(role: .confirm) {
+              onConfirm()
+              dismiss()
+            }
+            .tint(.white)
+            .foregroundStyle(.black)
+          }
+        }
+    }
+    .presentationDetents([.medium, .large])
+    .presentationDragIndicator(.visible)
+  }
+}
+
+/// The app draws every bar title in black weight (see `App.init`).
+/// This gives one screen the title iOS draws by default.
+private struct SystemBarTitle: UIViewControllerRepresentable {
+  func makeUIViewController(context: Context) -> Controller { Controller() }
+  func updateUIViewController(_ controller: Controller, context: Context) {}
+
+  final class Controller: UIViewController {
+    override func didMove(toParent parent: UIViewController?) {
+      super.didMove(toParent: parent)
+      guard let item = parent?.navigationItem else { return }
+      let top = UINavigationBarAppearance()
+      top.configureWithTransparentBackground()
+      let scrolled = UINavigationBarAppearance()
+      scrolled.configureWithDefaultBackground()
+      scrolled.shadowColor = .clear
+      item.scrollEdgeAppearance = top
+      item.compactScrollEdgeAppearance = top
+      item.standardAppearance = scrolled
+      item.compactAppearance = scrolled
+    }
+  }
+}
+
 private struct NewsHeadlineSheet: View {
   var stories: [NewsStory]
   var current: NewsStory.Kind
@@ -762,12 +792,6 @@ private struct NewsHeadlineSheet: View {
   var body: some View {
     ScrollView {
       VStack(alignment: .leading, spacing: 0) {
-        Text("What's the story?").font(.system(size: 21, weight: .heavy))
-        Text("Written from this workout")
-          .font(.system(size: 15, weight: .semibold))
-          .foregroundStyle(.secondary)
-          .padding(.top, 2)
-          .padding(.bottom, 8)
         ForEach(stories) { story in
           Button { onPick(story.id) } label: {
             HStack(spacing: 14) {
@@ -793,11 +817,9 @@ private struct NewsHeadlineSheet: View {
         }
       }
       .padding(.horizontal, 20)
-      .padding(.top, 26)
     }
     .foregroundStyle(.white)
-    .presentationDetents([.medium, .large])
-    .presentationDragIndicator(.visible)
+    .newsSheet("What's the story?", subtitle: "Written from this workout")
   }
 }
 
@@ -815,6 +837,9 @@ private struct NewsSongSheet: View {
   @State private var title = ""
   @State private var artist = ""
   @State private var tracks = Tracks.loading
+  @State private var tapped: WorkoutHeardTrack.ID?
+  @State private var picking: Task<Void, Never>?
+  @Environment(\.dismiss) private var dismiss
   @FocusState private var field: Field?
 
   private var typedTitle: String { title.trimmingCharacters(in: .whitespacesAndNewlines) }
@@ -822,30 +847,18 @@ private struct NewsSongSheet: View {
   var body: some View {
     ScrollView {
       VStack(alignment: .leading, spacing: 0) {
-        HStack {
-          Text("What were you listening to?").font(.system(size: 21, weight: .heavy))
-          Spacer()
-          if !typedTitle.isEmpty {
-            Button("Use it", action: useTyped)
-              .font(.system(size: 17, weight: .bold))
-              .foregroundStyle(Color.newsGreen)
-          }
-        }
-        .frame(minHeight: 30)
         HStack(spacing: 8) {
           input("Song", text: $title, field: .title)
           input("Artist", text: $artist, field: .artist)
         }
-        .padding(.top, 12)
+        .padding(.top, 8)
         heard.padding(.top, 20)
       }
       .padding(.horizontal, 20)
-      .padding(.top, 26)
     }
     .foregroundStyle(.white)
     .scrollDismissesKeyboard(.interactively)
-    .presentationDetents([.medium, .large])
-    .presentationDragIndicator(.visible)
+    .newsSheet("What were you listening to?", onConfirm: useTyped)
     .task {
       let found = await WorkoutHeardTrack.fetch(stats: stats)
       tracks = found.isEmpty ? .none : .heard(found)
@@ -860,16 +873,29 @@ private struct NewsSongSheet: View {
       .autocorrectionDisabled()
       .submitLabel(field == .title ? .next : .done)
       .onSubmit {
-        if field == .title, artist.isEmpty { self.field = .artist } else { useTyped() }
+        if field == .title, artist.isEmpty { self.field = .artist } else { confirm() }
       }
       .padding(.horizontal, 14)
       .frame(height: 48)
       .background(Color.newsButton, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
   }
 
+  private func confirm() {
+    useTyped()
+    dismiss()
+  }
+
+  /// A typed song wins over the list. With nothing typed, what was tapped stays.
   private func useTyped() {
     guard !typedTitle.isEmpty else { return }
+    picking?.cancel()
     onPick(NewsSong(title: typedTitle, artist: artist.trimmingCharacters(in: .whitespacesAndNewlines)))
+  }
+
+  private func isPicked(_ track: WorkoutHeardTrack) -> Bool {
+    guard typedTitle.isEmpty else { return false }
+    if let tapped { return track.id == tapped }
+    return track.title == song?.title && track.artist == song?.artist
   }
 
   @ViewBuilder
@@ -903,7 +929,7 @@ private struct NewsSongSheet: View {
             .lineLimit(1)
             .frame(maxWidth: .infinity, alignment: .leading)
             Circle()
-              .fill(track.title == song?.title ? Color.newsGreen : .clear)
+              .fill(isPicked(track) ? Color.newsGreen : .clear)
               .frame(width: 10, height: 10)
           }
           .frame(height: 58)
@@ -915,14 +941,17 @@ private struct NewsSongSheet: View {
     }
   }
 
-  /// The cover has to be a real picture by the time a video is made, so it is fetched first.
+  /// The cover has to be a real picture by the time the card is shared, so it is fetched first.
   private func use(_ track: WorkoutHeardTrack) {
-    Task {
+    title = ""
+    artist = ""
+    field = nil
+    tapped = track.id
+    picking?.cancel()
+    picking = Task {
       var song = NewsSong(title: track.title, artist: track.artist)
-      if let url = track.artworkURL, url.scheme == "https",
-         let (data, _) = try? await URLSession.shared.data(for: URLRequest(url: url, timeoutInterval: 4)) {
-        song.artwork = UIImage(data: data)
-      }
+      song.artwork = await WorkoutHeardTrack.cover(at: track.artworkURL)
+      guard !Task.isCancelled else { return }
       onPick(song)
     }
   }

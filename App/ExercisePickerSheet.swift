@@ -225,6 +225,7 @@ struct ExerciseMemory {
       // A fresh id: it is another exercise that starts from the same numbers.
       var exercise = ExerciseTemplate(name: last.name)
       exercise.plannedSets = last.plannedSets.isEmpty ? [last.plannedSet(0)] : last.plannedSets
+      exercise.warmups = last.warmups
       return exercise
     }
     var exercise = ExerciseTemplate(name: name)

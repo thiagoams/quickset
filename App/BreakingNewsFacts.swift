@@ -236,7 +236,7 @@ extension NewsFacts {
 
 /// One rule per kind of news. Each needs its fact, so the list is as long as the workout allows.
 struct NewsStory: Identifiable, Equatable {
-  enum Kind { case seen, heart, noise, record, rest, total }
+  enum Kind: String, Codable { case seen, heart, noise, record, rest, total }
 
   var id: Kind
   var text: String
@@ -289,7 +289,7 @@ struct NewsStory: Identifiable, Equatable {
 }
 
 /// The three headless bodies of the Market card.
-enum NewsBody: String, CaseIterable, Identifiable {
+enum NewsBody: String, CaseIterable, Identifiable, Codable {
   case beast, chicken, squat
 
   var id: String { rawValue }

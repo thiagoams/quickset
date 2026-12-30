@@ -10,7 +10,12 @@ enum BensoletaStyle {
   static let windowFill = Color(red: 31 / 255, green: 31 / 255, blue: 35 / 255)
   static let activeFill = Color(red: 49 / 255, green: 49 / 255, blue: 55 / 255)
   static let wellFill = Color(red: 70 / 255, green: 70 / 255, blue: 77 / 255)
-  static let drumFill = Color(red: 47 / 255, green: 47 / 255, blue: 53 / 255)
+  /// The number that is open.
+  static let openFill = Color(red: 91 / 255, green: 92 / 255, blue: 100 / 255)
+  /// The bar with Done, its Type button and the pill above it.
+  static let barFill = Color(red: 58 / 255, green: 59 / 255, blue: 65 / 255)
+  static let typeFill = Color(red: 85 / 255, green: 86 / 255, blue: 93 / 255)
+  static let pillFill = Color(red: 68 / 255, green: 69 / 255, blue: 76 / 255)
   /// The number being turned, in the same yellow as on the Watch.
   static let turning = Color(red: 251 / 255, green: 251 / 255, blue: 1 / 255)
   static let tileFill = Color(red: 29 / 255, green: 30 / 255, blue: 34 / 255)
@@ -95,6 +100,8 @@ struct BensoletaActions {
   var addWarmup: () -> Void
   var edit: (BensoletaSet.ID, SetTarget) -> Void
   var copyDown: (BensoletaSet.ID) -> Void
+  /// Copies one number to the sets still to do, and nothing else of the set.
+  var copyNumber: (BensoletaNumber) -> Void
   var undoSet: (BensoletaSet.ID) -> Void
   var remove: (BensoletaSet.ID) -> Void
   var rename: (String) -> Void
@@ -189,6 +196,10 @@ struct BensoletaScreen<Stats: View, MainAction: View>: View {
   var currentID: UUID
   var exercises: [BensoletaExercise]
   var actions: (UUID) -> BensoletaActions
+  /// How the rest is going, while a number covers its button.
+  var restNote: () -> String? = { nil }
+  /// The workout, to count where the hint about the numbers was seen. Nil while it is not in front.
+  var hintWorkout: UUID?
   /// Gets the size of the numbers, which grow with the character's window.
   @ViewBuilder var stats: (CGFloat) -> Stats
   @ViewBuilder var mainAction: MainAction
@@ -197,6 +208,11 @@ struct BensoletaScreen<Stats: View, MainAction: View>: View {
   @State private var split = BensoletaSplit()
   @State private var dial = BensoletaDial()
   @State private var openSet: BensoletaSet.ID?
+  /// Done sits where Log Set comes back, and a double tap must not log the set.
+  @State private var holdsMainAction = false
+  @State private var hinted: Set<HintMoment> = []
+  @Environment(\.scenePhase) private var scenePhase
+  @AppStorage(AppPreferenceKey.measurementSystem) private var measurementSystemRaw = MeasurementSystem.metric.rawValue
 
   /// The exercise on screen. Trails `currentID` while the last one fades.
   @State private var focusID: UUID?
@@ -219,6 +235,31 @@ struct BensoletaScreen<Stats: View, MainAction: View>: View {
     var phases: [BensoletaSet.Phase]
   }
 
+  /// Before the first set, and once more in the first rest.
+  private enum HintMoment: Hashable {
+    case start, rest
+  }
+
+  private var hintMoment: HintMoment? {
+    guard hintWorkout != nil, scenePhase == .active, dial.open == nil, !NumberHint.shared.isLearned,
+          focus?.sets.contains(where: { $0.phase == .next }) == true else { return nil }
+    switch (exercises.reduce(0) { $0 + $1.sets.count { $0.phase == .done } }, stage.restTimerActive) {
+    case (0, false): return .start
+    case (1, true): return .rest
+    default: return nil
+    }
+  }
+
+  private func hint(at moment: HintMoment?) async {
+    guard let moment, let hintWorkout, !hinted.contains(moment) else { return }
+    // After his first line, or after the cheer for the set.
+    try? await Task.sleep(for: .seconds(moment == .start ? 2.8 : 4.5))
+    guard !Task.isCancelled else { return }
+    hinted.insert(moment)
+    let unit = MeasurementSystem(rawValue: measurementSystemRaw) == .imperial ? "LB" : "KG"
+    await NumberHint.shared.show("TOO EASY? TAP THE \(unit)", in: hintWorkout, reduceMotion: reduceMotion)
+  }
+
   private var focus: BensoletaExercise? {
     exercises.first { $0.id == focusID } ?? exercises.first { $0.id == currentID }
   }
@@ -226,6 +267,42 @@ struct BensoletaScreen<Stats: View, MainAction: View>: View {
   /// The set to do now, or the last one once all are done.
   private var nowID: BensoletaSet.ID? {
     (focus?.sets.first { $0.phase == .next } ?? focus?.sets.last)?.id
+  }
+
+  /// The sets still to do that have another value for this number.
+  private func later(than number: BensoletaNumber) -> [BensoletaSet] {
+    guard case let .working(index) = number.set, let sets = focus?.sets,
+          let mine = sets.first(where: { $0.id == number.set })?.target else { return [] }
+    return sets.filter { set in
+      guard case let .working(other) = set.id, other > index, set.phase != .done else { return false }
+      switch number {
+      case .reps: return set.target.reps != mine.reps
+      case .weight: return set.target.weightKg != mine.weightKg
+      // No rest is a drop into the next set, so it stays put.
+      case .rest: return set.target.restSeconds != mine.restSeconds && set.target.restSeconds > 0
+      case .countdown, .planned: return false
+      }
+    }
+  }
+
+  private var spread: BensoletaSpread? {
+    guard let source = dial.source, let value = dial.changed, let focus else { return nil }
+    let count = later(than: source.number).count
+    guard count > 0 else { return nil }
+    var number = "\(source.text(value)) \(source.unit)"
+    if case .rest = source.number { number += " rest" }
+    return BensoletaSpread(text: "Use \(number) on the next \(count == 1 ? "set" : "\(count) sets")") {
+      withAnimation(reduceMotion ? nil : BensoletaStyle.spring) { actions(focus.id).copyNumber(source.number) }
+    }
+  }
+
+  /// Room for the pill under the row that is open.
+  private var needsPillRoom: Bool {
+    guard case let .working(index) = dial.open?.set else { return false }
+    return focus?.sets.contains {
+      if case let .working(other) = $0.id { return other > index && $0.phase != .done }
+      return false
+    } ?? false
   }
 
   /// What comes after the one in focus, what was skipped, then what is done.
@@ -253,11 +330,19 @@ struct BensoletaScreen<Stats: View, MainAction: View>: View {
           setsWindow(metrics, scroll)
         }
         .frame(width: metrics.width, height: metrics.height)
-        .overlayPreferenceValue(BensoletaDialAnchors.self) { BensoletaDialOverlay(dial: dial, anchors: $0) }
+        .overlayPreferenceValue(BensoletaDialAnchors.self) {
+          BensoletaDialOverlay(dial: dial, anchors: $0, spread: spread, restNote: restNote)
+        }
         .coordinateSpace(.named(BensoletaDialOverlay.space))
         .environment(dial)
         .ignoresSafeArea()
         .task(id: currentID) { await follow(currentID, scroll) }
+        .task(id: hintMoment) { await hint(at: hintMoment) }
+        .task(id: dial.open) {
+          guard dial.open?.set != nil, !NumberHint.shared.isLearned else { return }
+          try? await Task.sleep(for: .milliseconds(500))
+          if !Task.isCancelled { dial.hop() }
+        }
         .onChange(of: focus?.sets.count { $0.phase == .done } ?? 0) { before, after in
           if after > before { loggedAt = .now }
         }
@@ -268,18 +353,29 @@ struct BensoletaScreen<Stats: View, MainAction: View>: View {
           if before.exercise == after.exercise { showNow(scroll) }
         }
         .onChange(of: split.stop) { _, stop in
+          guard stop == .character else { return }
           dial.close()
-          if stop == .character { showNow(scroll) }
+          showNow(scroll)
+        }
+        .onChange(of: dial.open) { _, open in
+          guard let open else {
+            holdsMainAction = true
+            Task { @MainActor in
+              try? await Task.sleep(for: .milliseconds(400))
+              holdsMainAction = false
+            }
+            return
+          }
+          guard let set = open.set else { return }
+          openSet = nil
+          if split.stop == .character { split.settle(.half, metrics, reduceMotion: reduceMotion) }
+          show(set, scroll)
         }
         .onChange(of: openSet) { _, open in
           guard let open else { return }
           dial.close()
           if split.stop == .character { split.settle(.half, metrics, reduceMotion: reduceMotion) }
-          Task { @MainActor in
-            // The buttons need a layout pass before they can be brought into view.
-            try? await Task.sleep(for: .milliseconds(60))
-            withAnimation(reduceMotion ? nil : BensoletaStyle.spring) { scroll.scrollTo(open) }
-          }
+          show(open, scroll)
         }
         .toolbar { toolbar(metrics, scroll) }
       }
@@ -291,6 +387,15 @@ struct BensoletaScreen<Stats: View, MainAction: View>: View {
     // Three numbers share a row. Past this size they no longer fit side by side.
     .dynamicTypeSize(...DynamicTypeSize.xLarge)
     .onAppear { openedAt = .now }
+  }
+
+  /// Brings all of a row that just grew, or just came in, into view.
+  private func show(_ set: BensoletaSet.ID, _ scroll: ScrollViewProxy) {
+    Task { @MainActor in
+      // It needs a layout pass first.
+      try? await Task.sleep(for: .milliseconds(60))
+      withAnimation(reduceMotion ? nil : BensoletaStyle.spring) { scroll.scrollTo(set) }
+    }
   }
 
   /// Brings the set to do now into view. With the character's window open it is the only one.
@@ -417,6 +522,10 @@ struct BensoletaScreen<Stats: View, MainAction: View>: View {
       }
       mainAction
         .frame(height: BensoletaMetrics.buttonHeight)
+        .allowsHitTesting(!holdsMainAction)
+        .opacity(dial.open == nil ? 1 : 0)
+        .accessibilityHidden(dial.open != nil)
+        .dialBar()
         .padding(.horizontal, 16)
         .padding(.top, BensoletaMetrics.buttonGap)
         .padding(.bottom, metrics.buttonBottom)
@@ -439,10 +548,12 @@ struct BensoletaScreen<Stats: View, MainAction: View>: View {
           exercise: focus,
           animatesIn: animatesIn,
           openSet: $openSet,
+          onAdd: { show($0, scroll) },
           actions: actions(focus.id)
         )
         upNext(focus)
       }
+      .animation(reduceMotion ? nil : .snappy(duration: 0.22), value: dial.open)
       .opacity(isLeaving ? 0 : 1)
       .coordinateSpace(.named("bensoleta.list"))
     }
@@ -450,7 +561,7 @@ struct BensoletaScreen<Stats: View, MainAction: View>: View {
     .id(focus.id)
     .scrollIndicators(.hidden)
     .scrollDisabled(isSmall)
-    .contentMargins(.bottom, isSmall ? 0 : 24, for: .scrollContent)
+    .contentMargins(.bottom, isSmall ? 0 : needsPillRoom ? 64 : 24, for: .scrollContent)
     .onScrollGeometryChange(for: Bool.self) { [headingY] scroll in
       let furthest = scroll.contentSize.height + scroll.contentInsets.bottom - scroll.containerSize.height
       let goal = min(headingY, furthest)
@@ -694,7 +805,7 @@ private struct BensoletaStage<Stats: View>: View {
   /// Drawn once at this size and scaled, so the GIF is not laid out on every frame.
   private static var artSize: CGFloat { 300 }
 
-  private var line: String { model.speechText.replacingOccurrences(of: "\n", with: " ") }
+  private var line: String { (NumberHint.shared.line ?? model.speechText).replacingOccurrences(of: "\n", with: " ") }
 
   private struct SpeechCue: Equatable {
     var line: String
@@ -998,6 +1109,7 @@ private struct BensoletaSetList: View {
   var exercise: BensoletaExercise
   var animatesIn: Bool
   @Binding var openSet: BensoletaSet.ID?
+  var onAdd: (BensoletaSet.ID) -> Void
   var actions: BensoletaActions
 
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -1058,7 +1170,7 @@ private struct BensoletaSetList: View {
       Button("Set", systemImage: "plus") {
         let added = sets.count { !$0.isWarmup }
         actions.addSet()
-        withAnimation(reduceMotion ? nil : BensoletaStyle.spring) { openSet = .working(added) }
+        onAdd(.working(added))
       }
       .accessibilityLabel("Add a set")
     }
@@ -1110,13 +1222,12 @@ private struct BensoletaSetRow: View {
 
   @Environment(BensoletaDial.self) private var dial
   @AppStorage(AppPreferenceKey.measurementSystem) private var measurementSystemRaw = MeasurementSystem.metric.rawValue
-  @State private var isTyping = false
-  @State private var typedReps = ""
-  @State private var typedWeight = ""
 
   private var system: MeasurementSystem { MeasurementSystem(rawValue: measurementSystemRaw) ?? .metric }
   private var unit: String { system == .metric ? "kg" : "lb" }
   private var isNext: Bool { item.phase == .next }
+  private var isDialing: Bool { dial.open?.set == item.id }
+  private var hasOptions: Bool { item.canCopyDown || item.phase == .done || item.canRemove }
   private var ink: Color { item.phase == .done ? Color(white: 0.73) : .white }
 
   var body: some View {
@@ -1138,16 +1249,6 @@ private struct BensoletaSetRow: View {
           .frame(width: 5)
       }
     }
-    .alert(item.title, isPresented: $isTyping) {
-      TextField("Reps", text: $typedReps)
-        .keyboardType(.numberPad)
-      TextField("Weight in \(unit)", text: $typedWeight)
-        .keyboardType(.decimalPad)
-      Button("Cancel", role: .cancel) {}
-      Button("Save", action: saveTyped)
-    } message: {
-      Text("Reps and weight in \(unit).")
-    }
   }
 
   private var summary: some View {
@@ -1156,14 +1257,7 @@ private struct BensoletaSetRow: View {
         .padding(.trailing, 2)
       number(reps, width: 86)
       number(weight, width: nil)
-      if item.isWarmup {
-        // A warmup rests as long as the first set does.
-        label(rest)
-          .frame(width: 78)
-          .accessibilityLabel("Rest, \(item.target.restSeconds) seconds")
-      } else {
-        number(rest, width: 78)
-      }
+      number(rest, width: 78)
       Button(action: onToggle) {
         Image(systemName: "chevron.down")
           .font(.caption.weight(.bold))
@@ -1174,11 +1268,13 @@ private struct BensoletaSetRow: View {
       }
       .buttonStyle(.plain)
       .accessibilityLabel("\(item.title)\(item.phase == .done ? ", done" : ""), more")
-      .accessibilityHint(isOpen ? "Closes the options" : "Type, copy or remove")
+      .accessibilityHint(isOpen ? "Closes the options" : "Copy, undo or remove")
+      .opacity(hasOptions ? 1 : 0)
+      .disabled(!hasOptions)
     }
     .foregroundStyle(ink)
     .padding(.leading, 14)
-    .frame(height: 56)
+    .frame(height: isDialing ? 144 : 56)
   }
 
   // MARK: Numbers
@@ -1191,6 +1287,7 @@ private struct BensoletaSetRow: View {
       step: 1,
       range: 1...999,
       value: { Double(item.target.reps) },
+      typing: .whole,
       text: { "\(Int($0))" },
       write: { value in change { $0.reps = Int(value) } }
     )
@@ -1204,6 +1301,7 @@ private struct BensoletaSetRow: View {
       step: WeightFormatting.step(system: system),
       range: 0...999,
       value: { WeightFormatting.displayValue(kg: item.target.weightKg, system: system) },
+      typing: .decimal,
       text: BensoletaStyle.weight,
       write: { value in change { $0.weightKg = WeightFormatting.kgValue(display: value, system: system) } }
     )
@@ -1223,11 +1321,18 @@ private struct BensoletaSetRow: View {
   }
 
   private func number(_ source: BensoletaDialSource, width: CGFloat?) -> some View {
-    Button { dial.open(source) } label: {
-      label(source)
-        .background(isNext ? BensoletaStyle.wellFill : .clear, in: .rect(cornerRadius: 12, style: .continuous))
-        .frame(height: 56)
-        .contentShape(.rect)
+    let isOpen = dial.open == source.number
+    return Button { dial.open(source) } label: {
+      if isOpen {
+        BensoletaWheel(dial: dial, source: source, caption: source.number == .rest(item.id) ? "rest (s)" : source.unit)
+          .frame(height: 128)
+          .background(BensoletaStyle.openFill, in: .rect(cornerRadius: 14, style: .continuous))
+      } else {
+        label(source)
+          .background(isNext || isDialing ? BensoletaStyle.wellFill : .clear, in: .rect(cornerRadius: 12, style: .continuous))
+          .frame(minHeight: 56)
+          .contentShape(.rect)
+      }
     }
     .buttonStyle(.plain)
     .frame(width: width)
@@ -1237,35 +1342,40 @@ private struct BensoletaSetRow: View {
   private func label(_ source: BensoletaDialSource) -> some View {
     let value = source.value()
     let isNoRest = source.number == .rest(item.id) && value == 0
+    let isHinted = isNext && source.number == .weight(item.id)
     return HStack(alignment: .firstTextBaseline, spacing: 4) {
       Text(isNoRest ? "–" : source.text(value))
         .qsNumberFont(isNext ? 23 : 20, weight: .heavy)
         .monospacedDigit()
         .contentTransition(.numericText())
+        .numberHintRoll(
+          Text(source.text(source.clamped(value + source.step)))
+            .font(.system(size: 23, weight: .heavy, design: .rounded))
+            .foregroundStyle(BensoletaStyle.turning),
+          travel: 27,
+          alignment: .leading,
+          isOn: isHinted
+        )
       if !isNoRest {
         Text(source.unit)
           .qsNumberFont(13, weight: .heavy)
           .foregroundStyle(BensoletaStyle.secondary)
+          // Out of the way of the number that peeks in, which can be longer.
+          .opacity(isHinted ? max(0, 1 - NumberHint.shared.roll * 5) : 1)
       }
     }
     .lineLimit(1)
     .minimumScaleFactor(0.6)
     .padding(.horizontal, 7)
     .frame(maxWidth: .infinity, alignment: .leading)
-    .frame(height: 40)
+    .frame(height: isDialing ? 128 : 40)
+    .clipShape(.rect(cornerRadius: 12, style: .continuous))
   }
 
   // MARK: Options
 
   private var editor: some View {
     HStack(spacing: 16) {
-      Button("Type") {
-        typedReps = "\(item.target.reps)"
-        typedWeight = BensoletaStyle.weight(WeightFormatting.displayValue(kg: item.target.weightKg, system: system))
-        isTyping = true
-      }
-      .tint(.white)
-      .accessibilityLabel("Type the numbers")
       if item.canCopyDown {
         Button("Copy to next sets") { actions.copyDown(item.id) }
           .tint(BensoletaStyle.mint)
@@ -1283,22 +1393,11 @@ private struct BensoletaSetRow: View {
     .padding(.bottom, 6)
   }
 
+  /// Always sent, also when it is back to the number it opened with.
   private func change(_ update: (inout SetTarget) -> Void) {
     var target = item.target
     update(&target)
-    guard target != item.target else { return }
     actions.edit(item.id, target)
-  }
-
-  private func saveTyped() {
-    change { target in
-      if let reps = Int(typedReps.filter(\.isNumber)), reps > 0 { target.reps = min(999, reps) }
-      let shown = typedWeight.replacingOccurrences(of: ",", with: ".").filter { $0.isNumber || $0 == "." }
-      let before = BensoletaStyle.weight(WeightFormatting.displayValue(kg: target.weightKg, system: system))
-      if shown != before, let weight = Double(shown) {
-        target.weightKg = WeightFormatting.kgValue(display: min(999, max(0, weight)), system: system)
-      }
-    }
   }
 }
 
@@ -1622,6 +1721,7 @@ private struct BensoletaPreview: View {
             addWarmup: {},
             edit: { _, _ in },
             copyDown: { _ in },
+            copyNumber: { _ in },
             undoSet: { _ in },
             remove: { _ in },
             rename: { _ in },

@@ -89,6 +89,10 @@ enum AppPreferenceKey {
   static let intelligentRestEnabled = "qs.intelligentRestEnabled"
   /// Cards (Butaumzinho) or Classic (pager). Missing value means Cards.
   static let workoutSessionStyle = "qs.workoutSessionStyle"
+  /// A number was changed by hand on this device, so the hint about it is over.
+  static let numberHintLearned = "qs.numberHintLearned"
+  /// Workouts that showed that hint.
+  static let numberHintWorkouts = "qs.numberHintWorkouts"
 }
 
 enum CharacterDefaults {
@@ -135,5 +139,12 @@ enum WeightFormatting {
     case .metric: return 2.5
     case .imperial: return 5
     }
+  }
+
+  /// One step in the lifter's unit, in kg.
+  static var savedStepKg: Double {
+    let raw = UserDefaults.standard.string(forKey: AppPreferenceKey.measurementSystem) ?? ""
+    let system = MeasurementSystem(rawValue: raw) ?? .metric
+    return kgValue(display: step(system: system), system: system)
   }
 }

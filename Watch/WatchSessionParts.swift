@@ -88,19 +88,19 @@ private struct WatchSetSquare: View {
   }
 }
 
-/// Undo, in the corner beside the clock. Drawn at 32 pt, tapped at 44.
+/// Undo, in the corner beside the clock. In words: an arrow there reads as a back button.
 struct WatchUndoButton: View {
-  var ink: Color
   var action: () -> Void
 
   var body: some View {
     Button(action: action) {
-      Image(systemName: "arrow.uturn.backward")
-        .font(.system(size: 15, weight: .heavy))
-        .foregroundStyle(ink)
-        .frame(width: 32, height: 32)
-        .background(ink.opacity(ink == .black ? 0.14 : 0.2), in: Circle())
-        .frame(width: 44, height: 44)
+      Text("Undo")
+        .font(.system(size: 14, weight: .bold))
+        .foregroundStyle(.white)
+        .padding(.horizontal, 10)
+        .frame(height: 26)
+        .background(.white.opacity(0.2), in: Capsule())
+        .frame(height: 44)
         .contentShape(Rectangle())
     }
     .buttonStyle(.plain)
@@ -109,38 +109,46 @@ struct WatchUndoButton: View {
   }
 }
 
-/// Which of the side by side pages is on screen, in a color that reads on any zone.
+/// Which of the side by side pages is on screen. White on black, to read over any zone, the
+/// cards of the list, or a white button passing under it.
 struct WatchPageDots: View {
   var count: Int
   var index: Int
-  var ink: Color
 
   var body: some View {
     HStack(spacing: 4) {
       ForEach(0..<count, id: \.self) { dot in
         Circle()
-          .fill(ink.opacity(dot == index ? 1 : 0.4))
-          .frame(width: 5, height: 5)
+          .fill(.white.opacity(dot == index ? 1 : 0.45))
+          .frame(width: 6, height: 6)
       }
     }
-    .padding(.bottom, 3)
+    .padding(.horizontal, 6)
+    .padding(.vertical, 3)
+    .background(.black.opacity(0.75), in: Capsule())
+    .padding(.bottom, 2)
     .ignoresSafeArea(.container, edges: .bottom)
     .animation(.easeInOut(duration: 0.25), value: index)
-    .animation(.easeInOut(duration: 0.25), value: ink)
     .allowsHitTesting(false)
     .accessibilityHidden(true)
   }
 }
 
-/// "1 of 5", in the corner beside the clock.
+/// The name of the routine, in the corner beside the clock.
 struct WatchCornerLabel: View {
   var text: String
+  var ink: Color
 
   var body: some View {
     Text(text)
       .font(.system(size: 14, weight: .bold))
-      .monospacedDigit()
-      .foregroundStyle(.white.opacity(0.65))
+      .lineLimit(1)
+      .minimumScaleFactor(0.85)
+      .foregroundStyle(ink)
+      .frame(maxWidth: .infinity, alignment: .leading)
+      // The clock, and the icon it gets when the iPhone is away.
+      .padding(.trailing, 68)
+      .allowsHitTesting(false)
       .frame(height: 44)
       .watchCorner(leading: 21)
   }
@@ -170,7 +178,7 @@ extension View {
 
   /// Down to the page dots. The system stops well above them.
   func watchPage() -> some View {
-    padding(.bottom, 9)
+    padding(.bottom, 17)
       .ignoresSafeArea(.container, edges: .bottom)
   }
 
@@ -179,6 +187,52 @@ extension View {
     padding(.leading, leading)
       // The clock's middle is 17 pt above the content, on every size.
       .offset(y: -39)
+  }
+}
+
+/// Turns notches of the crown into pages. It takes a few to leave a page, and the rest of
+/// the same spin does not go on to the next one.
+struct WatchCrownTurn {
+  private var notches = 0
+  private var lastNotch = Date.distantPast
+  private var lastTurn = Date.distantPast
+
+  /// 1 for the page on the right, -1 for the one on the left.
+  mutating func page(for steps: Int, at date: Date = Date()) -> Int? {
+    if date.timeIntervalSince(lastNotch) > 0.6 { notches = 0 }
+    lastNotch = date
+    guard date.timeIntervalSince(lastTurn) > 0.6 else { return nil }
+    notches += steps
+    guard abs(notches) >= 3 else { return nil }
+    let direction = notches > 0 ? -1 : 1
+    notches = 0
+    lastTurn = date
+    return direction
+  }
+}
+
+/// Up and down, next to the crown: turn this. The system has a place for one, but it only
+/// shows it once the crown is already turning.
+struct WatchCrownMark: View {
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
+  @State private var isUp = false
+
+  var body: some View {
+    VStack(spacing: 3) {
+      Image(systemName: "chevron.up")
+      Capsule().frame(width: 5, height: 11)
+      Image(systemName: "chevron.down")
+    }
+    .font(.system(size: 11, weight: .black))
+    .foregroundStyle(Color.watchYellow)
+    .offset(y: reduceMotion ? 0 : isUp ? -4 : 4)
+    .animation(.easeInOut(duration: 0.45).repeatForever(autoreverses: true), value: isUp)
+    // A long name can reach under it.
+    .padding(3)
+    .background(.black, in: .capsule)
+    .onAppear { isUp = true }
+    .allowsHitTesting(false)
+    .accessibilityHidden(true)
   }
 }
 

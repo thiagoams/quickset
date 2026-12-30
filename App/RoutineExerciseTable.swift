@@ -26,7 +26,7 @@ struct RoutineExerciseTable: View {
       ForEach(exercises.supersetRows, id: \.[0].id) { group in
         VStack(alignment: .leading, spacing: 0) {
           if group.count == 2 {
-            supersetTag
+            RoutineSupersetTag()
               .padding(.top, 16)
               .padding(.horizontal, 18)
             card(group[0])
@@ -39,16 +39,6 @@ struct RoutineExerciseTable: View {
         .background(Self.surface, in: shape)
       }
     }
-  }
-
-  private var supersetTag: some View {
-    Label("Superset", systemImage: "link")
-      .labelIconToTitleSpacing(5)
-      .font(.footnote.weight(.bold))
-      .foregroundStyle(.white)
-      .padding(.horizontal, 10)
-      .padding(.vertical, 5)
-      .background(Color.brand, in: .capsule)
   }
 
   private func card(_ exercise: ExerciseTemplate) -> some View {
@@ -74,24 +64,19 @@ struct RoutineExerciseTable: View {
       }
 
       Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 16, verticalSpacing: 4) {
+        ForEach(Array((exercise.warmups ?? []).enumerated()), id: \.offset) { _, warmup in
+          GridRow {
+            load(warmup.sets, warmup.reps)
+            weight(exercise.weightKg(of: warmup))
+            RoutineSetTag(kind: .warmup)
+          }
+        }
         ForEach(exercise.setGroups) { group in
           GridRow {
-            HStack(alignment: .firstTextBaseline, spacing: 5) {
-              Text("\(group.count)")
-              Text("×").foregroundStyle(.secondary)
-              Text("\(group.reps)")
-            }
-            // Wide enough for "8 × 15", so the weights line up from one card to the next.
-            .frame(minWidth: 84, alignment: .leading)
+            load(group.count, group.reps)
             weight(group.weightKg)
             if group.isDrop {
-              Text("DROP")
-                .font(.caption2.weight(.heavy))
-                .tracking(0.8)
-                .foregroundStyle(.black)
-                .padding(.horizontal, 7)
-                .padding(.vertical, 3)
-                .background(Color.brandYellow, in: .capsule)
+              RoutineSetTag(kind: .drop)
             }
           }
         }
@@ -104,6 +89,16 @@ struct RoutineExerciseTable: View {
     .accessibilityElement(children: .ignore)
     .accessibilityLabel(exercise.displayName)
     .accessibilityValue(exercise.spokenSummary(system))
+  }
+
+  private func load(_ sets: Int, _ reps: Int) -> some View {
+    HStack(alignment: .firstTextBaseline, spacing: 5) {
+      Text("\(sets)")
+      Text("×").foregroundStyle(.secondary)
+      Text("\(reps)")
+    }
+    // Wide enough for "8 × 15", so the weights line up from one card to the next.
+    .frame(minWidth: 84, alignment: .leading)
   }
 
   @ViewBuilder
@@ -140,6 +135,10 @@ extension ExerciseTemplate {
     let reps: Int
     let weightKg: Double
     let isDrop: Bool
+  }
+
+  func weightKg(of warmup: WarmupPlan) -> Double {
+    warmup.weightKg(of: targetWeightKg, step: WeightFormatting.savedStepKg)
   }
 
   var displayName: String { name.isEmpty ? "Unnamed exercise" : name }
@@ -181,12 +180,17 @@ extension ExerciseTemplate {
 
   func spokenSummary(_ system: MeasurementSystem) -> String {
     let unit = system == .metric ? "kilograms" : "pounds"
+    let warmups = (warmups ?? []).map { warmup in
+      let kg = weightKg(of: warmup)
+      let load = kg <= 0 ? "bodyweight" : "\(WeightFormatting.displayText(kg: kg, system: system)) \(unit)"
+      return "\(warmup.sets) warmup \(warmup.sets == 1 ? "set" : "sets") of \(warmup.reps), \(load)"
+    }
     let lines = setGroups.map { group in
       let load = group.weightKg <= 0 ? "bodyweight" : "\(WeightFormatting.displayText(kg: group.weightKg, system: system)) \(unit)"
       return "\(group.count) \(group.count == 1 ? "set" : "sets") of \(group.reps), \(load)\(group.isDrop ? ", drop set" : "")"
     }
     let rest = restSummary.map { "Rest \($0)" }
-    return (lines + [rest, supersetGroupId == nil ? nil : "Superset"].compactMap(\.self)).joined(separator: ". ")
+    return (warmups + lines + [rest, supersetGroupId == nil ? nil : "Superset"].compactMap(\.self)).joined(separator: ". ")
   }
 }
 
@@ -205,6 +209,9 @@ extension Array where Element == ExerciseTemplate {
       total += (isDrop ? 0 : 15) + Swift.max(1, set.reps) * 3 + lastRest
     }
     for row in supersetRows {
+      for warmup in row.flatMap({ $0.warmups ?? [] }) {
+        total += warmup.sets * (15 + warmup.reps * 3 + warmup.restSeconds)
+      }
       let sets = row[0].plannedSets
       let partner = row.count == 2 ? row[1].plannedSets : []
       for index in 0..<Swift.max(sets.count, partner.count) {

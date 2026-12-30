@@ -601,7 +601,9 @@ struct WorkoutSessionView: View {
           : nil,
         currentID: exercise.id,
         exercises: bensoletaExercises,
-        actions: { bensoletaActions(for: $0) }
+        actions: { bensoletaActions(for: $0) },
+        restNote: { bensoletaRestNote },
+        hintWorkout: isForeground ? store.activeSession?.id : nil
       ) { size in
         SessionLiveStats(
           startedAt: isStarted ? (sessionStartedAt ?? store.activeSession?.startDate) : nil,
@@ -700,6 +702,13 @@ struct WorkoutSessionView: View {
     bensoletaRestChange = localRestStartedAt
   }
 
+  /// What the rest button would say, for the bar that covers it while a number is open.
+  private var bensoletaRestNote: String? {
+    guard isRestRunning else { return nil }
+    if restTimer.isFinished || intelligentRound?.stage == .done { return "Time to lift" }
+    return restTimer.isActive ? "Rest \(restTimer.formattedTime)" : "Resting"
+  }
+
   private var bensoletaSpeech: String {
     if allSetsComplete { return "YOU DID THE THING." }
     if restTimer.isFinished || intelligentRound?.stage == .done { return CharacterSpeechLine.liftPrompt }
@@ -742,7 +751,7 @@ struct WorkoutSessionView: View {
       BensoletaSet(
         id: .warmup(warmup.id),
         phase: warmup.entryID != nil ? .done : warmup.id == nextWarmup ? .next : .later,
-        target: SetTarget(reps: warmup.reps, weightKg: warmup.weightKg, restSeconds: exercise.restSeconds),
+        target: SetTarget(reps: warmup.reps, weightKg: warmup.weightKg, restSeconds: warmup.restSeconds),
         canRemove: warmup.entryID == nil
       )
     }
@@ -804,6 +813,10 @@ struct WorkoutSessionView: View {
       copyDown: { set in
         guard let exercise = exercises.first(where: { $0.id == id }) else { return }
         copyBensoletaSetDown(set, of: withBensoletaPlan(exercise))
+      },
+      copyNumber: { number in
+        guard let exercise = exercises.first(where: { $0.id == id }) else { return }
+        copyBensoletaNumberDown(number, of: withBensoletaPlan(exercise))
       },
       undoSet: { set in onBensoletaExercise(id) { undoBensoletaSet(set, of: $0) } },
       remove: { set in onBensoletaExercise(id) { removeBensoletaSet(set, of: $0) } },
@@ -867,8 +880,10 @@ struct WorkoutSessionView: View {
     case let .warmup(draftID):
       seedWarmupDrafts(for: exercise)
       updateWarmup(draftID, exerciseID: exercise.id) {
+        if $0.weightKg != target.weightKg { $0.hasOwnWeight = true }
         $0.reps = target.reps
         $0.weightKg = target.weightKg
+        $0.restSeconds = target.restSeconds
       }
       if let entryID = warmupRows(for: exercise).first(where: { $0.id == draftID })?.entryID {
         store.updateEntry(id: entryID, reps: target.reps, weightKg: target.weightKg)
@@ -888,6 +903,24 @@ struct WorkoutSessionView: View {
     let completed = store.completedSets(for: exercise)
     for below in targets.indices where below > index && below >= completed {
       targets[below] = targets[index]
+    }
+    applyBensoletaTargets(targets, to: exercise)
+  }
+
+  private func copyBensoletaNumberDown(_ number: BensoletaNumber, of exercise: ExerciseTemplate) {
+    guard case let .working(index) = number.set else { return }
+    var targets = bensoletaTargets(of: exercise)
+    guard targets.indices.contains(index) else { return }
+    let mine = targets[index]
+    let completed = store.completedSets(for: exercise)
+    for below in targets.indices where below > index && below >= completed {
+      switch number {
+      case .reps: targets[below].reps = mine.reps
+      case .weight: targets[below].weightKg = mine.weightKg
+      // No rest is a drop into the next set, so it stays put.
+      case .rest where targets[below].restSeconds > 0: targets[below].restSeconds = mine.restSeconds
+      default: break
+      }
     }
     applyBensoletaTargets(targets, to: exercise)
   }
@@ -1742,21 +1775,28 @@ struct WorkoutSessionView: View {
 
   private func warmupRows(for exercise: ExerciseTemplate) -> [SessionWarmupDraft] {
     if let local = warmupDrafts[exercise.id] { return local }
-    return store.warmupEntries(for: exercise).map(warmupDraft(from:))
-  }
-
-  private func warmupDraft(from entry: SetEntry) -> SessionWarmupDraft {
-    SessionWarmupDraft(
-      id: entry.id,
-      reps: entry.reps,
-      weightKg: entry.weightKg,
-      entryID: entry.id
-    )
+    // Nothing touched yet in this workout: the ones of the routine, and what was logged.
+    var logged = store.warmupEntries(for: exercise)
+    let planned = exercise.plannedWarmups(step: WeightFormatting.savedStepKg).map { set in
+      let index = logged.firstIndex { $0.id == set.id }
+      let entry = index.map { logged.remove(at: $0) }
+      return SessionWarmupDraft(
+        id: set.id,
+        reps: entry?.reps ?? set.reps,
+        weightKg: entry?.weightKg ?? set.weightKg,
+        restSeconds: set.restSeconds ?? exercise.restSeconds,
+        entryID: entry?.id,
+        hasOwnWeight: entry?.hasOwnWeight
+      )
+    }
+    return planned + logged.map {
+      SessionWarmupDraft(id: $0.id, reps: $0.reps, weightKg: $0.weightKg, restSeconds: 60, entryID: $0.id)
+    }
   }
 
   private func seedWarmupDrafts(for exercise: ExerciseTemplate) {
     guard warmupDrafts[exercise.id] == nil else { return }
-    warmupDrafts[exercise.id] = store.warmupEntries(for: exercise).map(warmupDraft(from:))
+    warmupDrafts[exercise.id] = warmupRows(for: exercise)
   }
 
   private func addSet(to exercise: ExerciseTemplate) {
@@ -1772,7 +1812,7 @@ struct WorkoutSessionView: View {
     let displayWeight = WeightFormatting.displayValue(
       kg: exercise.targetWeightKg,
       system: measurementSystem
-    ) * 0.6
+    ) * (warmupRows(for: exercise).isEmpty ? 0.6 : 0.8)
     let step = WeightFormatting.step(system: measurementSystem)
     let roundedDisplayWeight = (displayWeight / step).rounded() * step
     let draft = SessionWarmupDraft(
@@ -1782,6 +1822,7 @@ struct WorkoutSessionView: View {
         0,
         WeightFormatting.kgValue(display: roundedDisplayWeight, system: measurementSystem)
       ),
+      restSeconds: 60,
       entryID: nil
     )
     warmupDrafts[exercise.id, default: []].append(draft)
@@ -1862,7 +1903,9 @@ struct WorkoutSessionView: View {
   }
 
   private func nextIncompleteWarmup(for exercise: ExerciseTemplate) -> SessionWarmupDraft? {
-    warmupRows(for: exercise).first { $0.entryID == nil }
+    // Too late to warm up once every set is done, as on the Watch.
+    guard !isExerciseComplete(exercise) else { return nil }
+    return warmupRows(for: exercise).first { $0.entryID == nil }
   }
 
   private func requestWarmupLog(_ draft: SessionWarmupDraft, exercise: ExerciseTemplate) {
@@ -1893,6 +1936,7 @@ struct WorkoutSessionView: View {
       exercise: exercise,
       reps: draft.reps,
       weightKg: draft.weightKg,
+      hasOwnWeight: draft.hasOwnWeight,
       id: entryID
     ) != nil else {
       updateWarmup(draft.id, exerciseID: exercise.id) { $0.entryID = nil }
@@ -1902,7 +1946,7 @@ struct WorkoutSessionView: View {
     playLogSetHaptic()
     speakLogSet()
     revealLoggedExerciseCard(exercise)
-    beginRest(exercise.restSeconds, after: exercise, isWarmup: true)
+    beginRest(draft.restSeconds, after: exercise, isWarmup: true)
   }
 
   private func rollRestKicker() {
@@ -2127,11 +2171,24 @@ struct WorkoutSessionView: View {
         }
       }
       for set in new.sets where set.isDone && !entries.contains(where: { $0.id == set.id }) {
-        store.logWarmupSet(exercise: exercise, reps: set.reps, weightKg: set.weightKg, id: set.id)
+        store.logWarmupSet(
+          exercise: exercise,
+          reps: set.reps,
+          weightKg: set.weightKg,
+          hasOwnWeight: set.hasOwnWeight,
+          id: set.id
+        )
         logged = true
       }
       warmupDrafts[exercise.id] = new.sets.map {
-        SessionWarmupDraft(id: $0.id, reps: $0.reps, weightKg: $0.weightKg, entryID: $0.isDone ? $0.id : nil)
+        SessionWarmupDraft(
+          id: $0.id,
+          reps: $0.reps,
+          weightKg: $0.weightKg,
+          restSeconds: $0.restSeconds ?? exercise.restSeconds,
+          entryID: $0.isDone ? $0.id : nil,
+          hasOwnWeight: $0.hasOwnWeight
+        )
       }
     }
     return logged
@@ -2176,7 +2233,14 @@ struct WorkoutSessionView: View {
       if let changedAt = warmupsChangedAt[ex.id] {
         warmups[ex.id] = WarmupList(
           sets: warmupRows(for: ex).map {
-            WarmupSet(id: $0.id, reps: $0.reps, weightKg: $0.weightKg, isDone: $0.entryID != nil)
+            WarmupSet(
+              id: $0.id,
+              reps: $0.reps,
+              weightKg: $0.weightKg,
+              isDone: $0.entryID != nil,
+              restSeconds: $0.restSeconds,
+              hasOwnWeight: $0.hasOwnWeight
+            )
           },
           changedAt: changedAt
         )
@@ -2795,7 +2859,9 @@ private struct SessionWarmupDraft: Identifiable {
   let id: UUID
   var reps: Int
   var weightKg: Double
+  var restSeconds: Int
   var entryID: UUID?
+  var hasOwnWeight: Bool?
 }
 
 private struct ExerciseHeaderPressStyle: ButtonStyle {
@@ -2909,7 +2975,7 @@ private struct SessionExerciseBoard: View {
           }
           metricCell {
             metricText("\(exercise.restSeconds) S")
-              .accessibilityLabel("Warmup rest, \(exercise.restSeconds) seconds")
+              .accessibilityLabel("Warmup rest, \(warmup.restSeconds) seconds")
           }
         }
       }

@@ -24,19 +24,26 @@ final class NumberHint {
 
   /// A number was changed by hand. Nothing left to teach.
   func learn() {
+    if line != nil {
+      line = nil
+      roll = 0
+    }
     guard !isLearned else { return }
     isLearned = true
-    line = nil
-    roll = 0
     defaults.set(true, forKey: AppPreferenceKey.numberHintLearned)
   }
 
   /// Never writes the number: it only looks as if it moved. Cancelling puts everything back.
   func show(_ text: String, in workout: UUID, reduceMotion: Bool) async {
     guard !isLearned, counts(workout) else { return }
+    await show(text, reduceMotion: reduceMotion)
+  }
+
+  /// The same, whatever was learned before. The onboarding always shows it.
+  func show(_ text: String, reduceMotion: Bool) async {
     line = text
     await pause(0.7)
-    if !reduceMotion, !isLearned, !Task.isCancelled {
+    if !reduceMotion, line != nil, !Task.isCancelled {
       withAnimation(.easeOut(duration: 0.38)) { roll = 0.5 }
       await pause(0.62)
       withAnimation(.spring(duration: 0.5, bounce: 0.35)) { roll = 0 }

@@ -36,8 +36,6 @@ struct WatchWorkoutLog: Codable, Equatable {
   /// an exercise has the ones of the routine.
   private(set) var warmups: [UUID: WarmupList]?
 
-  static let weightStep = 2.5
-
   /// Exercise of the last set logged.
   var lastExercise: UUID? { order.last.map { warmupOwner($0) ?? $0 } }
 
@@ -83,7 +81,11 @@ struct WatchWorkoutLog: Codable, Equatable {
   }
 
   mutating func changeWeight(of exercise: ExerciseTemplate, by steps: Int) {
-    changeNext(exercise) { $0.weightKg = min(max($0.weightKg + Double(steps) * Self.weightStep, 0), 500) }
+    changeNext(exercise) { $0.weightKg = Self.weight($0.weightKg, of: exercise, by: steps) }
+  }
+
+  static func weight(_ kg: Double, of exercise: ExerciseTemplate, by steps: Int) -> Double {
+    min(max(WeightStep.value(from: kg, by: Double(steps), step: WeightStep.kg(for: exercise.name)), 0), 500)
   }
 
   /// Numbers of every logged set, as the iPhone saves them.

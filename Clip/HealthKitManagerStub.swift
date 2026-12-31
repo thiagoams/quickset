@@ -18,7 +18,7 @@ final class HealthKitManager: NSObject, ObservableObject {
     activeCalories = nil
   }
   func startWorkout() { resetLiveMetrics() }
-  func stopWorkout() { resetLiveMetrics() }
+  func stopWorkout(discarding: Bool = false) { resetLiveMetrics() }
   func applyMirroredHeartRate(_ bpm: Double?, zone: Int? = nil) { _ = bpm }
 
   func fetchTraditionalStrengthSessions(yearsBack: Int = 2) async throws -> [WorkoutSession] {

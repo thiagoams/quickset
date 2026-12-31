@@ -123,7 +123,8 @@
 		D5F9B28C0E3A5174C9F26B81 /* HealthConnectSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = C4E8A17B9D2F4063B8E15A70 /* HealthConnectSheet.swift */; };
 		D9DB4BA23C9D82FCE77D6E1C /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3E200BF5C902F3595C7DA58B /* SettingsView.swift */; };
 		7A1C0C5E2F0D4B6E9A30E111 /* SettingsStage.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A1C0C5E2F0D4B6E9A30E101 /* SettingsStage.swift */; };
-		7A1C0C5E2F0D4B6E9A30E112 /* CardInHand.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A1C0C5E2F0D4B6E9A30E102 /* CardInHand.swift */; };
+		7A1C0C5E2F0D4B6E9A30F512 /* MakerFolder.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A1C0C5E2F0D4B6E9A30F502 /* MakerFolder.swift */; };
+		7A1C0C5E2F0D4B6E9A30F511 /* HoloCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A1C0C5E2F0D4B6E9A30F501 /* HoloCard.swift */; };
 		7A1C0C5E2F0D4B6E9A30E113 /* EvolutionPage.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A1C0C5E2F0D4B6E9A30E103 /* EvolutionPage.swift */; };
 		7A1C0C5E2F0D4B6E9A30E114 /* RoutinesHistoryPage.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A1C0C5E2F0D4B6E9A30E104 /* RoutinesHistoryPage.swift */; };
 		DD75D4D52FB75ECE00D0252F /* Color+Brand.swift in Sources */ = {isa = PBXBuildFile; fileRef = DD75D4D42FB75ECE00D0252F /* Color+Brand.swift */; };
@@ -139,11 +140,14 @@
 		E3E3E3E3E3E3E3E3E3E3E3E02 /* DisplayHelpers.swift in Sources */ = {isa = PBXBuildFile; fileRef = E3E3E3E3E3E3E3E3E3E3E3E01 /* DisplayHelpers.swift */; };
 		ECB29919AA2A2A8CD93A3FD0 /* LiveActivityStub.swift in Sources */ = {isa = PBXBuildFile; fileRef = 798E58B96EBEAFE6E69667B8 /* LiveActivityStub.swift */; };
 		EEEE20EF7F9EDA2F06205556 /* WorkoutStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = F3B27745AC0FB56FAC2CEB3F /* WorkoutStore.swift */; };
+		0F1A0000000000000000A002 /* FirstSetOnboarding.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0F1A0000000000000000A001 /* FirstSetOnboarding.swift */; };
+		0F1A0000000000000000B002 /* OnboardingPlanScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0F1A0000000000000000B001 /* OnboardingPlanScreen.swift */; };
 		F01F01F01F01F01F01F01F02 /* FirstLaunchOnboarding.swift in Sources */ = {isa = PBXBuildFile; fileRef = F01F01F01F01F01F01F01F01 /* FirstLaunchOnboarding.swift */; };
 		F04AB892D902046140930B00 /* App.swift in Sources */ = {isa = PBXBuildFile; fileRef = A741FD8BAF01B0C4A2B8512D /* App.swift */; };
 		F056A2ABC5227F766C58DC81 /* AppPreferences.swift in Sources */ = {isa = PBXBuildFile; fileRef = B22B22B22B22B22B22B22B01 /* AppPreferences.swift */; };
 		F11A11A11A11A11A11A11A02 /* FreakPackCarousel.swift in Sources */ = {isa = PBXBuildFile; fileRef = F11A11A11A11A11A11A11A01 /* FreakPackCarousel.swift */; };
 		F11A11A11A11A11A11A11B02 /* FreakPackFoil.metal in Sources */ = {isa = PBXBuildFile; fileRef = F11A11A11A11A11A11A11B01 /* FreakPackFoil.metal */; };
+		7A1C0C5E2F0D4B6E9A30F513 /* HoloCard.metal in Sources */ = {isa = PBXBuildFile; fileRef = 7A1C0C5E2F0D4B6E9A30F503 /* HoloCard.metal */; };
 		F283EA3FFA41265043EEE5A9 /* iCloudSync.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1C1C1C1C1C1C1C1C1C1C101 /* iCloudSync.swift */; };
 		F41E2161492E193F59E57CDC /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 50F6A8E54F1A971B3CECA1D2 /* Assets.xcassets */; };
 		F9DE34043E950E6B8C23888B /* QuickSet Clip.app in Embed App Clips */ = {isa = PBXBuildFile; fileRef = 2BA557DEBC651D4233A225E8 /* QuickSet Clip.app */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
@@ -305,7 +309,8 @@
 		3BE0692B604EAE9D39C6ED82 /* Watch.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = Watch.entitlements; sourceTree = "<group>"; };
 		3E200BF5C902F3595C7DA58B /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsView.swift; sourceTree = "<group>"; };
 		7A1C0C5E2F0D4B6E9A30E101 /* SettingsStage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsStage.swift; sourceTree = "<group>"; };
-		7A1C0C5E2F0D4B6E9A30E102 /* CardInHand.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CardInHand.swift; sourceTree = "<group>"; };
+		7A1C0C5E2F0D4B6E9A30F502 /* MakerFolder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MakerFolder.swift; sourceTree = "<group>"; };
+		7A1C0C5E2F0D4B6E9A30F501 /* HoloCard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HoloCard.swift; sourceTree = "<group>"; };
 		7A1C0C5E2F0D4B6E9A30E103 /* EvolutionPage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EvolutionPage.swift; sourceTree = "<group>"; };
 		7A1C0C5E2F0D4B6E9A30E104 /* RoutinesHistoryPage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RoutinesHistoryPage.swift; sourceTree = "<group>"; };
 		4A508F771AC4B715F8849406 /* WatchSessionView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WatchSessionView.swift; sourceTree = "<group>"; };
@@ -368,9 +373,12 @@
 		E3E3E3E3E3E3E3E3E3E3E3E01 /* DisplayHelpers.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DisplayHelpers.swift; sourceTree = "<group>"; };
 		EB88A69DB2AD23A96CAC6FA0 /* RestTimerManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RestTimerManager.swift; sourceTree = "<group>"; };
 		EF4ED73CCDE820ED68B4ECD1 /* ContentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContentView.swift; sourceTree = "<group>"; };
+		0F1A0000000000000000A001 /* FirstSetOnboarding.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FirstSetOnboarding.swift; sourceTree = "<group>"; };
+		0F1A0000000000000000B001 /* OnboardingPlanScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OnboardingPlanScreen.swift; sourceTree = "<group>"; };
 		F01F01F01F01F01F01F01F01 /* FirstLaunchOnboarding.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FirstLaunchOnboarding.swift; sourceTree = "<group>"; };
 		F11A11A11A11A11A11A11A01 /* FreakPackCarousel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FreakPackCarousel.swift; sourceTree = "<group>"; };
 		F11A11A11A11A11A11A11B01 /* FreakPackFoil.metal */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.metal; path = FreakPackFoil.metal; sourceTree = "<group>"; };
+		7A1C0C5E2F0D4B6E9A30F503 /* HoloCard.metal */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.metal; path = HoloCard.metal; sourceTree = "<group>"; };
 		F3B27745AC0FB56FAC2CEB3F /* WorkoutStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkoutStore.swift; sourceTree = "<group>"; };
 		F8BCEA0CBBF65C61A9BFD027 /* QuickSetClip.entitlements */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.entitlements; path = QuickSetClip.entitlements; sourceTree = "<group>"; };
 		I01A01A01A01A01A01A01B01 /* IntroOnboardingView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IntroOnboardingView.swift; sourceTree = "<group>"; };
@@ -516,16 +524,20 @@
 				39CA22C7A9D27FD6E6626C6B /* RoutineFormView.swift */,
 				3E200BF5C902F3595C7DA58B /* SettingsView.swift */,
 				7A1C0C5E2F0D4B6E9A30E101 /* SettingsStage.swift */,
-				7A1C0C5E2F0D4B6E9A30E102 /* CardInHand.swift */,
+				7A1C0C5E2F0D4B6E9A30F502 /* MakerFolder.swift */,
+				7A1C0C5E2F0D4B6E9A30F501 /* HoloCard.swift */,
 				7A1C0C5E2F0D4B6E9A30E103 /* EvolutionPage.swift */,
 				7A1C0C5E2F0D4B6E9A30E104 /* RoutinesHistoryPage.swift */,
 				F11A11A11A11A11A11A11A01 /* FreakPackCarousel.swift */,
 				F11A11A11A11A11A11A11B01 /* FreakPackFoil.metal */,
+				7A1C0C5E2F0D4B6E9A30F503 /* HoloCard.metal */,
 				C4A1AC7E1D00000000000031 /* RoutineCSV.swift */,
 				B22B22B22B22B22B22B22B01 /* AppPreferences.swift */,
 				C1C1C1C1C1C1C1C1C1C1C101 /* iCloudSync.swift */,
 				B33B33B33B33B33B33B33B01 /* OnboardingView.swift */,
 				F01F01F01F01F01F01F01F01 /* FirstLaunchOnboarding.swift */,
+				0F1A0000000000000000B001 /* OnboardingPlanScreen.swift */,
+				0F1A0000000000000000A001 /* FirstSetOnboarding.swift */,
 				I01A01A01A01A01A01A01B01 /* IntroOnboardingView.swift */,
 				C4A1AC7E1D00000000000001 /* CharacterCard.swift */,
 				7A1C0C5E2F0D4B6E9A30E001 /* CharacterEvolution.swift */,
@@ -934,16 +946,20 @@
 				2A74AB792D4C0ECECCF1FEBE /* RoutineFormView.swift in Sources */,
 				D9DB4BA23C9D82FCE77D6E1C /* SettingsView.swift in Sources */,
 				7A1C0C5E2F0D4B6E9A30E111 /* SettingsStage.swift in Sources */,
-				7A1C0C5E2F0D4B6E9A30E112 /* CardInHand.swift in Sources */,
+				7A1C0C5E2F0D4B6E9A30F512 /* MakerFolder.swift in Sources */,
+				7A1C0C5E2F0D4B6E9A30F511 /* HoloCard.swift in Sources */,
 				7A1C0C5E2F0D4B6E9A30E113 /* EvolutionPage.swift in Sources */,
 				7A1C0C5E2F0D4B6E9A30E114 /* RoutinesHistoryPage.swift in Sources */,
 				F11A11A11A11A11A11A11A02 /* FreakPackCarousel.swift in Sources */,
 				F11A11A11A11A11A11A11B02 /* FreakPackFoil.metal in Sources */,
+				7A1C0C5E2F0D4B6E9A30F513 /* HoloCard.metal in Sources */,
 				C4A1AC7E1D00000000000032 /* RoutineCSV.swift in Sources */,
 				B22B22B22B22B22B22B22B02 /* AppPreferences.swift in Sources */,
 				C1C1C1C1C1C1C1C1C1C1C102 /* iCloudSync.swift in Sources */,
 				B33B33B33B33B33B33B33B02 /* OnboardingView.swift in Sources */,
 				F01F01F01F01F01F01F01F02 /* FirstLaunchOnboarding.swift in Sources */,
+				0F1A0000000000000000B002 /* OnboardingPlanScreen.swift in Sources */,
+				0F1A0000000000000000A002 /* FirstSetOnboarding.swift in Sources */,
 				I01A01A01A01A01A01A01B02 /* IntroOnboardingView.swift in Sources */,
 				C4A1AC7E1D00000000000002 /* CharacterCard.swift in Sources */,
 				7A1C0C5E2F0D4B6E9A30E012 /* CharacterEvolution.swift in Sources */,

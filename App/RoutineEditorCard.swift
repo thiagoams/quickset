@@ -41,6 +41,7 @@ struct RoutineEditorCard: View {
       RoundedRectangle(cornerRadius: 22, style: .continuous)
         .fill(isLifted ? Self.lifted : RoutineExerciseTable.surface)
         .shadow(color: .black.opacity(isLifted ? 0.6 : 0), radius: 16, y: 12)
+        .onTapGesture { dial.close() }
     }
   }
 
@@ -55,6 +56,7 @@ struct RoutineEditorCard: View {
         if hasHandle { handle(exercise) }
       }
       .frame(minHeight: 44)
+      .overlay { closer }
 
       ForEach(exercise.warmups) { warmup in
         VStack(spacing: 0) {
@@ -210,6 +212,18 @@ struct RoutineEditorCard: View {
     }
     .padding(.leading, 2)
     .frame(height: 36)
+    .overlay { closer }
+  }
+
+  /// With a number open, a tap on the rest of the card only closes it.
+  @ViewBuilder
+  private var closer: some View {
+    if dial.open != nil {
+      Color.clear
+        .contentShape(.rect)
+        .onTapGesture { dial.close() }
+        .accessibilityHidden(true)
+    }
   }
 
   private func cells(of exercise: DraftExercise, line: UUID, values: [RoutineField: Double]) -> some View {
@@ -220,7 +234,8 @@ struct RoutineEditorCard: View {
         cell(source(field, of: exercise, line: line, value: values[field] ?? 0), field: field, value: values[field] ?? 0)
       }
     }
-    .frame(height: isOpen ? 144 : 60)
+    .frame(height: isOpen ? 172 : 60)
+    .opacity(open == nil || isOpen ? 1 : 0.45)
     .contentShape(.rect)
     // Anywhere on the line, so the finger never has to cover the number.
     .gesture(FirstPan(isOn: isOpen) { up, _ in
@@ -228,20 +243,19 @@ struct RoutineEditorCard: View {
     } onEnd: { speedUp in
       dial.release(speedUp: speedUp)
     })
+    .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { if isOpen { dial.rowFrame = $0 } }
     .id(line)
   }
 
   private func cell(_ source: BensoletaDialSource, field: RoutineField, value: Double) -> some View {
     let isOpen = dial.open == source.number
-    return Button {
-      // Lifting the finger after a turn is not a tap.
-      guard !dial.justTurned else { return }
-      if isOpen { dial.close() } else { dial.open(source) }
-    } label: {
-      Group {
-        if isOpen {
-          BensoletaWheel(dial: dial, source: source, caption: source.unit, size: 30)
-        } else {
+    return Group {
+      if isOpen {
+        BensoletaWheel(dial: dial, source: source, caption: source.unit, size: 30, hasTop: true)
+          .contentShape(.rect)
+          .onTapGesture { tap(source) }
+      } else {
+        Button { tap(source) } label: {
           VStack(spacing: 0) {
             Text(source.text(value))
               .qsNumberFont(24, weight: .heavy)
@@ -255,32 +269,39 @@ struct RoutineEditorCard: View {
           }
           .lineLimit(1)
           .minimumScaleFactor(0.6)
+          .frame(maxWidth: .infinity, maxHeight: .infinity)
+          .contentShape(.rect)
         }
+        .buttonStyle(.plain)
       }
-      .frame(maxWidth: .infinity, maxHeight: .infinity)
-      .background(isOpen ? Self.openCell : Self.cell, in: .rect(cornerRadius: 14, style: .continuous))
-      .contentShape(.rect)
     }
-    .buttonStyle(.plain)
-    .dialNumber(source)
+    .frame(maxWidth: .infinity, maxHeight: .infinity)
+    .background(isOpen ? Self.openCell : Self.cell, in: .rect(cornerRadius: 14, style: .continuous))
+    .dialNumber(source, isTyping: isOpen && dial.isTyping)
+  }
+
+  private func tap(_ source: BensoletaDialSource) {
+    // Lifting the finger after a turn is not a tap.
+    if !dial.justTurned { dial.tap(source) }
   }
 
   private func source(_ field: RoutineField, of exercise: DraftExercise, line: UUID, value: Double) -> BensoletaDialSource {
-    let step: Double, unit: String, typing: BensoletaDialSource.Typing
+    let step: Double, unit: String
     switch field {
-    case .sets: (step, unit, typing) = (1, value == 1 ? "set" : "sets", .whole)
-    case .reps: (step, unit, typing) = (1, "reps", .whole)
-    case .weight: (step, unit, typing) = (WeightFormatting.step(system: system), system.unitText, .decimal)
-    case .rest: (step, unit, typing) = (15, "rest", .none)
+    case .sets: (step, unit) = (1, value == 1 ? "set" : "sets")
+    case .reps: (step, unit) = (1, "reps")
+    case .weight: (step, unit) = (WeightFormatting.step(system: system, exercise: exercise.name), system.unitText)
+    case .rest: (step, unit) = (15, "rest")
     }
     return BensoletaDialSource(
       number: .planned(line: line, field),
       name: "\(exercise.name), \(field == .sets ? "sets" : unit)",
       unit: unit,
       step: step,
+      isWeight: field == .weight,
+      canType: field == .weight,
       range: RoutineDraft.range(field),
       value: { value },
-      typing: typing,
       text: { field == .rest ? SetTarget.restText(Int($0)) : field == .weight ? BensoletaStyle.weight($0) : "\(Int($0))" },
       write: { draft.set(field, of: line, to: $0, system: system) }
     )

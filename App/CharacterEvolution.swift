@@ -16,13 +16,13 @@ enum EvolutionStage: Int, CaseIterable, Identifiable {
     }
   }
 
-  /// Lifetime working sets that earn this stage.
-  var setsNeeded: Int {
+  /// Lifetime workouts that earn this stage.
+  var workoutsNeeded: Int {
     switch self {
     case .chicken: return 0
-    case .ham: return 100
-    case .beef: return 600
-    case .freak: return 1200
+    case .ham: return 10
+    case .beef: return 50
+    case .freak: return 100
     }
   }
 
@@ -38,8 +38,8 @@ enum EvolutionStage: Int, CaseIterable, Identifiable {
 
   var next: EvolutionStage? { EvolutionStage(rawValue: rawValue + 1) }
 
-  static func earned(by sets: Int) -> EvolutionStage {
-    allCases.last { sets >= $0.setsNeeded } ?? .chicken
+  static func earned(by workouts: Int) -> EvolutionStage {
+    allCases.last { workouts >= $0.workoutsNeeded } ?? .chicken
   }
 
   // MARK: Saved stage
@@ -56,8 +56,8 @@ enum EvolutionStage: Int, CaseIterable, Identifiable {
   }
 
   /// Only goes up. Deleting a workout never takes an earned stage back.
-  static func record(lifetimeSets: Int) {
-    let earned = earned(by: lifetimeSets)
+  static func record(lifetimeWorkouts: Int) {
+    let earned = earned(by: lifetimeWorkouts)
     guard earned.rawValue > UserDefaults.standard.integer(forKey: AppPreferenceKey.evolutionStage) else { return }
     UserDefaults.standard.set(earned.rawValue, forKey: AppPreferenceKey.evolutionStage)
   }

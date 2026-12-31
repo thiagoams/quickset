@@ -138,7 +138,7 @@ extension ExerciseTemplate {
   }
 
   func weightKg(of warmup: WarmupPlan) -> Double {
-    warmup.weightKg(of: targetWeightKg, step: WeightFormatting.savedStepKg)
+    warmup.weightKg(of: targetWeightKg, step: WeightFormatting.savedStepKg(for: name))
   }
 
   var displayName: String { name.isEmpty ? "Unnamed exercise" : name }

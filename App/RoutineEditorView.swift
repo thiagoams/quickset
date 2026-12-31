@@ -14,8 +14,8 @@ struct RoutineEditorView: View {
   @State private var renaming: UUID?
   @State private var showPicker = false
   @State private var confirmDiscard = false
-  /// Done sits where Save comes back, and a double tap must not save and leave.
-  @State private var holdsSave = false
+  /// Room under the list to bring a number above the keyboard. Kept until the number closes.
+  @State private var typingRoom: CGFloat = 0
   @FocusState private var nameFocused: Bool
   private let routine: WorkoutRoutine
   private let createsRoutine: Bool
@@ -56,15 +56,13 @@ struct RoutineEditorView: View {
   var body: some View {
     ScrollViewReader { proxy in
       content
-        .onChange(of: dial.open) { _, open in
-          guard case let .planned(line, _) = open else {
-            holdsSave = true
-            Task {
-              try? await Task.sleep(for: .milliseconds(400))
-              holdsSave = false
-            }
+        .onChange(of: dial.open) { before, open in
+          guard let open, case let .planned(line, _) = open else {
+            withAnimation(motion) { typingRoom = 0 }
             return
           }
+          // The row is already open and in view.
+          if let before, open.sharesRow(with: before) { return }
           nameFocused = false
           renaming = nil
           withAnimation(motion) { draft.removal = nil }
@@ -81,14 +79,20 @@ struct RoutineEditorView: View {
             withAnimation(motion) { proxy.scrollTo(line) }
           }
         }
-        .onChange(of: dial.isTyping) { _, isTyping in
-          guard isTyping, case let .planned(line, _) = dial.open else { return }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { note in
+          guard dial.isTyping, let frame = note.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect else { return }
+          typingRoom = frame.height
+          // Counted from the top of the list, so a scroll still under way changes nothing.
+          let goal = mover.scrollY + dial.rowFrame.maxY + 12 - frame.minY
+          guard goal > mover.scrollY else { return }
           Task {
-            // Once the keyboard is up, so the number stays above it.
-            try? await Task.sleep(for: .milliseconds(350))
-            withAnimation(motion) { proxy.scrollTo(line) }
+            // The room needs a layout pass first.
+            try? await Task.sleep(for: .milliseconds(30))
+            withAnimation(motion) { scroll(to: goal) }
           }
         }
+        // The list makes its own room for a number, so nothing jumps when the keyboard goes.
+        .ignoresSafeArea(renaming == nil && !nameFocused ? .keyboard : [], edges: .bottom)
     }
   }
 
@@ -109,8 +113,10 @@ struct RoutineEditorView: View {
             .padding(.top, 16)
         }
       }
+      // The tile under the cards moves with them.
+      .animation(reduceMotion ? nil : .snappy(duration: 0.22), value: dial.open)
       .padding(.horizontal, 16)
-      .padding(.bottom, 24)
+      .padding(.bottom, 24 + typingRoom)
       .background {
         Color.clear
           .contentShape(.rect)
@@ -300,7 +306,6 @@ struct RoutineEditorView: View {
         .transition(.opacity)
       }
     }
-    .animation(reduceMotion ? nil : .snappy(duration: 0.22), value: dial.open)
     .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minY } action: { top in
       mover.stackTop = top
       follow()
@@ -331,10 +336,15 @@ struct RoutineEditorView: View {
     }
   }
 
+  /// `offset` counts from under the bars, as the scroll view reports it. `scrollTo` counts from the content.
+  private func scroll(to offset: CGFloat) {
+    position.scrollTo(y: offset - mover.scrollRange.lowerBound)
+  }
+
   /// Near the top or the bottom the list goes on by itself.
   private func scrollWhileMoving() async {
     while mover.id != nil, !Task.isCancelled {
-      if let y = mover.nextScroll { position.scrollTo(y: y) }
+      if let y = mover.nextScroll { scroll(to: y) }
       try? await Task.sleep(for: .milliseconds(16))
     }
   }
@@ -345,13 +355,9 @@ struct RoutineEditorView: View {
   private var bottomBar: some View {
     VStack(spacing: 10) {
       if let removal = draft.removal { undoBar(removal) }
-      if let source = dial.source {
-        BensoletaDialBar(dial: dial, source: source)
-          .frame(height: BensoletaMetrics.buttonHeight)
-      } else if canSave, !nameFocused, renaming == nil {
+      if canSave, !nameFocused, renaming == nil {
         BensoletaMainButton(title: "Save workout", systemImage: "checkmark", action: save)
           .frame(height: BensoletaMetrics.buttonHeight)
-          .allowsHitTesting(!holdsSave)
       }
     }
     .padding(.horizontal, 16)

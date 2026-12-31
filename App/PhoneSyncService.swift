@@ -42,6 +42,11 @@ final class PhoneSyncService: NSObject, WCSessionDelegate {
     return session.isPaired && session.isWatchAppInstalled
   }
 
+  /// Known once the session is active. The app may not be on the Watch yet.
+  static var isWatchPaired: Bool {
+    WCSession.isSupported() && WCSession.default.activationState == .activated && WCSession.default.isPaired
+  }
+
   func activate() {
     guard WCSession.isSupported() else {
       return
@@ -65,6 +70,8 @@ final class PhoneSyncService: NSObject, WCSessionDelegate {
     guard state == .activated else {
       return
     }
+    // The onboarding only asks if there is a Watch. An empty list would wipe the one on it.
+    guard pendingRoutines != nil || routinesProvider != nil else { return }
     let routines = pendingRoutines ?? routinesProvider?() ?? []
     guard let data = try? JSONEncoder().encode(RoutinesWirePayload(routines: routines)) else { return }
     var ctx: [String: Any] = ["qsRoutines": data]
@@ -95,6 +102,7 @@ final class PhoneSyncService: NSObject, WCSessionDelegate {
       "qsCharacterCatchphrase": catchphrase,
       "qsCharacterCategory": category,
       "qsWeeklySessionCount": max(0, weeklySessionsProvider?() ?? 0),
+      "qsWeeklyGoal": defaults.object(forKey: AppPreferenceKey.weeklyGoal) as? Int ?? CharacterDefaults.weeklyGoal,
       "qsEvolutionStage": EvolutionStage.current.rawValue,
       "qsIntelligentRest": defaults.bool(forKey: AppPreferenceKey.intelligentRestEnabled),
       "qsDebugHeartZones": defaults.bool(forKey: HeartRateZoneDebug.cyclingStorageKey),
@@ -133,9 +141,15 @@ final class PhoneSyncService: NSObject, WCSessionDelegate {
     WCSession.default.transferUserInfo(msg)
   }
 
-  func pushSessionEnd(routineId: UUID, activeCalories: Double? = nil) {
+  func pushSessionEnd(routineId: UUID, activeCalories: Double? = nil, isDiscarded: Bool = false) {
     guard WCSession.default.activationState == .activated else { return }
-    let payload = SessionEndPayload(routineId: routineId, activeCalories: activeCalories, endedAt: Date())
+    let payload = SessionEndPayload(
+      routineId: routineId,
+      activeCalories: activeCalories,
+      endedAt: Date(),
+      isDiscarded: isDiscarded,
+      dropsLoggedSets: isDiscarded
+    )
     guard let data = try? JSONEncoder().encode(payload) else { return }
     let msg: [String: Any] = ["qsSessionEnd": data]
     if WCSession.default.isReachable {

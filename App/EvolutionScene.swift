@@ -161,7 +161,7 @@ struct EvolutionScene: View {
 
   private var title: some View {
     VStack(spacing: -4) {
-      Text("\(change.to.setsNeeded, format: .number.grouping(.never)) SETS LATER")
+      Text("\(change.to.workoutsNeeded, format: .number.grouping(.never)) WORKOUTS LATER")
         .font(.headline.weight(.black))
         .fontWidth(.expanded)
       Text(change.to.title)

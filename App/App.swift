@@ -62,8 +62,17 @@ enum StatusBarAppearance {
     /// never gets stuck the way the `selectedTab` binding can.
     private static var forceLightCount = 0
 
+    /// The yellow DONE screen is over everything.
+    private static var isUnderFinish = false
+
+    static func setUnderFinish(_ under: Bool) {
+        guard isUnderFinish != under else { return }
+        isUnderFinish = under
+        refresh()
+    }
+
     static var wantsDarkContent: Bool {
-        forceLightCount == 0 && homeTabSelected && homeChromeVisible && homeYellowUnderStatusBar
+        isUnderFinish || forceLightCount == 0 && homeTabSelected && homeChromeVisible && homeYellowUnderStatusBar
     }
 
     static func pushForceLight() {

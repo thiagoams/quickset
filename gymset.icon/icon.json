@@ -1,8 +1,12 @@
 {
+  "features" : [
+    "refractivity",
+    "specular-location"
+  ],
   "fill" : {
     "linear-gradient" : [
-      "srgb:0.94288,1.00000,0.30559,1.00000",
-      "srgb:1.00000,0.84427,0.16180,1.00000"
+      "display-p3:0.99818,0.00381,0.54112,1.00000",
+      "display-p3:0.97472,0.00202,0.48948,1.00000"
     ],
     "orientation" : {
       "start" : {
@@ -17,8 +21,12 @@
   },
   "groups" : [
     {
+      "blur-material" : 0.5,
+      "hidden" : false,
       "layers" : [
         {
+          "blend-mode" : "normal",
+          "fill" : "automatic",
           "glass" : true,
           "hidden" : false,
           "image-name" : "LET_IT_RIP_4-Screenshot_21741662 2.png",
@@ -88,13 +96,20 @@
           }
         }
       ],
-      "shadow" : {
-        "kind" : "neutral",
-        "opacity" : 0.5
-      },
-      "translucency" : {
+      "lighting" : "combined",
+      "refractivity" : {
+        "depth" : 0.821171875,
         "enabled" : true,
-        "value" : 0.5
+        "strength" : -0.4850390625
+      },
+      "shadow" : {
+        "kind" : "layer-color",
+        "opacity" : 0.6000000000000003
+      },
+      "specular" : "outside",
+      "translucency" : {
+        "enabled" : false,
+        "value" : 0.4
       }
     },
     {

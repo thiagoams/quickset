@@ -318,7 +318,7 @@ struct OnboardingView: View {
   private func presentPermissionsThenLoad() {
     let speech = routineChoice.program == nil
       ? "SET UP A ROUTINE, C'MON!"
-      : "GIMME ME A NAME & GO LIFT"
+      : "GIMME A NAME & GO LIFT"
     UserDefaults.standard.set(speech, forKey: AppPreferenceKey.onboardingSpeech)
     UserDefaults.standard.set(store.routines.count, forKey: AppPreferenceKey.onboardingSpeechRoutineCount)
     Task {
@@ -431,16 +431,18 @@ enum StarterProgram: String, CaseIterable, Identifiable {
     }
   }
 
-  func makeRoutines() -> [WorkoutRoutine] {
+  /// `bench` is the set logged in the onboarding. Bench Press starts from it.
+  func makeRoutines(bench: SetTarget? = nil) -> [WorkoutRoutine] {
     days.map { day in
       WorkoutRoutine(
         name: day.name,
-        exercises: day.lifts.map {
-          ExerciseTemplate(
-            name: $0,
+        exercises: day.lifts.map { lift in
+          let start = lift == "Bench Press" ? bench : nil
+          return ExerciseTemplate(
+            name: lift,
             targetSets: 3,
-            targetReps: 10,
-            targetWeightKg: 16,
+            targetReps: start?.reps ?? 10,
+            targetWeightKg: start?.weightKg ?? 16,
             restSeconds: 90
           )
         }

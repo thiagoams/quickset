@@ -15,6 +15,7 @@ func exercise(_ name: String, sets: Int = 3, reps: Int = 10, kg: Double = 45, gr
 let bench = exercise("Bench")
 let fly = exercise("Fly", kg: 14)
 let dips = exercise("Dips", kg: 5)
+let curls = exercise("Dumbbell Curl", kg: 12.5)
 let routine = WorkoutRoutine(name: "Chest", exercises: [bench, fly, dips])
 
 do {
@@ -23,6 +24,17 @@ do {
   check("Undo takes back the last set, not the last of an exercise", log.undoLast() == bench.id && log.completed(bench) == 1)
   check("Undo follows the order across exercises", log.undoLast() == fly.id && log.completed(fly) == 0 && log.completed(bench) == 1)
   check("Undo down to nothing", log.undoLast() == bench.id && log.isEmpty && log.undoLast() == nil)
+}
+
+do {
+  var log = WatchWorkoutLog()
+  log.changeWeight(of: curls, by: 1)
+  check("Dumbbells go by 2 and land on real ones", log.nextTarget(curls).weightKg == 14)
+  log.changeWeight(of: curls, by: 2)
+  check("Dumbbells: 14 to 18", log.nextTarget(curls).weightKg == 18)
+  check("Down from between two", WeightStep.value(from: 12.5, by: -1, step: 2) == 12 && WeightStep.value(from: 12.5, by: -2, step: 2) == 10)
+  check("Cables and bars go by 2.5", WeightStep.kg(for: "Cable Lateral Raise") == 2.5 && WeightStep.kg(for: "Barbell Curl") == 2.5)
+  check("Dumbbells without the word", WeightStep.kg(for: "Lateral Raise") == 2 && WeightStep.kg(for: "Hammer Curl") == 2)
 }
 
 do {

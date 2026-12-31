@@ -134,7 +134,7 @@ final class RoutineDraft {
   }
 
   func weightKg(of warmup: DraftWarmup, in exercise: DraftExercise) -> Double {
-    warmup.plan.weightKg(of: exercise.lines[0].weightKg, step: WeightFormatting.savedStepKg)
+    warmup.plan.weightKg(of: exercise.lines[0].weightKg, step: WeightFormatting.savedStepKg(for: exercise.name))
   }
 
   /// `value` in the lifter's unit.
@@ -187,9 +187,9 @@ final class RoutineDraft {
   }
 
   func addDrop(to id: UUID) {
-    let step = WeightFormatting.savedStepKg
     edit(id) { exercise in
       guard let last = exercise.lines.last else { return }
+      let step = WeightFormatting.savedStepKg(for: exercise.name)
       exercise.lines.append(DraftLine(
         sets: 1,
         reps: last.reps,

@@ -83,51 +83,49 @@ struct NewsMusicCard: View {
 
   private var paper: some View {
     ZStack(alignment: .topLeading) {
-      Self.orange.frame(width: 390, height: 480)
+      Self.orange.frame(width: 390, height: 500)
       Color.black.frame(width: 390, height: 4)
-      NewsType.text(state.name.uppercased(), size: 24)
-        .foregroundStyle(.black)
-        .fixedSize()
-        .padding(.horizontal, 10)
-        .frame(height: 34)
-        .background(.white)
-        .offset(x: 14, y: -17)
-      phrase.place(14, 24, 362, 112, .leading)
+      phrase.place(14, 14, 362, 146, .bottomLeading)
       NewsType.text("LISTENING TO", size: 22)
         .foregroundStyle(.black)
-        .place(14, 136, 362, 24, .leading)
+        .place(14, 162, 362, 24, .leading)
     }
-    .frame(width: 390, height: 480, alignment: .topLeading)
-    .offset(y: 232 + t.progress(from: 2.25, for: 0.4, NewsCurve.bezier(0.2, 1.05, 0.3, 1)).mix(480, 0))
+    .frame(width: 390, height: 500, alignment: .topLeading)
+    .offset(y: 206 + t.progress(from: 2.25, for: 0.4, NewsCurve.bezier(0.2, 1.05, 0.3, 1)).mix(500, 0))
   }
 
+  /// The name starts the sentence, in white. The phrase goes on from it, in black.
   private var phrase: some View {
-    let lines = NewsPhrase.lines[state.musicLine % NewsPhrase.lines.count]
-    let size = lines.map { NewsType.size($0, width: 354, max: 68) }.min() ?? 60
+    let name = state.name.uppercased()
+    let nameWords = name.split(separator: " ").count
+    let block = NewsType.fit("\(name) \(NewsPhrase.text(state.musicLine))", width: 360, height: 146, max: 76)
     // The words are stamped one by one, when the card opens and when the phrase changes.
-    let age = min(t - 2.25, clock.since(state.musicLineAt))
+    let opening = t - 2.25
+    let change = clock.since(state.musicLineAt)
     var order = 0
-    let rows = lines.map { line in
-      line.split(separator: " ").map { word -> (String, Int) in
+    let rows = block.rows.map { row in
+      row.split(separator: " ").map { word -> (String, Int) in
         defer { order += 1 }
         return (String(word), order)
       }
     }
     return VStack(alignment: .leading, spacing: 0) {
       ForEach(Array(rows.enumerated()), id: \.offset) { _, words in
-        HStack(spacing: size * 0.2) {
+        HStack(spacing: NewsType.width(" ", size: block.size)) {
           ForEach(words, id: \.1) { word, index in
-            let stamp = age.progress(from: 0.25 + 0.24 * Double(index), for: 0.16, .easeOut)
-            NewsType.text(word, size: size)
+            let isName = index < nameWords
+            let age = isName ? opening : min(opening, change + 0.2 * Double(nameWords))
+            let stamp = age.progress(from: 0.25 + 0.2 * Double(index), for: 0.16, .easeOut)
+            NewsType.text(word, size: block.size)
+              .foregroundStyle(isName ? .white : .black)
               .fixedSize()
               .scaleEffect(stamp.mix(1.7, 1), anchor: UnitPoint(x: 0, y: 0.6))
               .opacity(stamp)
           }
         }
-        .frame(height: 56)
+        .frame(height: block.lineHeight)
       }
     }
-    .foregroundStyle(.black)
   }
 
   // MARK: Player

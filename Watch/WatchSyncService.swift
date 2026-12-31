@@ -146,7 +146,8 @@ final class WatchSyncService: NSObject, WCSessionDelegate {
     completedByExercise: [UUID: Int]? = nil,
     startedAt: Date? = nil,
     loggedSets: [UUID: [SetTarget]]? = nil,
-    isDiscarded: Bool = false
+    isDiscarded: Bool = false,
+    dropsLoggedSets: Bool = false
   ) {
     guard WCSession.default.activationState == .activated else { return }
     let counts = resolvedCounts(completedByExercise, routineId: routineId)
@@ -157,7 +158,8 @@ final class WatchSyncService: NSObject, WCSessionDelegate {
       startedAt: startedAt,
       loggedSets: loggedSets,
       endedAt: Date(),
-      isDiscarded: isDiscarded
+      isDiscarded: isDiscarded,
+      dropsLoggedSets: dropsLoggedSets
     )
     guard let data = try? JSONEncoder().encode(payload) else { return }
     let msg: [String: Any] = ["qsSessionEnd": data]
@@ -198,6 +200,9 @@ final class WatchSyncService: NSObject, WCSessionDelegate {
     }
     if let weeklySessions = dict["qsWeeklySessionCount"] as? Int {
       UserDefaults.standard.set(max(0, weeklySessions), forKey: AppPreferenceKey.weeklySessionCount)
+    }
+    if let goal = dict["qsWeeklyGoal"] as? Int, goal > 0 {
+      UserDefaults.standard.set(goal, forKey: AppPreferenceKey.weeklyGoal)
     }
     if let stage = dict["qsEvolutionStage"] as? Int {
       UserDefaults.standard.set(stage, forKey: AppPreferenceKey.evolutionStage)

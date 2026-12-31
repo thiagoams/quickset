@@ -73,14 +73,19 @@ class WorkoutStore {
     sessions.filter { $0.endDate != nil && !$0.isTestSession }
   }
 
-  /// Working sets from finished workouts, without the warm-ups.
-  var lifetimeSets: Int { workingSets().count }
-
-  var setsThisMonth: Int {
-    let calendar = Calendar.current
-    return workingSets { calendar.isDate($0.startDate, equalTo: .now, toGranularity: .month) }.count
+  /// Finished workouts with at least one working set. Imports from Apple Health have none,
+  /// so they don't make the character grow.
+  var lifetimeWorkouts: Int {
+    countedSessions.count { $0.entries.contains { $0.kind != .warmup } }
   }
 
+  /// Workouts since the week started, against the weekly goal.
+  var workoutsThisWeek: Int {
+    let start = Calendar.current.dateInterval(of: .weekOfYear, for: .now)?.start ?? .now
+    return sessions.filter { ($0.endDate ?? $0.startDate) >= start }.count
+  }
+
+  /// Sets from finished workouts, without the warm-ups.
   func workingSets(where isIncluded: (WorkoutSession) -> Bool = { _ in true }) -> [SetEntry] {
     countedSessions.filter(isIncluded).flatMap { $0.entries.filter { $0.kind != .warmup } }
   }
@@ -306,7 +311,7 @@ class WorkoutStore {
          abs(active.startDate.timeIntervalSince(startedAt)) > Self.sameWorkoutWindow {
         return .ignored
       }
-      if payload.isDiscarded == true, active.entries.isEmpty {
+      if payload.dropsLoggedSets == true || (payload.isDiscarded == true && active.entries.isEmpty) {
         discardActiveSession()
         return .alreadyRecorded
       }
@@ -559,7 +564,7 @@ class WorkoutStore {
     deletedRoutineIDs = stored.deletedRoutineIDs
     deletedSessionIDs = stored.deletedSessionIDs
     historyGeneration = stored.historyGeneration
-    EvolutionStage.record(lifetimeSets: lifetimeSets)
+    EvolutionStage.record(lifetimeWorkouts: lifetimeWorkouts)
     if let active = stored.activeSession,
        Date().timeIntervalSince(active.startDate) < Self.activeSessionLifetime {
       activeSession = active
@@ -636,7 +641,7 @@ class WorkoutStore {
 #if DEBUG
     if isSandbox { return }
 #endif
-    EvolutionStage.record(lifetimeSets: lifetimeSets)
+    EvolutionStage.record(lifetimeWorkouts: lifetimeWorkouts)
     let snapshot = cloudSnapshot()
     try? JSONEncoder().encode(snapshot).write(to: storeURL)
     if pushCloud {

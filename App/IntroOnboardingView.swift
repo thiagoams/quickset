@@ -743,7 +743,7 @@ func introNotify(_ kind: UINotificationFeedbackGenerator.FeedbackType) {
 }
 
 /// Lub-dub at the current BPM. Two transients, the second softer and later.
-private enum IntroHeartPulse {
+enum IntroHeartPulse {
   private static var engine: CHHapticEngine?
 
   static func play(intensity: Double, gap: Double) {
@@ -1848,7 +1848,7 @@ struct OnboardingSetupHomeDemo: View {
     switch stage {
     case .choose: return "How do you train?"
     case .connectHealth: return "Let’s start tracking"
-    case .ready: return choice?.program == nil ? "SET UP A ROUTINE, C'MON!" : "GIMME ME A NAME & GO LIFT"
+    case .ready: return choice?.program == nil ? "SET UP A ROUTINE, C'MON!" : "GIMME A NAME & GO LIFT"
     }
   }
 

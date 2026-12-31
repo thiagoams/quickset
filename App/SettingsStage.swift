@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Top of Settings: the character's card on a stage, two numbers under it, then the lockers.
+/// Top of Settings: the character's card on a stage, the panel with its numbers, then the lockers.
 struct SettingsStage: View {
   /// Same side margin as the rows of the list below: the system's own, wider on bigger iPhones.
   fileprivate static var margin: CGFloat {
@@ -10,68 +10,45 @@ struct SettingsStage: View {
 
   var name: String
   var catchphrase: String
-  var monthlySetGoal: Int
   var onShowEvolution: () -> Void
+  var onEdit: () -> Void
 
   @Environment(WorkoutStore.self) private var store
-  @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
   /// Read so the stage redraws when a stage is earned or picked in Developer.
   @AppStorage(AppPreferenceKey.evolutionStage) private var savedStage = 0
   @AppStorage(AppPreferenceKey.debugEvolutionStage) private var debugStage: Int?
   /// Not observed here: it changes 40 times a second, and only the card follows it.
   @State private var motion = FreakPackMotion()
-  @State private var cardPlace = CardPlace()
-  @State private var showsCard = false
-  @State private var cardIsTaken = false
+  /// Half a turn per tap: the numbers are on the back.
+  @State private var cardAngle = 0.0
 
   var body: some View {
     VStack(spacing: 0) {
       StageCard(
         title: title,
         line: line,
+        stage: stage,
         art: CharacterArt.rest,
-        isTaken: cardIsTaken,
-        place: cardPlace,
+        stats: stats,
+        angle: cardAngle,
         motion: motion,
-        onTake: takeCard
+        onTurn: turnCard
       )
 
-      tiles
+      panel
         .padding(.horizontal, Self.margin)
         .padding(.bottom, 22)
 
-      FreakPackLockers(name: displayName, onTakeCard: takeCard)
-    }
-    .fullScreenCover(isPresented: $showsCard) {
-      CardInHand(
-        title: title,
-        stats: stats,
-        stagePlace: { cardPlace.frame },
-        motion: motion,
-        onTaken: { cardIsTaken = true },
-        onReturned: returnCard
-      )
-      .presentationBackground(.clear)
+      FreakPackLockers(name: displayName, onTurnCard: turnCard)
     }
   }
 
   // MARK: Card
 
-  /// The cover has no slide of its own: the card does the moving.
-  private func takeCard() {
-    guard !showsCard else { return }
-    var still = Transaction()
-    still.disablesAnimations = true
-    withTransaction(still) { showsCard = true }
-  }
-
-  private func returnCard() {
-    var still = Transaction()
-    still.disablesAnimations = true
-    withTransaction(still) {
-      cardIsTaken = false
-      showsCard = false
-    }
+  private func turnCard() {
+    playImpact(.soft, intensity: 0.7)
+    withAnimation(reduceMotion ? nil : .spring(duration: 0.7, bounce: 0.2)) { cardAngle += 180 }
   }
 
   private var stats: [FreakPackStat] {
@@ -85,51 +62,55 @@ struct SettingsStage: View {
     ]
   }
 
-  // MARK: Tiles
+  // MARK: Panel
 
-  private var tiles: some View {
-    let layout = dynamicTypeSize.isAccessibilitySize
-      ? AnyLayout(VStackLayout(spacing: 10))
-      : AnyLayout(HStackLayout(spacing: 10))
-    return layout {
-      StageTile(
-        title: "This month",
-        value: "\(store.setsThisMonth)",
-        unit: "/ \(monthlySetGoal)",
-        fraction: Double(store.setsThisMonth) / Double(max(1, monthlySetGoal)),
-        color: Color(red: 1, green: 0.576, blue: 0.188),
-        note: monthNote
-      )
+  private var panel: some View {
+    VStack(spacing: 0) {
+      HStack(spacing: 12) {
+        VStack(alignment: .leading, spacing: 0) {
+          Text(displayName)
+            .font(.title2.bold())
+            .foregroundStyle(.white)
+          Text("Freak Pack, \(HoloPlate.number)")
+            .font(.system(.subheadline, design: .rounded))
+            .foregroundStyle(.secondary)
+        }
+        .lineLimit(1)
+        .minimumScaleFactor(0.7)
+        .accessibilityElement(children: .combine)
+        Spacer(minLength: 0)
+        Button("Edit", action: onEdit)
+          .font(.body.weight(.semibold))
+          .buttonStyle(.glass)
+          .buttonBorderShape(.capsule)
+          .controlSize(.large)
+          .accessibilityLabel("Edit character")
+      }
+      .padding(EdgeInsets(top: 14, leading: 16, bottom: 14, trailing: 14))
+
+      Divider()
+
       Button(action: onShowEvolution) {
-        StageTile(
-          title: "Evolution",
-          value: stage.shortTitle,
-          fraction: evolutionFraction,
-          color: .stageYellow,
-          note: evolutionNote,
-          opensPage: true
-        )
+        EvolutionRow(stage: stage.shortTitle, fraction: evolutionFraction, note: evolutionNote)
       }
       .buttonStyle(.plain)
     }
-  }
-
-  private var monthNote: String {
-    let left = monthlySetGoal - store.setsThisMonth
-    return left > 0 ? "\(left) to go" : "Goal done"
+    // Otherwise the row squeezes it and the words shrink.
+    .fixedSize(horizontal: false, vertical: true)
+    .background(Color(uiColor: .secondarySystemGroupedBackground), in: .rect(cornerRadius: 26, style: .continuous))
   }
 
   private var stage: EvolutionStage { .current }
 
   private var evolutionFraction: Double {
     guard let next = stage.next else { return 1 }
-    return Double(store.lifetimeSets - stage.setsNeeded) / Double(next.setsNeeded - stage.setsNeeded)
+    return Double(store.lifetimeWorkouts - stage.workoutsNeeded) / Double(next.workoutsNeeded - stage.workoutsNeeded)
   }
 
   private var evolutionNote: String {
     guard let next = stage.next else { return "Final form" }
-    let left = max(0, next.setsNeeded - store.lifetimeSets)
-    return "\(left) \(left == 1 ? "set" : "sets") to \(next.title)"
+    let left = max(0, next.workoutsNeeded - store.lifetimeWorkouts)
+    return "\(left) \(left == 1 ? "workout" : "workouts") to \(next.title)"
   }
 
   // MARK: Words
@@ -153,44 +134,43 @@ extension Color {
   static let stageYellow = Color(red: 251 / 255, green: 226 / 255, blue: 20 / 255)
 }
 
-/// Where the card is on screen. A class, so scrolling can update it without redrawing anything.
-private final class CardPlace {
-  var frame = CGRect.zero
-}
-
 // MARK: - Stage
 
 private struct StageCard: View {
   var title: String
   var line: String
+  var stage: EvolutionStage
   var art: String
-  var isTaken: Bool
-  var place: CardPlace
+  var stats: [FreakPackStat]
+  var angle: Double
   @ObservedObject var motion: FreakPackMotion
-  var onTake: () -> Void
+  var onTurn: () -> Void
 
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-  private static let width: CGFloat = 160
-  private static let height = width / FreakPackTiltedCard.aspect
+  private static let width: CGFloat = 206
+  private static let height = width / HoloCard.aspect
+  private static let top: CGFloat = 40
+  private static let wallAbove: CGFloat = 130
 
   var body: some View {
-    TimelineView(.animation(minimumInterval: 1 / 40, paused: reduceMotion || isTaken)) { timeline in
+    TimelineView(.animation(minimumInterval: 1 / 40, paused: reduceMotion)) { timeline in
       let time = timeline.date.timeIntervalSinceReferenceDate
       scene(light: reduceMotion ? .zero : motion.light(at: time), time: time)
     }
     .allowsHitTesting(false)
     .accessibilityHidden(true)
     .overlay(alignment: .top) {
-      Button(action: onTake) {
+      Button(action: onTurn) {
         Color.clear
           .frame(width: Self.width, height: Self.height)
           .contentShape(.rect)
       }
       .buttonStyle(.plain)
-      .accessibilityLabel("See the \(title) card")
-      .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { place.frame = $0 }
-      .padding(.top, 10)
+      .accessibilityLabel("\(title) card")
+      .accessibilityValue(stats.map { "\($0.name) \($0.value)" }.joined(separator: ", "))
+      .accessibilityHint("Turns the card over")
+      .padding(.top, Self.top)
     }
     .onAppear { if !reduceMotion { motion.start() } }
     .onDisappear { motion.stop() }
@@ -200,43 +180,31 @@ private struct StageCard: View {
   }
 
   private func scene(light: CGPoint, time: TimeInterval) -> some View {
-    FreakPackTiltedCard(title: title, art: art, light: light, time: time)
+    HoloCard(title: title, stage: stage, art: art, stats: stats, light: light, angle: angle, time: time)
       .frame(width: Self.width, height: Self.height)
-      .opacity(isTaken ? 0 : 1)
-      .padding(.top, 10)
-      .padding(.bottom, 18)
+      .padding(.top, Self.top)
+      .padding(.bottom, 36)
       // Capped, so the balloon stays by the card on wide screens.
       .frame(maxWidth: 402)
-      .background(alignment: .top) { glow(light) }
       .overlay(alignment: .topTrailing) {
         StageBalloon(line: line)
           .rotationEffect(.degrees(3))
           .offset(x: light.x * 9, y: light.y * 7)
           // Sits on this line and grows upward.
-          .frame(height: 52, alignment: .bottomTrailing)
-          .padding(.trailing, 16)
+          .frame(height: 58, alignment: .bottomTrailing)
+          .padding(.trailing, 14)
       }
       .frame(maxWidth: .infinity)
-  }
-
-  private func glow(_ light: CGPoint) -> some View {
-    Ellipse()
-      .fill(AngularGradient(
-        colors: [
-          Color(red: 1, green: 0.608, blue: 0.902),
-          Color(red: 1, green: 0.902, blue: 0.42),
-          Color(red: 0.553, green: 1, blue: 0.824),
-          Color(red: 0.486, green: 0.812, blue: 1),
-          Color(red: 1, green: 0.608, blue: 0.902),
-        ],
-        center: .center,
-        angle: .degrees(-70)
-      ))
-      .frame(width: 270, height: 228)
-      .blur(radius: 44)
-      .rotationEffect(.degrees(light.x * 50))
-      .offset(x: light.x * 46, y: 8 + light.y * 26)
-      .opacity(0.42)
+      .background {
+        HoloWall(
+          stage: stage,
+          light: light,
+          cardWidth: Self.width,
+          cardMiddle: Self.wallAbove + Self.top + Self.height / 2
+        )
+        // The light also reaches behind the title.
+        .padding(.top, -Self.wallAbove)
+      }
   }
 }
 
@@ -280,67 +248,54 @@ private struct BalloonTail: Shape {
   }
 }
 
-private struct StageTile: View {
-  var title: String
-  var value: String
-  var unit: String?
+/// The stage of today and the bar to the next one, about as tall as the name above it.
+private struct EvolutionRow: View {
+  var stage: String
   var fraction: Double
-  var color: Color
   var note: String
-  var opensPage = false
+
+  @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
   var body: some View {
-    VStack(alignment: .leading, spacing: 0) {
-      HStack {
-        Text(title)
-          .font(.subheadline)
-        Spacer(minLength: 4)
-        if opensPage {
-          Image(systemName: "chevron.right")
-            .font(.footnote.weight(.semibold))
-            .opacity(0.6)
-        }
-      }
-      .foregroundStyle(.secondary)
-
-      HStack(alignment: .firstTextBaseline, spacing: 5) {
-        Text(value)
-          .font(.title2.bold())
-          .foregroundStyle(.white)
-        if let unit {
-          Text(unit)
-            .font(.subheadline.weight(.medium))
+    let layout = dynamicTypeSize.isAccessibilitySize
+      ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2))
+      : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 8))
+    HStack(spacing: 12) {
+      VStack(alignment: .leading, spacing: 9) {
+        layout {
+          Text(stage)
+            .font(.system(.headline, design: .rounded, weight: .bold))
+            .foregroundStyle(.white)
+            .frame(maxWidth: .infinity, alignment: .leading)
+          Text(note)
+            .font(.system(.subheadline, design: .rounded))
             .foregroundStyle(.secondary)
+            .layoutPriority(1)
         }
-      }
-      .monospacedDigit()
-
-      Capsule()
-        .fill(Color(white: 0.23))
-        .frame(height: 6)
-        .overlay(alignment: .leading) {
-          GeometryReader { geo in
-            Capsule()
-              .fill(color)
-              .frame(width: geo.size.width * min(1, max(0.02, fraction)))
+        Capsule()
+          .fill(Color(white: 0.23))
+          .frame(height: 6)
+          .overlay(alignment: .leading) {
+            GeometryReader { geo in
+              Capsule()
+                .fill(Color.stageYellow)
+                .frame(width: geo.size.width * min(1, max(0.02, fraction)))
+            }
           }
-        }
-        .padding(.top, 9)
-
-      Text(note)
-        .font(.footnote)
-        .foregroundStyle(.secondary)
-        .padding(.top, 6)
+      }
+      Image(systemName: "chevron.right")
+        .font(.footnote.weight(.semibold))
+        .foregroundStyle(.tertiary)
+        .accessibilityHidden(true)
     }
     .lineLimit(1)
     .minimumScaleFactor(0.7)
     .padding(.horizontal, 16)
-    .padding(.top, 11)
-    .padding(.bottom, 12)
-    .frame(maxWidth: .infinity, alignment: .leading)
-    .background(Color(uiColor: .secondarySystemGroupedBackground), in: .rect(cornerRadius: 24, style: .continuous))
+    .padding(.vertical, 18)
     .contentShape(.rect)
-    .accessibilityElement(children: .combine)
+    .accessibilityElement(children: .ignore)
+    .accessibilityLabel("Evolution")
+    .accessibilityValue("\(stage), \(note)")
   }
 }
 
@@ -349,7 +304,7 @@ private struct StageTile: View {
 /// One locker per freak. Only the main character has moved in so far.
 private struct FreakPackLockers: View {
   var name: String
-  var onTakeCard: () -> Void
+  var onTurnCard: () -> Void
 
   private static let empty = 1...3
 
@@ -372,11 +327,11 @@ private struct FreakPackLockers: View {
 
       ScrollView(.horizontal) {
         HStack(alignment: .top, spacing: 18) {
-          Button(action: onTakeCard) {
+          Button(action: onTurnCard) {
             Locker(name: name, note: "Lifting", isLifting: true)
           }
           .accessibilityLabel("\(name), lifting now")
-          .accessibilityHint("Shows the card")
+          .accessibilityHint("Turns the card over")
 
           ForEach(Self.empty, id: \.self) { id in
             Button { knock(id) } label: {

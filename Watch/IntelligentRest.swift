@@ -1,6 +1,5 @@
 import Foundation
 import UserNotifications
-import WatchKit
 
 /// Feedback for the intelligent rest detector. Kept apart from the state machine
 /// so `IntelligentRestDetector.swift` stays Foundation-only (both targets, testable).
@@ -9,14 +8,7 @@ enum IntelligentRestAlert {
 
   /// "Rest is up, it's time to lift." Fires once per round.
   static func playReady() {
-    let hapticsOn = UserDefaults.standard.object(forKey: AppPreferenceKey.hapticsEnabled) as? Bool ?? true
-    if hapticsOn {
-      let device = WKInterfaceDevice.current()
-      device.play(.success)
-      DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
-        device.play(.success)
-      }
-    }
+    RestHaptics.playLift()
 
     let notificationsOn =
       UserDefaults.standard.object(forKey: AppPreferenceKey.restNotificationsEnabled) as? Bool ?? true

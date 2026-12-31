@@ -19,6 +19,8 @@ struct HistoryView: View {
   /// What the list has to fill so the strip can stay under the bar, even in a month with one workout.
   @State private var minListHeight: CGFloat = 0
 
+  @State private var stripShade = StripShade()
+
   private static let stripTop = "stripTop"
 
   private var availableMonths: [HistoryMonth] {
@@ -95,6 +97,13 @@ struct HistoryView: View {
                   .padding(.horizontal, 16)
                   .padding(.top, 8)
                   .frame(minHeight: minListHeight, alignment: .top)
+                  .onGeometryChange(for: CGFloat.self) { geo in
+                    // How much of the list is behind the strip, up to a full fade.
+                    guard let visible = geo.bounds(of: .scrollView) else { return 0 }
+                    return min(1, max(0, (visible.minY + HistoryMonthStrip.height) / StripBackdrop.fade))
+                  } action: { [stripShade] amount in
+                    stripShade.amount = amount
+                  }
               } header: {
                 HistoryMonthStrip(
                   months: months,
@@ -103,8 +112,8 @@ struct HistoryView: View {
                   onPick: { pick($0, scroll) }
                 )
                 // Rows pass behind the bar too, so the black goes up under it.
-                .background(alignment: .bottom) {
-                  Color.black
+                .background {
+                  StripBackdrop(shade: stripShade)
                     .padding(.top, isMonthInBar ? -160 : 0)
                 }
               }
@@ -125,13 +134,7 @@ struct HistoryView: View {
         .qsLargeTitle()
         .toolbar {
           ToolbarItem(placement: .largeTitle) {
-            Text("HISTORY")
-              .font(.system(size: 48, weight: .black))
-              .fontWidth(.compressed)
-              .foregroundStyle(.white)
-              .frame(maxWidth: .infinity, alignment: .leading)
-              .accessibilityLabel("History")
-              .accessibilityAddTraits(.isHeader)
+            PageTitle("History")
           }
           // Once the page scrolls, the bar names the month instead of the page.
           ToolbarItem(placement: .principal) {
@@ -408,6 +411,40 @@ private struct HistoryMonth: Hashable, Identifiable {
   private init(ordinal: Int) {
     year = ordinal / 12
     month = ordinal % 12 + 1
+  }
+}
+
+@Observable
+private final class StripShade {
+  /// 0 with the list resting under the strip, 1 once it has slid behind it.
+  var amount: CGFloat = 0
+}
+
+/// Black behind the months that melts into the list below instead of ending in a line.
+private struct StripBackdrop: View {
+  static let fade: CGFloat = 72
+
+  var shade: StripShade
+
+  var body: some View {
+    Color.black
+      .overlay(alignment: .bottom) {
+        LinearGradient(
+          stops: [
+            .init(color: .black, location: 0),
+            .init(color: .black.opacity(0.85), location: 0.2),
+            .init(color: .black.opacity(0.5), location: 0.45),
+            .init(color: .black.opacity(0.14), location: 0.75),
+            .init(color: .clear, location: 1),
+          ],
+          startPoint: .top,
+          endPoint: .bottom
+        )
+        .frame(height: Self.fade)
+        .offset(y: Self.fade)
+        .opacity(shade.amount)
+      }
+      .allowsHitTesting(false)
   }
 }
 
@@ -946,108 +983,113 @@ struct CharacterHistoryCard: View {
     .preferredColorScheme(.dark)
 }
 
+/// The big title of a tab, in the navigation bar's own large title slot.
+struct PageTitle: View {
+  var title: String
+
+  init(_ title: String) { self.title = title }
+
+  var body: some View {
+    Text(title.uppercased())
+      .font(.system(size: 48, weight: .black))
+      .fontWidth(.compressed)
+      .foregroundStyle(.white)
+      .frame(maxWidth: .infinity, alignment: .leading)
+      .accessibilityLabel(title)
+      .accessibilityAddTraits(.isHeader)
+  }
+}
+
+/// Small sheet over Home or Settings. Nothing changes until it is confirmed.
 struct CharacterEditSheet: View {
   @Binding var name: String
   @Binding var catchphrase: String
-  @Binding var monthlySetGoalOverride: Int
-  var suggestedGoal: Int
-  var suggestedRoutineName: String?
-  var suggestedSetsPerSession: Int
+  @Binding var weeklyGoal: Int
   @Environment(\.dismiss) private var dismiss
+  @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
-  @State private var draftName = ""
-  @State private var draftCatchphrase = ""
-  @State private var useAutomaticGoal = true
-  @State private var draftGoal = CharacterDefaults.monthlySetGoal
-  @FocusState private var focusedField: Field?
+  @State private var draftName: String
+  @State private var draftCatchphrase: String
+  @State private var draftGoal: Int
+  @FocusState private var isTyping: Bool
 
-  private enum Field: Hashable {
-    case name, phrase
+  init(name: Binding<String>, catchphrase: Binding<String>, weeklyGoal: Binding<Int>) {
+    _name = name
+    _catchphrase = catchphrase
+    _weeklyGoal = weeklyGoal
+    _draftName = State(initialValue: Self.calm(name.wrappedValue, eachWord: true))
+    _draftCatchphrase = State(initialValue: Self.calm(catchphrase.wrappedValue))
+    _draftGoal = State(initialValue: weeklyGoal.wrappedValue)
   }
 
   var body: some View {
     NavigationStack {
       Form {
-        Section("Name") {
-          TextField(CharacterDefaults.name, text: $draftName)
-            .textInputAutocapitalization(.characters)
-            .focused($focusedField, equals: .name)
-        }
-        Section("Phrase") {
-          TextField(CharacterDefaults.catchphrase, text: $draftCatchphrase)
-            .textInputAutocapitalization(.characters)
-            .focused($focusedField, equals: .phrase)
-        }
         Section {
-          Toggle("Automatic goal", isOn: $useAutomaticGoal)
-            .tint(.green)
-          if !useAutomaticGoal {
-            Stepper(value: $draftGoal, in: 12...2_000, step: 12) {
-              Text("\(draftGoal) sets / month")
-                .font(.body.weight(.semibold))
+          LabeledContent("Name") {
+            TextField("Name", text: $draftName, prompt: Text(Self.calm(CharacterDefaults.name, eachWord: true)))
+              .textInputAutocapitalization(.words)
+          }
+          LabeledContent("Phrase") {
+            TextField("Phrase", text: $draftCatchphrase, prompt: Text(Self.calm(CharacterDefaults.catchphrase)))
+              .textInputAutocapitalization(.sentences)
+          }
+        }
+        .multilineTextAlignment(.trailing)
+        .focused($isTyping)
+
+        Section {
+          Stepper(value: $draftGoal, in: CharacterDefaults.weeklyGoalRange) {
+            LabeledContent("Workouts a week") {
+              Text("\(draftGoal)")
+                .font(.system(.body, design: .rounded, weight: .semibold))
+                .foregroundStyle(.white)
+                .contentTransition(.numericText(value: Double(draftGoal)))
             }
           }
-        } header: {
-          Text("Monthly level")
-        } footer: {
-          Text(goalFooter)
+          .animation(.snappy, value: draftGoal)
         }
       }
       .navigationTitle("Edit character")
       .navigationBarTitleDisplayMode(.inline)
       .toolbar {
         ToolbarItem(placement: .cancellationAction) {
-          Button("Cancel") { dismiss() }
-            .foregroundStyle(.white)
+          Button(role: .close) { dismiss() }
         }
         ToolbarItem(placement: .confirmationAction) {
-          Button("Save") { commitAndSave() }
-            .foregroundStyle(.white)
+          Button(role: .confirm, action: commitAndSave)
         }
       }
-      .tint(.white)
-      .toolbarColorScheme(.dark, for: .navigationBar)
-      .preferredColorScheme(.dark)
-      .onAppear {
-        draftName = name
-        draftCatchphrase = catchphrase
-        useAutomaticGoal = monthlySetGoalOverride <= 0
-        draftGoal = monthlySetGoalOverride > 0 ? monthlySetGoalOverride : suggestedGoal
-      }
-      .onChange(of: useAutomaticGoal) { _, automatic in
-        if automatic { draftGoal = suggestedGoal }
-      }
     }
+    .presentationDetents(dynamicTypeSize.isAccessibilitySize ? [.large] : [.height(330)])
+    .preferredColorScheme(.dark)
   }
 
-  private var goalFooter: String {
-    let sessions = CharacterDefaults.expectedSessionsPerMonth
-    if let name = suggestedRoutineName, suggestedSetsPerSession > 0 {
-      return "Suggested: \(suggestedSetsPerSession) sets from \(name) × \(sessions) sessions = \(suggestedGoal). Automatic keeps this in sync when your routine changes."
-    }
-    return "Suggested: \(suggestedGoal) sets (\(sessions) sessions this month). Add a routine to size the goal to your volume."
+  /// The card shouts everything by itself, and both used to be saved in capitals.
+  private static func calm(_ text: String, eachWord: Bool = false) -> String {
+    guard text == text.uppercased() else { return text }
+    return eachWord ? text.lowercased().capitalized : text.prefix(1) + text.dropFirst().lowercased()
   }
 
-  /// The field is still editing when Save is tapped, so the draft is stale until
+  /// The field is still editing when the checkmark is tapped, so the draft is stale until
   /// focus drops. A sheet binding into `@AppStorage` also drops the write.
   private func commitAndSave() {
-    focusedField = nil
+    isTyping = false
     DispatchQueue.main.async { save() }
   }
 
   private func save() {
     let savedName = normalized(draftName, fallback: CharacterDefaults.name)
     let savedPhrase = normalized(draftCatchphrase, fallback: CharacterDefaults.catchphrase)
-    let savedGoal = useAutomaticGoal ? 0 : max(1, draftGoal)
 
     let defaults = UserDefaults.standard
     defaults.set(savedName, forKey: AppPreferenceKey.characterName)
     defaults.set(savedPhrase, forKey: AppPreferenceKey.characterCatchphrase)
-    defaults.set(savedGoal, forKey: AppPreferenceKey.characterMonthlySetGoal)
+    defaults.set(draftGoal, forKey: AppPreferenceKey.weeklyGoal)
 
     name = savedName
     catchphrase = savedPhrase
-    monthlySetGoalOverride = savedGoal
+    weeklyGoal = draftGoal
     CloudPrefsSync.push()
     PhoneSyncService.shared.pushPreferences()
     dismiss()

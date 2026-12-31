@@ -15,7 +15,11 @@ struct ContentView: View {
         WorkoutFinishCelebrationView(stats: finishStats, onDone: { self.finishStats = nil })
           .toolbar(.hidden, for: .navigationBar)
       } else if let workout = watchStore.workout {
-        WatchSessionView(workout: workout, onEnd: endWorkout)
+        WatchSessionView(
+          workout: workout,
+          onEnd: { endWorkout($0, isFinished: $1) },
+          onDiscard: { endWorkout($0, isFinished: false, isDiscarded: true) }
+        )
           .id(workout.id)
       } else {
         WatchHomeView(
@@ -42,8 +46,9 @@ struct ContentView: View {
         workout.routine.id == end.routineId,
         workout.startedAt <= end.endedAt ?? .distantFuture
       else { return }
-      hkManager.stopWorkout()
-      closeWorkout(counts: true)
+      let isDiscarded = end.isDiscarded == true
+      hkManager.stopWorkout(discarding: isDiscarded)
+      closeWorkout(counts: !isDiscarded)
     }
     // iPhone called startWatchApp — system already brought us frontmost; ensure HK runs.
     // The routine comes right after, and opens the workout.
@@ -86,9 +91,9 @@ struct ContentView: View {
     }
   }
 
-  private func endWorkout(_ log: WatchWorkoutLog, isFinished: Bool) {
+  private func endWorkout(_ log: WatchWorkoutLog, isFinished: Bool, isDiscarded: Bool = false) {
     guard let workout = watchStore.workout else { return }
-    let isMistake = workout.isMistake(log)
+    let leavesNoTrace = isDiscarded || workout.isMistake(log)
     let routine = log.updated(workout.routine)
     var counts = log.counts
     for exercise in routine.exercises {
@@ -100,7 +105,8 @@ struct ContentView: View {
       completedByExercise: counts,
       startedAt: workout.startedAt,
       loggedSets: log.loggedSets(in: routine),
-      isDiscarded: isMistake
+      isDiscarded: leavesNoTrace,
+      dropsLoggedSets: isDiscarded
     )
     if isFinished {
       finishStats = WorkoutFinishStats(
@@ -109,9 +115,9 @@ struct ContentView: View {
         averageHeartRate: hkManager.heartRate
       )
     }
-    celebrateWeekMark = !isMistake
-    hkManager.stopWorkout(discarding: isMistake)
-    closeWorkout(counts: !isMistake)
+    celebrateWeekMark = !leavesNoTrace
+    hkManager.stopWorkout(discarding: leavesNoTrace)
+    closeWorkout(counts: !leavesNoTrace)
   }
 
   private func closeWorkout(counts: Bool) {

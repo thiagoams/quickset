@@ -320,14 +320,51 @@ enum NewsBody: String, CaseIterable, Identifiable, Codable {
   }
 }
 
+/// What the person did, right after their name and right before "LISTENING TO".
 enum NewsPhrase {
+  /// Workouts keep the number of their phrase: add new ones at the end.
   static let lines = [
-    ["PRETENDED", "TO BE ALIVE"],
-    ["CONTEMPLATED", "LIFE"],
-    ["SWEATED", "BULLETS"],
-    ["BARGAINED", "HARD"],
-    ["HELD IT", "TOGETHER"],
+    "PRETENDED TO BE ALIVE",
+    "CONTEMPLATED LIFE",
+    "SWEATED BULLETS",
+    "BARGAINED HARD",
+    "HELD IT TOGETHER",
+    "CRIED BETWEEN SETS",
+    "BLAMED THE PRE-WORKOUT",
+    "FLEXED AT NOBODY",
+    "MADE BARNYARD NOISES",
+    "LOST COUNT ON PURPOSE",
+    "BEGGED THE BARBELL FOR MERCY",
+    "ALMOST TEXTED THE EX",
+    "FOUGHT GRAVITY AND LOST",
+    "SANG OUT LOUD BY ACCIDENT",
+    "LEFT A SUSPICIOUS PUDDLE",
+    "SAID LAST SET AND LIED",
+    "LIFTED OUT OF PURE SPITE",
+    "MADE EYE CONTACT MID-GRUNT",
+    "FAKED A PHONE CALL TO REST",
+    "WALKED LIKE A NEWBORN GIRAFFE",
+    "TRUSTED A FART AND LOST",
+    "STARED INTO THE VOID",
+    "WINKED AT THE MIRROR",
+    "AGED TEN YEARS",
+    "DESCENDED INTO MADNESS",
+    "BECAME ONE WITH THE FLOOR",
+    "PRAYED TO THE PROTEIN GODS",
+    "RAN ON CAFFEINE AND DENIAL",
+    "WENT FULL GOBLIN",
+    "DIED DURING THE WARMUP",
+    "SAW THE LIGHT",
   ]
+
+  static func text(_ line: Int) -> String { lines[line % lines.count] }
+
+  /// Looks random, but it is always the same for the same workout.
+  static func first(for id: UUID) -> Int { Int(id.uuid.3) % lines.count }
+
+  /// Jumps around the list. As long as it does not hold a multiple of 7 phrases, all of them
+  /// show up before one comes back.
+  static func next(after line: Int) -> Int { (line + 7) % lines.count }
 }
 
 /// The cards are in English, so the numbers are too.

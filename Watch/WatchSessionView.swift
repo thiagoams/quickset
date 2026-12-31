@@ -8,6 +8,7 @@ struct WatchSessionView: View {
   let workout: WatchWorkout
   /// The workout is over: every set done, or End was tapped.
   var onEnd: (WatchWorkoutLog, _ isFinished: Bool) -> Void
+  var onDiscard: (WatchWorkoutLog) -> Void
 
   private enum Page: Hashable { case controls, exercise, list }
 
@@ -58,9 +59,14 @@ struct WatchSessionView: View {
 
   private var routine: WorkoutRoutine { log.updated(workout.routine) }
 
-  init(workout: WatchWorkout, onEnd: @escaping (WatchWorkoutLog, _ isFinished: Bool) -> Void) {
+  init(
+    workout: WatchWorkout,
+    onEnd: @escaping (WatchWorkoutLog, _ isFinished: Bool) -> Void,
+    onDiscard: @escaping (WatchWorkoutLog) -> Void
+  ) {
     self.workout = workout
     self.onEnd = onEnd
+    self.onDiscard = onDiscard
     let routine = workout.log.updated(workout.routine)
     let last = routine.exercises.first { $0.id == workout.log.lastExercise }
     _log = State(initialValue: workout.log)
@@ -157,8 +163,9 @@ struct WatchSessionView: View {
     .toolbar(.hidden, for: .navigationBar)
     .toolbarColorScheme(showsRest ? restScheme : .dark, for: .navigationBar)
     .overlay(alignment: .topLeading) { corner }
-    .alert("End workout?", isPresented: $confirmsEnd) {
-      Button("End and save", role: .destructive) { onEnd(log, false) }
+    .alert("End workout early?", isPresented: $confirmsEnd) {
+      Button("End and save") { onEnd(log, false) }
+      Button("Discard", role: .destructive) { onDiscard(log) }
       Button("Keep going", role: .cancel) { page = .exercise }
     } message: {
       Text("\(log.completedExercises(in: routine)) of \(routine.exercises.count) exercises done")
@@ -594,6 +601,7 @@ struct WatchSessionView: View {
       if generation < lastAppliedRestGeneration { return }
       if restTimer.isActive, sentAt < localRestStartedAt { return }
       if let intelligentRound, sentAt < intelligentRound.startedAt { return }
+      if restTimer.alreadyRanOut(remaining: remaining) { return }
       lastAppliedRestGeneration = max(lastAppliedRestGeneration, generation)
       intelligentRound = nil
       if restPage == nil || p.restExerciseId != nil {
@@ -605,7 +613,7 @@ struct WatchSessionView: View {
         current = restPage
       }
       restingExerciseId = p.restExerciseId
-      restTimer.start(duration: min(max(remaining, 1), 3600))
+      restTimer.follow(remaining: min(max(remaining, 1), 3600))
     } else if restTimer.isActive {
       if sentAt < localRestStartedAt { return }
       // iPhone opened mid-rest and sent generation 0 with no countdown.
@@ -614,6 +622,8 @@ struct WatchSessionView: View {
         Task { @MainActor in pushSession() }
         return
       }
+      // Ran out over there a moment earlier. It still has to buzz here.
+      if restTimer.isAboutToEnd { return }
       moveToNextSet()
     }
   }
@@ -622,7 +632,7 @@ struct WatchSessionView: View {
 #if DEBUG
 #Preview("Workout") {
   NavigationStack {
-    WatchSessionView(workout: WatchWorkout(routine: WatchPreviewData.chest), onEnd: { _, _ in })
+    WatchSessionView(workout: WatchWorkout(routine: WatchPreviewData.chest), onEnd: { _, _ in }, onDiscard: { _ in })
   }
   .environment(WatchPreviewData.store)
   .environmentObject(HealthKitManager())

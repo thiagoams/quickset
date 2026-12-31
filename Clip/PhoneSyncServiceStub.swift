@@ -23,7 +23,8 @@ final class PhoneSyncService: NSObject {
   func pushPreferences() {}
   func pushSession(_ payload: SessionSyncPayload) { _ = payload }
   func pushSessionStart(_ routine: WorkoutRoutine) { _ = routine }
-  func pushSessionEnd(routineId: UUID, activeCalories: Double? = nil) {
+  func pushSessionEnd(routineId: UUID, activeCalories: Double? = nil, isDiscarded: Bool = false) {
+    _ = isDiscarded
     _ = routineId
     _ = activeCalories
   }

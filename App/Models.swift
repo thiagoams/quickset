@@ -113,13 +113,43 @@ extension ExerciseTemplate {
   }
 }
 
+// MARK: - Weight steps
+
+/// How far apart the weights of a gym are. Shared by the iPhone and the Watch.
+enum WeightStep {
+  /// Dumbbells go 10, 12, 14 kg. Plates and machines go by 2.5.
+  static func kg(for exercise: String) -> Double { usesDumbbells(exercise) ? 2 : 2.5 }
+
+  /// `steps` up or down from `value`, always landing on a weight there is: up from 12.5 by 2 is 14.
+  static func value(from value: Double, by steps: Double, step: Double) -> Double {
+    let place = value / step
+    // Pounds saved as kg come back a hair off.
+    let isThere = abs(place - place.rounded()) < 0.01
+    let start = isThere ? place.rounded() : steps > 0 ? place.rounded(.down) : place.rounded(.up)
+    return steps == 0 ? value : (start + steps) * step
+  }
+
+  /// There is no field for the equipment, so the name tells.
+  private static func usesDumbbells(_ exercise: String) -> Bool {
+    let name = exercise.lowercased()
+    func has(_ words: [String]) -> Bool { words.contains { name.contains($0) } }
+    if has(["dumbbell", "dumbell", "halter"]) { return true }
+    if has(["cable", "machine", "barbell", "smith", "kettlebell", "plate", "band", "landmine"]) { return false }
+    return has([
+      "lateral raise", "front raise", "hammer curl", "arnold press", "concentration curl", "goblet squat",
+      "rear delt fly", "reverse fly", "kickback"
+    ])
+  }
+}
+
 // MARK: - Warmups
 
 extension ExerciseTemplate {
   /// The warmups of the plan as sets to do. Their ids come from the exercise, so the iPhone
   /// and the Watch call each one the same without having talked. `step` is what the weight
   /// is rounded to, in kg.
-  func plannedWarmups(step: Double = 2.5) -> [WarmupSet] {
+  func plannedWarmups(step: Double? = nil) -> [WarmupSet] {
+    let step = step ?? WeightStep.kg(for: name)
     var sets: [WarmupSet] = []
     for warmup in warmups ?? [] {
       for _ in 0..<max(0, warmup.sets) {
@@ -436,6 +466,8 @@ struct SessionEndPayload: Codable, Equatable {
   var endedAt: Date?
   /// Started by mistake and left right away with nothing logged: nothing to save.
   var isDiscarded: Bool?
+  /// The lifter chose to throw the workout away, logged sets and all.
+  var dropsLoggedSets: Bool?
 }
 
 struct RoutinesWirePayload: Codable {

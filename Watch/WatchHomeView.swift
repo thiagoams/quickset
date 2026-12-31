@@ -11,8 +11,7 @@ struct WatchHomeView: View {
   @State private var revealedWeekCount: Int?
   @AppStorage(AppPreferenceKey.characterName) private var characterName = CharacterDefaults.name
   @AppStorage(AppPreferenceKey.weeklySessionCount) private var syncedWeeklySessions = 0
-
-  private static let weeklyGoal = 3
+  @AppStorage(AppPreferenceKey.weeklyGoal) private var weeklyGoal = CharacterDefaults.weeklyGoal
 
   private var nextRoutine: WorkoutRoutine? {
     guard !watchStore.routines.isEmpty else { return nil }
@@ -75,6 +74,9 @@ struct WatchHomeView: View {
     .onChange(of: syncedWeeklySessions) { _, _ in
       syncWeekMarks(animated: true)
     }
+    .onChange(of: weeklyGoal) { _, _ in
+      syncWeekMarks(animated: false)
+    }
     .onReceive(NotificationCenter.default.publisher(for: .quickSetSyncStatusChanged)) { note in
       if let status = note.object as? String { syncStatus = status }
     }
@@ -99,7 +101,7 @@ struct WatchHomeView: View {
           .lineLimit(1)
 
         HStack(alignment: .firstTextBaseline, spacing: 4) {
-          Text("\(shownWeekCount)/\(Self.weeklyGoal)")
+          Text("\(shownWeekCount)/\(weeklyGoal)")
             .qsNumberFont(18, weight: .black)
             .foregroundStyle(Color.watchMint)
             .contentTransition(.numericText())
@@ -135,11 +137,11 @@ struct WatchHomeView: View {
   }
 
   private var shownWeekCount: Int {
-    revealedWeekCount ?? min(syncedWeeklySessions, Self.weeklyGoal)
+    revealedWeekCount ?? min(syncedWeeklySessions, weeklyGoal)
   }
 
   private func syncWeekMarks(animated: Bool) {
-    let target = min(syncedWeeklySessions, Self.weeklyGoal)
+    let target = min(syncedWeeklySessions, weeklyGoal)
     if revealedWeekCount == nil {
       if animated, celebrateWeekMark, target > 0 {
         revealedWeekCount = target - 1

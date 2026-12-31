@@ -39,15 +39,15 @@ struct EvolutionPage: View {
 
       Section {
         if picked == current {
-          LabeledContent("You are here", value: sets(store.lifetimeSets))
+          LabeledContent("You are here", value: workouts(store.lifetimeWorkouts))
         } else {
-          LabeledContent(isEarned ? "Reached at" : "Starts at", value: sets(picked.setsNeeded))
+          LabeledContent(isEarned ? "Reached at" : "Starts at", value: workouts(picked.workoutsNeeded))
           if !isEarned {
-            LabeledContent("Still to go", value: sets(max(0, picked.setsNeeded - store.lifetimeSets)))
+            LabeledContent("Still to go", value: workouts(max(0, picked.workoutsNeeded - store.lifetimeWorkouts)))
           }
         }
       } footer: {
-        Text("Every set you log counts. Deleting workouts never takes a stage back.")
+        Text("Every workout of 15 minutes or more counts, as long as you log a set. Deleting workouts never takes a stage back.")
       }
     }
     .listSectionSpacing(16)
@@ -129,5 +129,5 @@ struct EvolutionPage: View {
     }
   }
 
-  private func sets(_ count: Int) -> String { "\(count.formatted()) \(count == 1 ? "set" : "sets")" }
+  private func workouts(_ count: Int) -> String { "\(count.formatted()) \(count == 1 ? "workout" : "workouts")" }
 }

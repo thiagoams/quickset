@@ -71,8 +71,8 @@ enum AppPreferenceKey {
   static let characterCategory = "qs.characterCategory"
   /// Latest iPhone history count for the current calendar week, mirrored to Watch.
   static let weeklySessionCount = "qs.weeklySessionCount"
-  /// 0 = automatic (routine sets × 12 sessions). Any other value is a manual override.
-  static let characterMonthlySetGoal = "qs.characterMonthlySetGoal"
+  /// Workouts a week the lifter is going for. Missing means `CharacterDefaults.weeklyGoal`.
+  static let weeklyGoal = "qs.weeklyGoal"
   /// Highest `EvolutionStage` earned so far.
   static let evolutionStage = "qs.evolutionStage"
   /// Highest `EvolutionStage` whose evolution scene was watched.
@@ -99,15 +99,9 @@ enum CharacterDefaults {
   static let name = "BENSINHO"
   static let catchphrase = "VOCÊ QUER ISSO AQUI?"
   static let category = "FIGHTER"
-  static let expectedSessionsPerMonth = 12
-  /// Fallback when there is no routine yet.
-  static let monthlySetGoal = 375
-
-  static func suggestedMonthlySetGoal(setsPerSession: Int) -> Int {
-    let sets = max(0, setsPerSession)
-    guard sets > 0 else { return monthlySetGoal }
-    return sets * expectedSessionsPerMonth
-  }
+  /// Workouts a week.
+  static let weeklyGoal = 3
+  static let weeklyGoalRange = 1...7
 }
 
 enum WeightFormatting {
@@ -134,17 +128,17 @@ enum WeightFormatting {
       : String(format: "%.1f", value)
   }
 
-  static func step(system: MeasurementSystem) -> Double {
+  static func step(system: MeasurementSystem, exercise: String) -> Double {
     switch system {
-    case .metric: return 2.5
+    case .metric: return WeightStep.kg(for: exercise)
     case .imperial: return 5
     }
   }
 
   /// One step in the lifter's unit, in kg.
-  static var savedStepKg: Double {
+  static func savedStepKg(for exercise: String) -> Double {
     let raw = UserDefaults.standard.string(forKey: AppPreferenceKey.measurementSystem) ?? ""
     let system = MeasurementSystem(rawValue: raw) ?? .metric
-    return kgValue(display: step(system: system), system: system)
+    return kgValue(display: step(system: system, exercise: exercise), system: system)
   }
 }

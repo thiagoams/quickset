@@ -14,9 +14,10 @@ struct SettingsView: View {
   @AppStorage(HeartRateZoneDebug.cyclingStorageKey) private var fakeHeartZones = false
   @AppStorage(AppPreferenceKey.debugEvolutionStage) private var debugEvolutionStage: Int?
   @State private var showsEvolutionScene = false
+  @State private var showsOnboarding = false
   @AppStorage(AppPreferenceKey.characterName) private var characterName = CharacterDefaults.name
   @AppStorage(AppPreferenceKey.characterCatchphrase) private var characterCatchphrase = CharacterDefaults.catchphrase
-  @AppStorage(AppPreferenceKey.characterMonthlySetGoal) private var monthlySetGoalOverride = 0
+  @AppStorage(AppPreferenceKey.weeklyGoal) private var weeklyGoal = CharacterDefaults.weeklyGoal
   @AppStorage(AppPreferenceKey.iCloudSyncEnabled) private var iCloudSyncEnabled = true
   @ObservedObject private var cloud = CloudSyncService.shared
   @State private var showsEvolution = false
@@ -39,21 +40,6 @@ struct SettingsView: View {
     }
   }
 
-  private var goalRoutine: WorkoutRoutine? {
-    store.routines
-      .filter { $0.lastSessionDate != nil }
-      .max(by: { ($0.lastSessionDate ?? .distantPast) < ($1.lastSessionDate ?? .distantPast) })
-      ?? store.routines.first
-  }
-
-  private var suggestedMonthlySetGoal: Int {
-    CharacterDefaults.suggestedMonthlySetGoal(setsPerSession: goalRoutine?.targetSetsPerSession ?? 0)
-  }
-
-  private var monthlySetGoal: Int {
-    monthlySetGoalOverride > 0 ? monthlySetGoalOverride : suggestedMonthlySetGoal
-  }
-
   /// Only when iCloud needs something from the person.
   private var cloudProblem: String? {
     switch cloud.status {
@@ -69,8 +55,8 @@ struct SettingsView: View {
           SettingsStage(
             name: characterName,
             catchphrase: characterCatchphrase,
-            monthlySetGoal: monthlySetGoal,
-            onShowEvolution: { showsEvolution = true }
+            onShowEvolution: { showsEvolution = true },
+            onEdit: { showCharacterEditor = true }
           )
           .listRowInsets(EdgeInsets())
           .listRowBackground(Color.clear)
@@ -122,7 +108,9 @@ struct SettingsView: View {
           }
           .tint(.green)
           .onChange(of: restNotificationsEnabled) { _, enabled in
-            if !enabled {
+            if enabled {
+              Task { await AppPermissions.requestNotifications() }
+            } else {
               UNUserNotificationCenter.current()
                 .removePendingNotificationRequests(withIdentifiers: ["qs.rest.timer.done"])
             }
@@ -248,10 +236,18 @@ struct SettingsView: View {
           } label: {
             settingsActionLabel("Card Lab", systemImage: "slider.horizontal.3")
           }
+          Button {
+            showsOnboarding = true
+          } label: {
+            settingsActionLabel("Play onboarding", systemImage: "play.rectangle.fill")
+          }
+          .fullScreenCover(isPresented: $showsOnboarding) {
+            FirstLaunchRehearsal { showsOnboarding = false }
+          }
           NavigationLink {
             OnboardingDemoLabView()
           } label: {
-            settingsActionLabel("Onboarding demo", systemImage: "play.rectangle.fill")
+            settingsActionLabel("Old onboarding lab", systemImage: "slider.horizontal.below.rectangle")
           }
         } header: {
           Text("Developer")
@@ -261,18 +257,18 @@ struct SettingsView: View {
         #endif
 
         Section {
-          MakerCard()
-            .listRowInsets(EdgeInsets(top: 8, leading: 0, bottom: 8, trailing: 0))
+          MakerFolder()
+            .listRowInsets(EdgeInsets())
             .listRowBackground(Color.clear)
         }
+        .listSectionMargins(.horizontal, 0)
+        .listSectionSeparator(.hidden)
       }
       .contentMargins(.top, 0, for: .scrollContent)
       .navigationTitle("Settings")
-      .toolbarTitleDisplayMode(.inlineLarge)
+      .qsLargeTitle()
       .toolbar {
-        ToolbarItem(placement: .topBarTrailing) {
-          Button("Edit character", systemImage: "pencil") { showCharacterEditor = true }
-        }
+        ToolbarItem(placement: .largeTitle) { PageTitle("Settings") }
       }
       .navigationDestination(isPresented: $showsEvolution) {
         EvolutionPage(name: characterName)
@@ -302,10 +298,7 @@ struct SettingsView: View {
         CharacterEditSheet(
           name: $characterName,
           catchphrase: $characterCatchphrase,
-          monthlySetGoalOverride: $monthlySetGoalOverride,
-          suggestedGoal: suggestedMonthlySetGoal,
-          suggestedRoutineName: goalRoutine?.name,
-          suggestedSetsPerSession: goalRoutine?.targetSetsPerSession ?? 0
+          weeklyGoal: $weeklyGoal
         )
       }
     }
@@ -337,132 +330,6 @@ private struct RestGuideSheet: View {
         }
     }
     .preferredColorScheme(.dark)
-  }
-}
-
-private enum MakerInfo {
-  static let name = "Thiago A.M.S."
-  static let role = "Artist & UX designer"
-  static let bio = "I make zines. SPREAD THE WORD: READ COMICS, BE AWESOME."
-  static let email = "thiagoams3@gmail.com"
-  static let instagramURL = URL(string: "https://www.instagram.com/pizzariadofelix")
-  static let portraitAsset = "MakerPortrait"
-  static let placeholders = Array(repeating: "TEXT TO BE WRITTEN", count: 7)
-}
-
-struct MakerCard: View {
-  @State private var didCopyEmail = false
-
-  private static let instagramPink = Color(red: 225/255, green: 48/255, blue: 108/255)
-  private static let card = Color(white: 0.11)
-  private static let chip = Color(white: 0.18)
-
-  var body: some View {
-    VStack(alignment: .leading, spacing: 18) {
-      Text("WHO MADE\nTHIS FUCKING\nSICKO ASS\nAPP?!")
-        .font(.system(size: 34, weight: .black))
-        .foregroundStyle(.white)
-        .fixedSize(horizontal: false, vertical: true)
-
-      Text("Hope you like this thing.")
-        .font(.system(size: 20, weight: .semibold))
-        .foregroundStyle(.white)
-
-      VStack(alignment: .leading, spacing: 2) {
-        ForEach(MakerInfo.placeholders.indices, id: \.self) { index in
-          Text(MakerInfo.placeholders[index])
-            .font(.system(size: 15, weight: .regular))
-            .foregroundStyle(.white.opacity(0.85))
-        }
-      }
-
-      Text("Do you have feedback? Message me!\nIf I beat anxiety, I’ll reply it.")
-        .font(.system(size: 16, weight: .regular))
-        .foregroundStyle(.white)
-        .fixedSize(horizontal: false, vertical: true)
-
-      Button(action: copyEmail) {
-        HStack(spacing: 10) {
-          Text(MakerInfo.email)
-            .lineLimit(1)
-            .minimumScaleFactor(0.7)
-          Text("|")
-            .foregroundStyle(.white.opacity(0.35))
-          Image(systemName: didCopyEmail ? "checkmark" : "doc.on.doc")
-          Text(didCopyEmail ? "Copied" : "Copy E-mail")
-        }
-        .font(.system(size: 14, weight: .medium))
-        .foregroundStyle(.white.opacity(0.9))
-        .frame(maxWidth: .infinity)
-        .padding(.vertical, 12)
-        .background(Self.chip, in: Capsule())
-      }
-      .buttonStyle(.plain)
-      .accessibilityLabel(didCopyEmail ? "Email copied" : "Copy email")
-
-      HStack(alignment: .center, spacing: 12) {
-        Image(MakerInfo.portraitAsset)
-          .resizable()
-          .scaledToFill()
-          .frame(width: 92, height: 92)
-          .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-          .accessibilityLabel("Photo of \(MakerInfo.name)")
-
-        VStack(alignment: .leading, spacing: 2) {
-          Text(MakerInfo.name)
-            .font(.system(size: 22, weight: .bold))
-            .foregroundStyle(.white)
-          Text(MakerInfo.role)
-            .font(.system(size: 16, weight: .semibold))
-            .foregroundStyle(.white.opacity(0.55))
-          Text(MakerInfo.bio)
-            .font(.system(size: 14, weight: .regular))
-            .italic()
-            .foregroundStyle(.white.opacity(0.8))
-            .fixedSize(horizontal: false, vertical: true)
-            .padding(.top, 2)
-        }
-      }
-
-      HStack(spacing: 16) {
-        if let mail = URL(string: "mailto:\(MakerInfo.email)?subject=QuickSet") {
-          actionLink(title: "Say hi", icon: "envelope.fill", tint: Color.brand, url: mail)
-        }
-        if let instagram = MakerInfo.instagramURL {
-          actionLink(title: "Instagram", icon: "camera.fill", tint: Self.instagramPink, url: instagram)
-        }
-      }
-    }
-    .padding(20)
-    .frame(maxWidth: .infinity, alignment: .leading)
-    .background(Self.card, in: RoundedRectangle(cornerRadius: 28, style: .continuous))
-  }
-
-  private func copyEmail() {
-    UIPasteboard.general.string = MakerInfo.email
-    UIImpactFeedbackGenerator(style: .light).impactOccurred()
-    didCopyEmail = true
-    Task { @MainActor in
-      try? await Task.sleep(for: .seconds(1.5))
-      didCopyEmail = false
-    }
-  }
-
-  private func actionLink(title: String, icon: String, tint: Color, url: URL) -> some View {
-    Link(destination: url) {
-      HStack(spacing: 6) {
-        Image(systemName: icon)
-          .font(.subheadline.bold())
-        Text(title)
-          .font(.subheadline.bold())
-      }
-      .foregroundStyle(.white)
-      .frame(maxWidth: .infinity)
-      .frame(minHeight: 48)
-      .background(tint, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-      .contentShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-    }
-    .buttonStyle(.plain)
   }
 }
 

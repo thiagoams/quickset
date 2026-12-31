@@ -1,6 +1,37 @@
 import SwiftUI
 import UIKit
 
+extension View {
+  /// Asked before a workout stops. The likely answer is the one in color: with sets left the
+  /// tap was probably a slip, with all of them done it is time to save, and nobody throws
+  /// that away.
+  func endWorkoutAlert(
+    isPresented: Binding<Bool>,
+    doneSets: Int,
+    totalSets: Int,
+    onEnd: @escaping () -> Void,
+    onDiscard: (() -> Void)?
+  ) -> some View {
+    let isComplete = totalSets > 0 && doneSets >= totalSets
+    return alert(isComplete ? "Finish workout?" : "End workout early?", isPresented: isPresented) {
+      if isComplete {
+        Button("Finish and save", action: onEnd)
+          .keyboardShortcut(.defaultAction)
+        Button("Not yet", role: .cancel) {}
+      } else {
+        Button("End and save", action: onEnd)
+        if let onDiscard {
+          Button("Discard workout", role: .destructive, action: onDiscard)
+        }
+        Button("Keep going", role: .cancel) {}
+          .keyboardShortcut(.defaultAction)
+      }
+    } message: {
+      Text(isComplete ? "All \(totalSets) sets done." : "\(doneSets) of \(totalSets) sets done.")
+    }
+  }
+}
+
 struct WorkoutSessionView: View {
   let routine: WorkoutRoutine
   let initiallyStarted: Bool
@@ -10,8 +41,12 @@ struct WorkoutSessionView: View {
   var isForeground: Bool = true
   var onBegin: () -> Void
   var onEnd: () -> Void
+  /// Throws the workout away. Without it, the question doesn't offer that.
+  var onDiscard: (() -> Void)?
   var onFinish: (_ didStart: Bool) -> Void
   var onComplete: () -> Void
+  /// The finish screen has just covered the workout.
+  var onFinishCovered: () -> Void
   var onInteractiveDismissProgress: (CGFloat) -> Void = { _ in }
   var onInteractiveDismissEnd: (_ shouldDismiss: Bool) -> Void = { _ in }
   let showsBackButton: Bool
@@ -66,6 +101,8 @@ struct WorkoutSessionView: View {
   /// Exercise bound to the persistent rest panel (stays after GO LIFT / idle Log Set).
   @State private var restSheetExerciseId: UUID?
   @State private var isCelebrating = false
+  /// The finish screen hides all of the workout.
+  @State private var isCovered = false
   @State private var finishStats: WorkoutFinishStats?
   @State private var workoutScene = CharacterArt.randomWorkoutScene()
   @State private var startSpeechToken = 0
@@ -146,8 +183,10 @@ struct WorkoutSessionView: View {
     isForeground: Bool = true,
     onBegin: @escaping () -> Void,
     onEnd: @escaping () -> Void,
+    onDiscard: (() -> Void)? = nil,
     onFinish: @escaping (_ didStart: Bool) -> Void,
     onComplete: @escaping () -> Void,
+    onFinishCovered: @escaping () -> Void = {},
     onInteractiveDismissProgress: @escaping (CGFloat) -> Void = { _ in },
     onInteractiveDismissEnd: @escaping (_ shouldDismiss: Bool) -> Void = { _ in },
     showsBackButton: Bool = true
@@ -158,8 +197,10 @@ struct WorkoutSessionView: View {
     self.isForeground = isForeground
     self.onBegin = onBegin
     self.onEnd = onEnd
+    self.onDiscard = onDiscard
     self.onFinish = onFinish
     self.onComplete = onComplete
+    self.onFinishCovered = onFinishCovered
     self.onInteractiveDismissProgress = onInteractiveDismissProgress
     self.onInteractiveDismissEnd = onInteractiveDismissEnd
     self.showsBackButton = showsBackButton
@@ -305,15 +346,17 @@ struct WorkoutSessionView: View {
 
   var body: some View {
     ZStack {
-      if !isCelebrating {
+      // Stays under the yellow until it has covered the screen.
+      if !isCovered {
         sessionStack
       }
 
       if isCelebrating, let finishStats {
-        WorkoutFinishScreen(stats: finishStats, onDone: onComplete) { title, artist in
+        WorkoutFinishScreen(stats: finishStats, onCovered: cover, onDone: onComplete) { title, artist in
           store.setActiveSessionSong(title: title, artist: artist)
         }
-          .transition(.opacity)
+        .transition(.identity)
+        .zIndex(1)
       }
     }
     .persistentSystemOverlays(.visible)
@@ -422,12 +465,13 @@ struct WorkoutSessionView: View {
           pendingWarmup = nil
         }
       }
-      .alert("End workout?", isPresented: $confirmEndSession) {
-        Button("End", role: .destructive) { endSession() }
-        Button("Cancel", role: .cancel) {}
-      } message: {
-        Text("This finishes the session that’s in progress.")
-      }
+      .endWorkoutAlert(
+        isPresented: $confirmEndSession,
+        doneSets: sessionCompletedSets,
+        totalSets: sessionTargetSets,
+        onEnd: { endSession(then: onEnd) },
+        onDiscard: onDiscard.map { discard in { endSession(then: discard) } }
+      )
       .onReceive(NotificationCenter.default.publisher(for: .quickSetInboundSession)) { note in
         guard isStarted else { return }
         guard let p = note.object as? SessionSyncPayload else { return }
@@ -602,7 +646,6 @@ struct WorkoutSessionView: View {
         currentID: exercise.id,
         exercises: bensoletaExercises,
         actions: { bensoletaActions(for: $0) },
-        restNote: { bensoletaRestNote },
         hintWorkout: isForeground ? store.activeSession?.id : nil
       ) { size in
         SessionLiveStats(
@@ -700,13 +743,6 @@ struct WorkoutSessionView: View {
     restGeneration = max(restGeneration, lastAppliedRestGeneration) + 1
     restTimer.adjust(by: seconds - restTimer.timeRemaining.rounded(.up))
     bensoletaRestChange = localRestStartedAt
-  }
-
-  /// What the rest button would say, for the bar that covers it while a number is open.
-  private var bensoletaRestNote: String? {
-    guard isRestRunning else { return nil }
-    if restTimer.isFinished || intelligentRound?.stage == .done { return "Time to lift" }
-    return restTimer.isActive ? "Rest \(restTimer.formattedTime)" : "Resting"
   }
 
   private var bensoletaSpeech: String {
@@ -1777,7 +1813,7 @@ struct WorkoutSessionView: View {
     if let local = warmupDrafts[exercise.id] { return local }
     // Nothing touched yet in this workout: the ones of the routine, and what was logged.
     var logged = store.warmupEntries(for: exercise)
-    let planned = exercise.plannedWarmups(step: WeightFormatting.savedStepKg).map { set in
+    let planned = exercise.plannedWarmups(step: WeightFormatting.savedStepKg(for: exercise.name)).map { set in
       let index = logged.firstIndex { $0.id == set.id }
       let entry = index.map { logged.remove(at: $0) }
       return SessionWarmupDraft(
@@ -1813,7 +1849,7 @@ struct WorkoutSessionView: View {
       kg: exercise.targetWeightKg,
       system: measurementSystem
     ) * (warmupRows(for: exercise).isEmpty ? 0.6 : 0.8)
-    let step = WeightFormatting.step(system: measurementSystem)
+    let step = WeightFormatting.step(system: measurementSystem, exercise: exercise.name)
     let roundedDisplayWeight = (displayWeight / step).rounded() * step
     let draft = SessionWarmupDraft(
       id: UUID(),
@@ -2033,7 +2069,7 @@ struct WorkoutSessionView: View {
     impact.impactOccurred()
   }
 
-  private func endSession() {
+  private func endSession(then close: () -> Void) {
     guard isStarted else { return }
     sessionStartedAt = nil
     restTimer.reset()
@@ -2043,7 +2079,7 @@ struct WorkoutSessionView: View {
     restSheetExerciseId = nil
     showRestSheet = false
     didAnnounceStart = false
-    onEnd()
+    close()
     onFinish(false)
   }
 
@@ -2468,6 +2504,9 @@ struct WorkoutSessionView: View {
       restSheetExerciseId = round.exerciseId
     }
     let ended = round == nil ? intelligentRound : nil
+    if let round, round.stage == .done, let shown = intelligentRound, shown.id == round.id, shown.stage != .done {
+      RestHaptics.playLift()
+    }
     intelligentRound = round
     if let ended, p.restRemaining == nil { moveOnAfterRest(of: ended.exerciseId) }
   }
@@ -2514,8 +2553,7 @@ struct WorkoutSessionView: View {
         try? await Task.sleep(for: .seconds(1))
       case .ready:
         intelligentRound?.stage = .done
-        let hapticsOn = UserDefaults.standard.object(forKey: AppPreferenceKey.hapticsEnabled) as? Bool ?? true
-        if hapticsOn { UINotificationFeedbackGenerator().notificationOccurred(.success) }
+        RestHaptics.playLift()
         publishLiveActivity()
         return
       case .countdown:
@@ -2669,6 +2707,11 @@ struct WorkoutSessionView: View {
     startRest(exercise: exercise)
   }
 
+  private func cover() {
+    isCovered = true
+    onFinishCovered()
+  }
+
   private func celebrateCompletion() {
     guard allSetsComplete, !isCelebrating else { return }
     // The news cards can take a while, and that time is not workout time.
@@ -2682,9 +2725,7 @@ struct WorkoutSessionView: View {
       endedAt: end,
       workoutTitle: currentRoutine.name
     )
-    withAnimation(.easeOut(duration: 0.12)) {
-      isCelebrating = true
-    }
+    isCelebrating = true
   }
 
   private func publishLiveActivity() {
@@ -2786,19 +2827,21 @@ struct WorkoutSessionView: View {
     if let rem = p.restLeft() {
       if remoteGen < lastAppliedRestGeneration { return }
       if restTimer.isActive || isRecovering, sentAt < localRestStartedAt { return }
+      if restTimer.alreadyRanOut(remaining: rem) { return }
       lastAppliedRestGeneration = max(lastAppliedRestGeneration, remoteGen)
       settleRound()
       let shouldRollKicker = !restTimer.isActive
       phoneOwnsRest = false
       activeRestExerciseId = p.restExerciseId
       restSheetExerciseId = p.restExerciseId ?? restSheetExerciseId
-      restTimer.start(duration: min(max(rem, 1), 3600))
+      restTimer.follow(remaining: min(max(rem, 1), 3600))
       if shouldRollKicker { rollRestKicker() }
       if !usesInlineExerciseActions { showRestSheet = true }
     } else if restTimer.isActive, sentAt < localRestStartedAt {
       return
     } else if restTimer.isActive {
-      restTimer.skip()
+      // Within a second of zero this clock gets there by itself, last tap and buzz included.
+      if !restTimer.isAboutToEnd { restTimer.skip() }
       phoneOwnsRest = false
     } else if restTimer.isFinished {
       // Watch already at GO LIFT / idle — keep the panel.

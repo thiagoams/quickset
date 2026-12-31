@@ -362,7 +362,7 @@ enum CloudPrefsSync {
     AppPreferenceKey.characterName,
     AppPreferenceKey.characterCatchphrase,
     AppPreferenceKey.characterCategory,
-    AppPreferenceKey.characterMonthlySetGoal,
+    AppPreferenceKey.weeklyGoal,
     AppPreferenceKey.intelligentRestEnabled,
     AppPreferenceKey.workoutSessionStyle,
   ]

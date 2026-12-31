@@ -149,7 +149,7 @@ struct WatchSetPage: View {
           .minimumScaleFactor(0.6)
           .foregroundStyle(isEditing ? Color.watchYellow : .white)
           .numberHintRoll(
-            Text(watchKg(target.weightKg + WatchWorkoutLog.weightStep))
+            Text(watchKg(WatchWorkoutLog.weight(target.weightKg, of: exercise, by: 1)))
               .font(.system(size: 23, weight: .black, design: .rounded))
               .foregroundStyle(Color.watchYellow),
             travel: 24,

@@ -13,6 +13,8 @@ struct ContentView: View {
   @StateObject private var hkManager = HealthKitManager()
   @State private var workoutPresentation: WorkoutPresentation?
   @State private var selectedTab: AppTab = .home
+  /// Goes up when a workout is finished here, to land on the top of the Home.
+  @State private var homeLandings = 0
   @AppStorage(AppPreferenceKey.characterEnabled) private var characterEnabled = true
   @State private var evolution: EvolutionStage.Change?
   @State private var showHealthConnect = false
@@ -55,6 +57,7 @@ struct ContentView: View {
       if let presentation = workoutPresentation {
         workoutScreen(presentation)
           .opacity(isWorkoutVisible ? 1 : 0)
+          .transition(.asymmetric(insertion: .identity, removal: .opacity))
       }
 
       if let evolution {
@@ -158,12 +161,16 @@ struct ContentView: View {
   @ViewBuilder
   private var activeRoutineCard: some View {
     if let session = minimizedSession {
+      let exercises = store.routines.first { $0.id == session.routineId }?.exercises ?? []
       ActiveRoutineCard(
         startedAt: session.startDate,
         routineName: store.routines.first(where: { $0.id == session.routineId })?.name
           ?? session.routineName,
         onResume: { resumeWorkout() },
-        onEnd: { endWorkout(sessionID: session.id) }
+        doneSets: exercises.reduce(0) { $0 + min(store.completedSets(for: $1), $1.targetSets) },
+        totalSets: exercises.reduce(0) { $0 + $1.targetSets },
+        onEnd: { endWorkout(sessionID: session.id) },
+        onDiscard: { discardWorkout(sessionID: session.id) }
       )
       .id(session.id)
     }
@@ -175,7 +182,8 @@ struct ContentView: View {
         store: store,
         onStart: startWorkout(routine:),
         onShowHistory: { selectedTab = .history },
-        isVisible: selectedTab == .home && !isWorkoutVisible
+        isVisible: selectedTab == .home && !isWorkoutVisible && evolution == nil,
+        landings: homeLandings
       )
         .tint(.white)
         .tabItem { Label("Home", systemImage: "house") }
@@ -216,8 +224,10 @@ struct ContentView: View {
       isForeground: !presentation.isMinimized,
       onBegin: {},
       onEnd: { endWorkout(sessionID: presentation.id) },
+      onDiscard: { discardWorkout(sessionID: presentation.id) },
       onFinish: { _ in minimizeWorkout(sessionID: presentation.id) },
-      onComplete: { endWorkout(sessionID: presentation.id) }
+      onComplete: { endWorkout(sessionID: presentation.id, closing: .easeOut(duration: 0.3)) },
+      onFinishCovered: prepareHome
     )
     .id(presentation.id)
     .persistentSystemOverlays(.visible)
@@ -236,10 +246,7 @@ struct ContentView: View {
   private func bindPhoneSync() {
     PhoneSyncService.shared.bind(
       routinesProvider: { store.routines },
-      weeklySessionsProvider: {
-        let start = Calendar.current.dateInterval(of: .weekOfYear, for: Date())?.start ?? Date()
-        return store.sessions.filter { ($0.endDate ?? $0.startDate) >= start }.count
-      }
+      weeklySessionsProvider: { store.workoutsThisWeek }
     )
   }
 
@@ -361,19 +368,34 @@ struct ContentView: View {
     WorkoutLiveActivityController.shared.start(routine: routine, completed: [:])
   }
 
-  private func endWorkout(sessionID: UUID) {
+  /// Behind the finish screen: leaving it lands on the top of the Home, where this workout
+  /// turns a kettlebell green.
+  private func prepareHome() {
+    selectedTab = .home
+    homeLandings += 1
+  }
+
+  private func endWorkout(sessionID: UUID, closing: Animation? = nil) {
     guard let session = store.activeSession, session.id == sessionID else { return }
     let calories = hkManager.activeCalories
     PhoneSyncService.shared.pushSessionEnd(routineId: session.routineId, activeCalories: calories)
     store.finishSession(activeCalories: calories)
-    closeWorkout(session.routineId)
+    closeWorkout(session.routineId, animation: closing)
     Task { await backfillCaloriesIfNeeded(start: session.startDate, end: Date()) }
   }
 
-  private func closeWorkout(_ routineId: UUID) {
-    hkManager.stopWorkout()
+  /// Nothing goes to History, the routine or Apple Health, here or on the Watch.
+  private func discardWorkout(sessionID: UUID) {
+    guard let session = store.activeSession, session.id == sessionID else { return }
+    PhoneSyncService.shared.pushSessionEnd(routineId: session.routineId, isDiscarded: true)
+    store.discardActiveSession()
+    closeWorkout(session.routineId, discarding: true)
+  }
+
+  private func closeWorkout(_ routineId: UUID, animation: Animation? = nil, discarding: Bool = false) {
+    hkManager.stopWorkout(discarding: discarding)
     WorkoutLiveActivityController.shared.end(routineId: routineId)
-    workoutPresentation = nil
+    withAnimation(animation) { workoutPresentation = nil }
     playEvolutionIfNeeded()
   }
 
@@ -397,16 +419,18 @@ struct ContentView: View {
     let startedAt = store.activeSession?.routineId == payload.routineId
       ? store.activeSession?.startDate
       : payload.startedAt
-    switch store.applyRemoteFinish(payload) {
+    let effect = store.applyRemoteFinish(payload)
+    let isDiscarded = effect == .alreadyRecorded && payload.isDiscarded == true
+    switch effect {
     case .ignored:
       break
     case .finished, .alreadyRecorded:
       if workoutPresentation?.routine.id == payload.routineId {
-        closeWorkout(payload.routineId)
+        closeWorkout(payload.routineId, discarding: isDiscarded)
       } else {
         WorkoutLiveActivityController.shared.end(routineId: payload.routineId)
       }
-      if let startedAt {
+      if let startedAt, !isDiscarded {
         let end = Date()
         Task { await backfillCaloriesIfNeeded(start: startedAt, end: end) }
       }

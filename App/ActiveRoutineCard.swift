@@ -4,7 +4,10 @@ struct ActiveRoutineCard: View {
   let startedAt: Date
   let routineName: String
   let onResume: () -> Void
+  let doneSets: Int
+  let totalSets: Int
   let onEnd: () -> Void
+  let onDiscard: () -> Void
 
   @EnvironmentObject private var health: HealthKitManager
   @State private var confirmEnd = false
@@ -90,11 +93,12 @@ struct ActiveRoutineCard: View {
     .buttonStyle(.plain)
     .fixedSize(horizontal: true, vertical: false)
     .accessibilityIdentifier("activeRoutine.end")
-    .alert("End workout?", isPresented: $confirmEnd) {
-      Button("End", role: .destructive, action: onEnd)
-      Button("Cancel", role: .cancel) {}
-    } message: {
-      Text("This finishes the session that’s in progress.")
-    }
+    .endWorkoutAlert(
+      isPresented: $confirmEnd,
+      doneSets: doneSets,
+      totalSets: totalSets,
+      onEnd: onEnd,
+      onDiscard: onDiscard
+    )
   }
 }

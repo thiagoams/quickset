@@ -5,6 +5,8 @@ import UIKit
 /// dress the one in front, and share it as a picture or a video.
 struct WorkoutFinishScreen: View {
   var stats: WorkoutFinishStats
+  /// Nothing of the workout is visible anymore.
+  var onCovered: () -> Void = {}
   var onDone: () -> Void
   var onSongChange: (String, String) -> Void = { _, _ in }
 
@@ -13,16 +15,23 @@ struct WorkoutFinishScreen: View {
 
   /// Frozen when the screen opens, so nothing that arrives later rewrites the news.
   @State private var session: WorkoutSession?
+  /// The workout stays visible until the yellow has covered it.
+  @State private var hidesWorkout = false
 
   var body: some View {
     ZStack {
       Color.black.ignoresSafeArea()
+        .opacity(hidesWorkout ? 1 : 0)
       if let session {
         NewsDeck(
           session: session,
           history: store.sessions.filter { $0.id != session.id },
           stats: stats,
           health: health,
+          onCovered: {
+            hidesWorkout = true
+            onCovered()
+          },
           onDone: onDone,
           onSongChange: onSongChange
         )
@@ -36,7 +45,6 @@ struct WorkoutFinishScreen: View {
         ?? WorkoutSession(routineId: UUID(), routineName: stats.workoutTitle, startDate: stats.startedAt ?? Date())
       finished.endDate = stats.endedAt ?? Date()
       session = finished
-      WorkoutCelebration.playFinishImpact()
     }
   }
 }
@@ -70,6 +78,7 @@ private struct NewsDeck: View {
   var session: WorkoutSession
   var stats: WorkoutFinishStats
   var health: HealthKitManager
+  var onCovered: () -> Void
   var onDone: () -> Void
   var onSongChange: (String, String) -> Void
 
@@ -94,6 +103,16 @@ private struct NewsDeck: View {
   @State private var isDragging = false
   @State private var isSliding = false
   @State private var isDealt = false
+  /// The DONE screen in front of the cards. Nil in History and once it has turned over.
+  @State private var moment: DoneMoment.Step?
+  /// The card in front is the other side of DONE: hidden until that has turned away.
+  @State private var isFaceUp: Bool
+  /// They are heavy to draw the first time, so they wait for DONE to be standing still.
+  @State private var hasCards: Bool
+  @State private var turn: Double
+  @State private var skipsMoment = false
+  @State private var stageFrame = CGRect.zero
+  @State private var isLeaving = false
   @State private var wasTouched = false
   @State private var isRestored = false
   @State private var slides = 0
@@ -115,6 +134,7 @@ private struct NewsDeck: View {
     health: HealthKitManager,
     /// The card already on screen in History. Nil at the end of a workout.
     opening: NewsPiece? = nil,
+    onCovered: @escaping () -> Void = {},
     onDone: @escaping () -> Void,
     onSongChange: @escaping (String, String) -> Void
   ) {
@@ -123,15 +143,21 @@ private struct NewsDeck: View {
     self.stats = stats
     self.health = health
     self.isFinishing = opening == nil
+    self.onCovered = onCovered
     self.onDone = onDone
     self.onSongChange = onSongChange
-    let piece = opening ?? NewsPiece(
+    var piece = opening ?? NewsPiece(
       kind: .market,
       state: NewsState(session: session, history: history, stats: stats, breakdown: nil, isFinishing: true)
     )
+    if opening == nil { piece.state.musicLine = NewsPhrase.first(for: session.id) }
     _news = State(initialValue: piece.state)
     _front = State(initialValue: piece.kind)
     _position = State(initialValue: Double(piece.kind.rawValue))
+    _moment = State(initialValue: opening == nil ? .covering : nil)
+    _isFaceUp = State(initialValue: opening != nil)
+    _hasCards = State(initialValue: opening != nil)
+    _turn = State(initialValue: opening == nil ? 90 : 0)
     // Settled from the start. The opening plays on Replay and in the video.
     let start = Date().addingTimeInterval(-30)
     _starts = State(initialValue: Dictionary(uniqueKeysWithValues: NewsCardKind.allCases.map { ($0, start) }))
@@ -145,11 +171,18 @@ private struct NewsDeck: View {
         .offset(y: isDealt ? 0 : 24)
     }
     .padding(.bottom, 6)
+    .accessibilityHidden(moment != nil)
+    .overlay {
+      if let moment {
+        DoneMoment(step: moment, card: cardFrame, line: doneLine) { skipsMoment = true }
+      }
+    }
     .onAppear(perform: restore)
     .task { await open() }
     .task { await followHeart() }
     .onDisappear {
       export.cancel()
+      if isFinishing { StatusBarAppearance.setUnderFinish(false) }
       // In History the page underneath still draws a card.
       if isFinishing { NewsArt.shared.drop() }
     }
@@ -235,15 +268,27 @@ private struct NewsDeck: View {
   // MARK: Opening
 
   private func open() async {
-    await NewsArt.warmUp()
+    if moment == nil {
+      await NewsArt.warmUp()
+    } else {
+      await playMoment()
+    }
     guard !Task.isCancelled else { return }
     if reduceMotion {
+      isFaceUp = true
+      turn = 0
+      withAnimation(.easeOut(duration: 0.25)) { moment = nil }
       deal = 1
       isDealt = true
       return
     }
-    withAnimation(.linear(duration: 0.95)) { deal = 1 }
-    try? await Task.sleep(for: .seconds(0.7))
+    if moment == nil {
+      withAnimation(.linear(duration: 0.95)) { deal = 1 }
+      try? await Task.sleep(for: .seconds(0.7))
+    } else {
+      await turnOver()
+      guard !Task.isCancelled else { return }
+    }
     withAnimation(.spring(response: 0.4, dampingFraction: 0.8)) { isDealt = true }
     try? await Task.sleep(for: .seconds(0.3))
     // Leans aside once to show there is more.
@@ -255,7 +300,85 @@ private struct NewsDeck: View {
     withAnimation(.easeInOut(duration: 0.45)) { position = place }
   }
 
+  /// Yellow over everything, then the word. The cards load behind it.
+  private func playMoment() async {
+    async let art: Void = NewsArt.warmUp()
+    await withCheckedContinuation { covered in
+      withAnimation(reduceMotion ? .easeOut(duration: 0.2) : .easeIn(duration: 0.3), completionCriteria: .logicallyComplete) {
+        moment = .covered
+      } completion: {
+        covered.resume()
+      }
+    }
+    onCovered()
+    guard !Task.isCancelled else { return }
+    StatusBarAppearance.setUnderFinish(true)
+    WorkoutCelebration.playFinishImpact()
+    withAnimation(reduceMotion ? .easeOut(duration: 0.2) : .spring(response: 0.34, dampingFraction: 0.56)) {
+      moment = .word
+    }
+    try? await Task.sleep(for: .seconds(0.5))
+    await art
+    hasCards = true
+    // A tap goes straight to the cards.
+    for _ in 0..<22 where !skipsMoment && !Task.isCancelled {
+      try? await Task.sleep(for: .milliseconds(50))
+    }
+    // At least a moment for them to be drawn, also after an early tap.
+    try? await Task.sleep(for: .milliseconds(80))
+    guard !Task.isCancelled else { return }
+    StatusBarAppearance.setUnderFinish(false)
+  }
+
+  /// DONE shrinks into the card in front and turns over: the news is on its other side.
+  private func turnOver() async {
+    withAnimation(.spring(response: 0.46, dampingFraction: 0.8)) { moment = .card }
+    withAnimation(.linear(duration: 0.7)) { deal = 1 }
+    try? await Task.sleep(for: .seconds(0.56))
+    guard !Task.isCancelled else { return }
+    UISelectionFeedbackGenerator().newsTick()
+    withAnimation(.easeIn(duration: 0.17)) { moment = .turned }
+    try? await Task.sleep(for: .seconds(0.18))
+    guard !Task.isCancelled else { return }
+    moment = nil
+    isFaceUp = true
+    withAnimation(.spring(response: 0.42, dampingFraction: 0.62)) { turn = 0 }
+    try? await Task.sleep(for: .seconds(0.15))
+  }
+
+  private var doneLine: String {
+    let sets = session.entries.count { $0.kind != .warmup }
+    let minutes = Int(stats.duration / 60)
+    let work = "\(sets) \(sets == 1 ? "set" : "sets")"
+    return minutes > 0 ? "\(work) in \(minutes) min" : work
+  }
+
+  /// The cards drop out of the way, and the Home takes over.
+  private func leave() {
+    guard !isLeaving else { return }
+    guard isFinishing, !reduceMotion else { return onDone() }
+    isLeaving = true
+    withAnimation(.easeIn(duration: 0.2)) { isDealt = false }
+    withAnimation(.linear(duration: 0.42), completionCriteria: .logicallyComplete) {
+      deal = 0
+    } completion: {
+      onDone()
+    }
+  }
+
   // MARK: Stage
+
+  private var cardScale: CGFloat {
+    max(0.01, min((stageFrame.height - 16) / 693, stageFrame.width * 0.8 / 390))
+  }
+
+  private var cardFrame: CGRect {
+    let size = CGSize(width: 390 * cardScale, height: 693 * cardScale)
+    return CGRect(
+      x: stageFrame.midX - size.width / 2, y: stageFrame.midY - size.height / 2,
+      width: size.width, height: size.height
+    )
+  }
 
   private var isBusy: Bool { isDragging || isSliding || !isDealt }
 
@@ -263,8 +386,10 @@ private struct NewsDeck: View {
     GeometryReader { geo in
       let scale = min((geo.size.height - 16) / 693, geo.size.width * 0.8 / 390)
       ZStack {
-        ForEach(NewsCardKind.allCases) { kind in
+        ForEach(hasCards ? NewsCardKind.allCases : []) { kind in
           card(kind)
+            .rotation3DEffect(.degrees(kind == front ? turn : 0), axis: (x: 0, y: 1, z: 0), perspective: 0.5)
+            .opacity(kind != front || isFaceUp ? 1 : 0)
             .modifier(NewsSlot(
               position: position,
               deal: deal,
@@ -284,6 +409,7 @@ private struct NewsDeck: View {
       .contentShape(Rectangle())
       .gesture(swipe(step: 300 / 0.74 * scale))
     }
+    .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { stageFrame = $0 }
     .padding(.top, 8)
   }
 
@@ -410,7 +536,7 @@ private struct NewsDeck: View {
       }
       HStack(spacing: 10) {
         if isNaming { nameField } else { nameButton }
-        Button(action: isNaming ? keepName : onDone) {
+        Button(action: isNaming ? keepName : leave) {
           Text(isNaming ? "Save" : "Done")
             .font(.system(size: 17, weight: .semibold))
             .frame(width: 92, height: 50)
@@ -612,7 +738,7 @@ private struct NewsDeck: View {
       news.marketLine += 1
       news.marketLineAt = Date()
     case .music:
-      news.musicLine += 1
+      news.musicLine = NewsPhrase.next(after: news.musicLine)
       news.musicLineAt = Date()
     case .tv:
       let stories = news.stories
@@ -653,6 +779,91 @@ private struct NewsDeck: View {
     findCover()
   }
 
+}
+
+/// The end of the workout: yellow floods the screen from the button, DONE lands, and all of it
+/// becomes the card in front, which turns over to show the news.
+struct DoneMoment: View {
+  enum Step: Int {
+    case covering, covered, word, card, turned
+  }
+
+  var step: Step
+  /// The card it becomes, in the space of the window.
+  var card: CGRect
+  var line: String
+  var onSkip: () -> Void
+
+  @AppStorage(AppPreferenceKey.characterEnabled) private var characterEnabled = true
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+  private var isCard: Bool { step.rawValue >= Step.card.rawValue && !reduceMotion }
+  private var hasWord: Bool { step.rawValue >= Step.word.rawValue }
+
+  var body: some View {
+    GeometryReader { geo in
+      let full = geo.size
+      let size = isCard ? card.size : full
+      let scale = isCard ? card.width / full.width : 1
+      poster(width: full.width)
+        .scaleEffect(scale)
+        .frame(width: size.width, height: size.height)
+        .background(HomeViewNew.homeYellow)
+        .clipShape(RoundedRectangle(cornerRadius: isCard ? 40 * card.width / 390 : 0, style: .continuous))
+        .rotation3DEffect(.degrees(step == .turned && !reduceMotion ? -90 : 0), axis: (x: 0, y: 1, z: 0), perspective: 0.5)
+        .position(isCard ? CGPoint(x: card.midX, y: card.midY) : CGPoint(x: full.width / 2, y: full.height / 2))
+        .mask {
+          if reduceMotion {
+            Color.black.opacity(step == .covering ? 0 : 1)
+          } else {
+            // Grows from the button.
+            let reach = 2 * hypot(full.width / 2, full.height)
+            Circle()
+              .frame(width: reach, height: reach)
+              .scaleEffect(step == .covering ? 0.02 : 1)
+              .position(x: full.width / 2, y: full.height - 90)
+          }
+        }
+    }
+    .ignoresSafeArea()
+    .contentShape(.rect)
+    .onTapGesture(perform: onSkip)
+    .accessibilityElement(children: .ignore)
+    .accessibilityLabel("Done. \(line)")
+    .accessibilityAddTraits(.isButton)
+    .accessibilityHint("Shows the news")
+  }
+
+  /// Sized by the width of the screen, not by the text setting: it is a poster.
+  private func poster(width: CGFloat) -> some View {
+    VStack(spacing: 0) {
+      if characterEnabled {
+        CharacterHomeArt()
+          .frame(width: width * 0.86, height: width * 0.86)
+          .offset(y: hasWord || reduceMotion ? 0 : width * 1.1)
+      }
+      VStack(spacing: width * 0.03) {
+        HomeCheckerStripe(square: width / 28)
+          .frame(width: width, height: width / 14)
+        Text("DONE")
+          .font(.system(size: width * 0.5, weight: .black).width(.compressed))
+          .lineLimit(1)
+          .fixedSize()
+          .padding(.vertical, width * -0.07)
+          .scaleEffect(hasWord || reduceMotion ? 1 : 2.4)
+          .rotationEffect(.degrees(hasWord || reduceMotion ? 0 : -8))
+        BensoletaStyle.text(
+          line,
+          font: .system(size: width * 0.062, weight: .heavy),
+          digits: .system(size: width * 0.062, weight: .heavy, design: .rounded)
+        )
+      }
+      .background(HomeViewNew.homeYellow)
+      .opacity(hasWord ? 1 : 0)
+    }
+    .foregroundStyle(.black)
+    .frame(width: width)
+  }
 }
 
 /// Where a card is in the endless carousel. Runs on every frame of the slide, because a card

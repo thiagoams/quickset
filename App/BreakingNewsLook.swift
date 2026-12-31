@@ -33,7 +33,7 @@ struct NewsLook: Codable, Equatable {
     var look = NewsLook(kind: NewsCardKind.allCases[dice[0] % NewsCardKind.allCases.count], state: state)
     look.figure = NewsBody.allCases[dice[1] % NewsBody.allCases.count]
     look.marketLine = dice[2] % max(1, look.figure.headlines(name: state.name, facts: state.facts).count)
-    look.musicLine = dice[3] % NewsPhrase.lines.count
+    look.musicLine = NewsPhrase.first(for: id)
     look.story = state.stories[dice[4] % state.stories.count].id
     return look
   }
@@ -150,8 +150,7 @@ extension NewsState {
       let headline = lines[marketLine % lines.count]
       line = "Supermarket card. \(headline.0) \(headline.1)"
     case .music:
-      let phrase = NewsPhrase.lines[musicLine % NewsPhrase.lines.count].joined(separator: " ")
-      line = "Music card. \(name) \(phrase), listening to \(shownSong.title)"
+      line = "Music card. \(name) \(NewsPhrase.text(musicLine)), listening to \(shownSong.title)"
     case .tv:
       line = "Live TV card. \(currentStory.text)"
     }

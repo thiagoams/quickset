@@ -24,6 +24,7 @@ class HealthKitManager: NSObject, ObservableObject {
   private var session: HKWorkoutSession?
   private var builder: HKLiveWorkoutBuilder?
   private var isFinishing = false
+  private var discardsWorkout = false
 #if DEBUG
   // DEBUG ONLY: tap BPM / rest timer to climb zones 1...5, then live again;
   // press and hold to walk back down. Testing the rest detector needs the heart
@@ -446,13 +447,14 @@ class HealthKitManager: NSObject, ObservableObject {
     return config
   }
 
-  func stopWorkout() {
+  func stopWorkout(discarding: Bool = false) {
     guard let session else {
       cleanupSessionState()
       return
     }
     guard !isFinishing else { return }
     isFinishing = true
+    discardsWorkout = discarding
     session.stopActivity(with: Date())
   }
 
@@ -462,9 +464,16 @@ class HealthKitManager: NSObject, ObservableObject {
       DispatchQueue.main.async { self.cleanupSessionState() }
       return
     }
+    let discards = discardsWorkout
     builder.endCollection(withEnd: endDate) { [weak self] _, error in
       if let error {
         print("HealthKit endCollection failed: \(error)")
+      }
+      if discards {
+        builder.discardWorkout()
+        self?.session?.end()
+        DispatchQueue.main.async { self?.cleanupSessionState() }
+        return
       }
       builder.finishWorkout { [weak self] _, error in
         if let error {
@@ -482,6 +491,7 @@ class HealthKitManager: NSObject, ObservableObject {
     session = nil
     builder = nil
     isFinishing = false
+    discardsWorkout = false
     workoutStartDate = nil
     heartRate = nil
     activeCalories = nil
